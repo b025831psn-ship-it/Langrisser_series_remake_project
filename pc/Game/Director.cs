@@ -137,7 +137,9 @@ public partial class Director(Theatre stage) : Node
             case PhaseBanner p:
                 stage.Hud.ShowTurn();
                 Sounds.Music(p.Phase == Phase.Player ? Battle.Save.PlayerMusic : Battle.Save.EnemyMusic);
+                Scene.CursorHidden = true;          // 0x06020020: behind the banners there is neither cursor nor command range
                 await (p.Phase == Phase.Player ? stage.Hud.Banner($"TURN {p.Turn,3}", 18, BannerTime) : stage.Hud.Banner("ENEMY PHASE", 24, BannerTime));
+                Scene.CursorHidden = false;
                 break;
             case Camera c: await LookAt(c.To, always: true); break;
             case MoveCursor c:

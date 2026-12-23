@@ -77,7 +77,7 @@ public sealed class MapScene(Battle battle, Figures figures)
     /// <summary>A spell is seen: the original takes HP, sides, cursor and command range away.</summary>
     public bool Casting { get; set; }
     public bool ShowsCursor => Cursor != null && !MenuOpen && !CursorHidden && !Casting;
-    public bool ShowsRange => Led is { OnMap: true } && !Story && !MenuOpen && !Casting;
+    public bool ShowsRange => Led is { OnMap: true } && !Story && !CursorHidden && !MenuOpen && !Casting;
 
     /// <summary>Counts up when <see cref="Open"/> or <see cref="Struck"/> changes.</summary>
     public int LayerVersion { get; private set; }

@@ -157,6 +157,7 @@ public partial class Main : Node
             await director.Play(ScenarioStart.Begin(events));
         else
             theatre.Curtain.Visible = false;
+        theatre.Scene.CursorHidden = true;
         await theatre.Hud.ScenarioBanner(battle.Tables.Chapter(battle.Save.Scenario));
         await director.Play(flow.BeginTurn(loaded: from.Battle != null));
         bool toldOfSaving = false;
