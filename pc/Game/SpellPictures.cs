@@ -45,7 +45,7 @@ public sealed class SpellPictures(Theatre stage)
         if (_layer == null)
             stage.Overlay.AddChild(_layer = new SpellLayer(p => SpellLayer.OnMap(stage.View(), p)));
 
-        stage.Overlay.NoBadges = true;
+        stage.Scene.Casting = true;
         double time = 0;
         for (int shown = -1; shown < moments.Count;)
         {
@@ -62,7 +62,7 @@ public sealed class SpellPictures(Theatre stage)
             time += stage.Overlay.GetProcessDeltaTime() * (Pace.Skipping ? 8 : 1);
         }
         _layer.Clear();
-        stage.Overlay.NoBadges = false;
+        stage.Scene.Casting = false;
         stage.Scene.Struck = null;
         foreach (var m in poses.Keys)
             stage.Scene.Poses.Remove(m);
