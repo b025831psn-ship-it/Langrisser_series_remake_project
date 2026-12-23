@@ -16,6 +16,16 @@ public sealed class Occupancy
     public byte[] Slot { get; } = new byte[Size + 1];
     public byte[] Side { get; } = new byte[Size + 1];
 
+    /// <summary>
+    /// Units whose cells carry the mark 15 while a unit of the computer acts, so that nobody stands in their way
+    /// (0x06028368). It is decided when that unit begins: somebody taken along by an event in the middle of the turn is
+    /// still in the way until the turn of the unit is over.
+    /// </summary>
+    internal HashSet<Unit> Escorted { get; } = [];
+
+    /// <summary>Cells the computer marked in its last search (bit 0x20 of the same table); see <see cref="Ai"/>.</summary>
+    internal HashSet<Cell> WayMarks { get; set; } = [];
+
     readonly Battle _battle;
     readonly int[] _knownCell = new int[Battle.UnitCount * Unit.Members];
     readonly int[] _knownSide = new int[Battle.UnitCount];
@@ -77,6 +87,7 @@ public sealed class Occupancy
     /// <summary>0x0601CB2C: every occupied cell gets the side of its unit.</summary>
     public void RefreshSides()
     {
+        Escorted.Clear();
         for (int c = 0; c < Size; c++)
             if (Owner[c] < _battle.Units.Length)
                 Side[c] = (byte)(_battle.Units[Owner[c]].Side & 15);
@@ -108,8 +119,31 @@ public sealed class Occupancy
             }
         }
         foreach (var (m, unit) in moved)
+        {
             Put(m, unit);
+            if (Escorted.Contains(m.Unit))
+                Side[Index(m)] = 15;
+        }
         Remember();
+    }
+
+    /// <summary>0x06028368, when a unit of the computer begins.</summary>
+    internal void MarkEscorted(IEnumerable<Unit> units)
+    {
+        Follow();
+        foreach (var u in units)
+        {
+            Escorted.Add(u);
+            foreach (var m in Standing(u))
+                Side[Index(m)] |= 15;
+        }
+    }
+
+    /// <summary>The unit is done: every occupied cell has the side of its unit again.</summary>
+    internal void UnmarkEscorted()
+    {
+        Follow();
+        RefreshSides();
     }
 
     /// <summary>The present places count as entered in the tables.</summary>

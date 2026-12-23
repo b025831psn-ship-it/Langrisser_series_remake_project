@@ -21,6 +21,7 @@ public partial class Main : Node
     Theatre? _theatre;
     Node? _battleNodes;
     PlayerTurn? _turn;
+    ScenarioEvents? _events;
     IMapView _view = null!, _stage = null!, _saturn = null!;
     TaskCompletionSource<Act>? _input;
     double _time;
@@ -122,6 +123,7 @@ public partial class Main : Node
         }
 
         SavedGame Now() => SavedGame.Of(battle, events, from.FromTheStart.Save, DateTime.Now);
+        _events = events;
         var director = Build(battle);
         var theatre = _theatre!;
         var flow = Flow = new TurnFlow(battle, events);
@@ -149,14 +151,16 @@ public partial class Main : Node
             if (!flow.Over)
                 await director.Play(flow.EndTurn());
         }
-        var (choice, saved) = await new Ending(_screen, theatre, _texts).Show(events, Playable);
+        var next = await new Ending(_screen, theatre, _texts).Show(events, Playable);
         TakeDown();
-        return choice switch
-        {
-            Ending.Choice.Again => from.FromTheStart,
-            Ending.Choice.Title => null,
-            _ => saved,
-        };
+        return next;
+    }
+
+    /// <summary>For checks: as if the scenario had just been won.</summary>
+    internal Task ShowEnding()
+    {
+        typeof(ScenarioEvents).GetProperty(nameof(ScenarioEvents.Outcome))!.SetValue(_events, new Outcome(EndKind.Cleared, 2));
+        return new Ending(_screen, _theatre!, _texts).Show(_events!, Playable);
     }
 
     /// <summary>For checks: the start of the random numbers, and somebody who gives the orders instead of the player.</summary>
@@ -179,7 +183,7 @@ public partial class Main : Node
         _saturn.Shown = false;
 
         var overlay = new Overlay(scene, () => _view);
-        var hud = new Hud(battle, _figures, _texts);
+        var hud = new Hud(scene, _texts);
         var (talk, fights, windows) = (new TalkWindow(), new FightScreen(_tables, _figures, _texts), new Windows());
         var curtain = new ColorRect { MouseFilter = Control.MouseFilterEnum.Ignore };
         curtain.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
@@ -248,7 +252,7 @@ public partial class Main : Node
         t.Hud.Visible = t.Overlay.Visible = !t.Fights.Visible;
         GetViewport().Disable3D = t.Fights.Visible;         // the map is covered, so the graphics card may rest
         if (WaitsForInput && _mouseLeads && _mouse.Y < _screen.Size.Y - StatusBar.Height && _view.CellAt(_mouse, figures: false) is { } cell)
-            t.Scene.Cursor = cell;
+            PlayersCursor(t.Scene, cell);
         if (t.Scene.Cursor is not { } at)
             return;
         t.Hud.Point(at);
@@ -258,6 +262,16 @@ public partial class Main : Node
 
     double _untilStep;
     bool _stepping;
+
+    /// <summary>The rules keep the original's cursor as well: the computer looks at the command range that it showed last.</summary>
+    static void PlayersCursor(MapScene scene, Cell to)
+    {
+        if (scene.Cursor == to)
+            return;
+        scene.Cursor = to;
+        if (scene.Battle.Ground.Inside(to))
+            scene.Battle.Cursor.MoveTo(to);
+    }
 
     /// <summary>The arrow keys move the cursor, a cell every three pictures while they are held.</summary>
     void StepCursor(MapScene scene, double delta)
@@ -279,7 +293,7 @@ public partial class Main : Node
         var at = scene.Cursor ?? new Cell((int)_view.Center.X, (int)_view.Center.Y);
         var ground = scene.Battle.Ground;
         var to = new Cell(Math.Clamp(at.X + dir.X, 1, ground.Width - 2), Math.Clamp(at.Y + dir.Y, 1, ground.Height - 2));
-        scene.Cursor = to;
+        PlayersCursor(scene, to);
         var off = new Vector2(to.X + .5f, to.Y + .5f) - _view.Center;
         var beyond = off - off.Clamp(new Vector2(-far, -high), new Vector2(far, high));
         if (beyond != Vector2.Zero)
@@ -333,7 +347,7 @@ public partial class Main : Node
 
     internal void PickCell(Cell cell)
     {
-        _theatre!.Scene.Cursor = cell;
+        PlayersCursor(_theatre!.Scene, cell);
         Give(new Act.Pick(cell));
     }
 

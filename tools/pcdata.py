@@ -99,7 +99,22 @@ def screen(files, out):
     bar = [t or None for t in game.exe_bytes(0x06071F14, 200)]
     picture(1, bar, 40, [common]).save(f"{folder}/bar.png")
     picture(2, None, 16, [colours(0x0607075C)], 16).save(f"{folder}/cursor.png")
-    return "letters, status bar, cursor"
+
+    # pictures that move over the map, side by side in one row each
+    pictures = [("ball", 0xE7, 0, 0xA00, 16, 16, 1), ("explosion", 0xE7, 0, 0, 32, 32, 5), ("sparkle", 0x0F, 2, 21 * 32 + 24 * 24 // 2, 16, 16, 1),
+                ("title_letters", 3, 5, 0, 16, 24, 12)]
+    pictures += [(f"heal{n}", 0x0F, 2, 32 * tile, 24, height, 1) for n, (tile, height) in enumerate(((0, 8), (3, 8), (6, 16), (12, 24), (21, 24)))]
+    for name, entry, palette, start, width, height, count in pictures:
+        data = decompress(entries[entry])[0]
+        dots = [d for b in data[4 + 32 * struct.unpack_from(">H", data)[0] + start:] for d in (b >> 4, b & 15)]
+        inks = colours(0x060707FC + 32 * palette)
+        image = Image.new("RGBA", (width * count, height))
+        for i in range(count):
+            part = Image.new("RGBA", (width, height))
+            part.putdata([inks[d] + (255,) if d else (0, 0, 0, 0) for d in dots[i * width * height:(i + 1) * width * height]])
+            image.paste(part, (i * width, 0))
+        image.save(f"{folder}/{name}.png")
+    return "letters, status bar, cursor, pictures over the map"
 
 
 def saturn_map(files, out, number):
@@ -146,6 +161,9 @@ def art(files, out, source):
     for path in glob.glob(f"{source}/translation-ko/extra/csv/*.csv"):       # 99_title.csv: the scenes outside the scenarios
         shutil.copyfile(path, f"{out}/text/scenario{os.path.basename(path).split('_')[0]}.csv")
     shutil.copyfile(f"{source}/other-art/pictures/{TITLE_PICTURE}.png", f"{out}/title.png")
+    os.makedirs(f"{out}/backdrops", exist_ok=True)
+    for name in ("00", "01", "02", "03", "04", "05", "13"):                  # behind the saved games and the settlement
+        shutil.copyfile(f"{source}/other-art/pictures/{name}.png", f"{out}/backdrops/{name}.png")
     names = portrait_names(files, f"{source}/{dots}/png")
     with open(f"{out}/portraits/scenarios.json", "w") as f:
         json.dump(names, f)

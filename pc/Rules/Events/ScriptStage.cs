@@ -106,8 +106,10 @@ public sealed partial class ScenarioEvents
             if (ground.Terrain[at] is 6 or 9 or 10 or 13 or 20 || y != 1 && ground.Tile[at - ground.Width] != fire)
                 continue;
             SetTile(x, y, fire, changed);
-            if (Battle.Cells.Owner[at] < Battle.UnitCount)
-                Battle.Units[Battle.Cells.Owner[at]][Battle.Cells.Slot[at]].Hp = 0;
+            if (Battle.Cells.Owner[at] >= Battle.UnitCount)
+                continue;
+            Battle.Cursor.MoveTo(new Cell(x, y));
+            Battle.Units[Battle.Cells.Owner[at]][Battle.Cells.Slot[at]].Hp = 0;
         }
         yield return new ChangeTiles(changed);
         foreach (var show in Aftermath.ClearFallen(Battle))
@@ -124,6 +126,7 @@ public sealed partial class ScenarioEvents
         var ground = Battle.Ground;
         for (int x = right; x >= left; x--)
         {
+            Battle.Cursor.MoveTo(new Cell(x, (top + bottom) / 2));
             var changed = new List<Cell>();
             for (int y = top; y <= bottom; y++)
             {

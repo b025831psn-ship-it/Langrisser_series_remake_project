@@ -35,8 +35,9 @@ public sealed class Steps(int width, int height)
 /// <summary>Where figures can go.</summary>
 public static class Movement
 {
-    /// <summary>The original's order of neighbours. It decides between equally good ways.</summary>
+    /// <summary>The original's order of neighbours when it spreads out.</summary>
     static readonly (int X, int Y)[] Directions = [(1, 0), (-1, 0), (0, -1), (0, 1)];
+    static readonly (int X, int Y)[] WayBack = [(-1, 0), (1, 0), (0, -1), (0, 1)];
     const int QuickBonus = 3, SpeedBoots = 32;
 
     public static IEnumerable<Cell> Around(Cell c)
@@ -83,9 +84,9 @@ public static class Movement
         int type = battle.TroopType(m);
         bool everybodyIsAFriend = ghost || Ai.Leader(battle, m.Unit) != null;
         var blocked = everybodyIsAFriend ? [] : Blocked(battle, m.Unit);
-        if (points <= 0)
-            return steps;
         var start = Combat.Of(m);
+        if (points <= 0 || !battle.Ground.Inside(start))
+            return steps;
         steps[start] = points;
         var queue = new Queue<Cell>([start]);
         while (queue.TryDequeue(out var c))
@@ -118,18 +119,26 @@ public static class Movement
         return cells;
     }
 
-    /// <summary>The way from the figure to a cell of its range, the start not included.</summary>
+    /// <summary>
+    /// 0x0601A000: the way from the figure to a cell, the start not included. It is traced back from the goal, and between
+    /// equally good cells the left one comes first, then right, upper, lower. A cell one step beyond the range still has a
+    /// way (story walks use that), one further away has none.
+    /// </summary>
     public static List<Cell> Path(Battle battle, Member m, Cell to)
     {
         var steps = Spread(battle, m, StartValue(battle, m));
         var path = new List<Cell>();
         int type = battle.TroopType(m);
-        var start = Combat.Of(m);
-        for (var c = to; c != start && steps.Contains(c) && path.Count < 256;)
+        Cell? c = to;
+        while (c is { } here && here != Combat.Of(m) && path.Count < 256)
         {
-            path.Add(c);
-            int before = steps[c] + battle.Tables.MoveCost(type, battle.Ground.TerrainAt(c));
-            c = Around(c).First(n => steps[n] == before);
+            int before = steps[here] + battle.Tables.MoveCost(type, battle.Ground.TerrainAt(here));
+            c = null;
+            foreach (var (dx, dy) in WayBack)
+                if (c == null && new Cell(here.X + dx, here.Y + dy) is var n && steps[n] > steps[here] && steps[n] == before)
+                    c = n;
+            if (c != null)
+                path.Add(here);
         }
         path.Reverse();
         return path;

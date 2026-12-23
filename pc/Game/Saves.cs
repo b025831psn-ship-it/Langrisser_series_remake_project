@@ -74,23 +74,6 @@ public static class Saves
         return answer >= 0 && answer < Count ? games[answer] : null;
     }
 
-    /// <summary>Between scenarios: into one of the three places, or not at all.</summary>
-    public static async Task AskSave(Windows windows, SaveData save, Texts texts, GameTables tables)
-    {
-        while (true)
-        {
-            var places = Enumerable.Range(FirstBetween, Count - FirstBetween).ToList();
-            int answer = await windows.Ask("진행 상황을 저장하시겠습니까?",
-                [.. places.Select(p => Line(p, Read(p), texts, tables, toLoad: false)), new Choice("저장하지 않기")]);
-            if (answer < 0 || answer >= places.Count)
-                return;
-            if (Read(places[answer]) != null && await windows.Ask($"{NameOf(places[answer])}에 있던 것을 지우고 저장할까요?", "저장", "돌아가기") != 0)
-                continue;
-            if (await Report(windows, Write(places[answer], SavedGame.Of(save, DateTime.Now))))
-                return;
-        }
-    }
-
     /// <summary>Tells how it went and passes it on.</summary>
     public static async Task<bool> Report(Windows windows, bool done)
     {

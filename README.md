@@ -29,6 +29,8 @@ python3 tools/pcdata.py files pc/data ART_DIR       # ART_DIR: 리마스터 그�
 python3 tools/pcunits.py pc/data/original UNITS_DIR pc/data/units   # PC 정발판 유닛 도트(없으면 새턴판 도트로 나옴)
 python3 tools/pcmovies.py MOVIES_DIR SOUND_DIR pc/data/movies   # 영상(NN_이름.mp4)을 고도가 읽는 Ogg Theora로 변환. ffmpeg 필요, 없으면 영상 없이 진행
 dotnet test pc/Rules.Tests                           # 규칙 검사
+LANG_GAMES="폴더 0 80" dotnet test pc/Rules.Tests --filter GamesForTheOriginal   # 시나리오 1을 80판 두어 적기
+python3 tools/verify/check_game.py 폴더/*.txt -o pc/data/golden/games.json.gz    # 원작에서 같은 판을 돌려 비교하고 남기기
 cd pc/Game && dotnet build && godot --path .         # 실행
 python3 tools/pcpack.py OUT.zip 1                   # 윈도우용으로 묶기. 1: 소리를 넣을 시나리오
 ```

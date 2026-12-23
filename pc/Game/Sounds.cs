@@ -11,7 +11,7 @@ public partial class Sounds : Node
     // effects, as named in the original's test menu
     public const int Opened = 0, Choose = 1, Decide = 2, Cancel = 3, Mistake = 6, Fallen = 11, Blade = 12, Arrow = 13, Shout = 17, Counted = 33, Appearing = 46;
     // pieces of music that belong to no scenario
-    public const int MusicSettled = 0, MusicPreparation = 21, MusicStory = 22, MusicCleared = 31, MusicTitle = 33;
+    public const int MusicSettled = 0, MusicPreparation = 21, MusicStory = 22, MusicCleared = 31, MusicResult = 26, MusicTitle = 33;
     const int NoVoice = 65535, MostEffects = 10;
 
     sealed record Tune(string File, bool Loop, [property: JsonPropertyName("loop_offset")] double? LoopOffset);
@@ -26,6 +26,10 @@ public partial class Sounds : Node
     readonly AudioStreamPlayer[] _effects = [.. Enumerable.Range(0, MostEffects).Select(_ => new AudioStreamPlayer())];
     readonly Dictionary<string, AudioStream> _known = [];
     int _playing = -1;
+    /// <summary>0x0601660C: from the first voice of an event to its end, or to the next piece, the music is lower.</summary>
+    bool _lower;
+    /// <summary>The music is dying away.</summary>
+    bool _ending;
 
     public Sounds()
     {
@@ -45,7 +49,14 @@ public partial class Sounds : Node
     {
         if (_table == null)
             return;
-        float goal = _voice.Playing ? _table.Notes.MusicWhileVoice : 0;
+        if (_ending)
+        {
+            _music.VolumeDb -= (float)delta * 30;
+            if (_music.VolumeDb < -50)
+                Music(-1);
+            return;
+        }
+        float goal = _lower ? _table.Notes.MusicWhileVoice : 0;
         _music.VolumeDb = Mathf.MoveToward(_music.VolumeDb, goal, (float)delta * 40);
     }
 
@@ -74,9 +85,10 @@ public partial class Sounds : Node
     /// <summary>The same piece goes on where it is.</summary>
     public static void Music(int number)
     {
-        if (_here is not { _table: { } table } here || here._playing == number)
+        if (_here is not { _table: { } table } here || here._playing == number && !here._ending)
             return;
-        here._playing = number;
+        (here._playing, here._lower, here._ending) = (number, false, false);
+        here._music.VolumeDb = 0;
         here._music.Stop();
         if (!table.Music.TryGetValue(number.ToString(), out var tune) || here.Load(tune.File) is not { } stream)
             return;
@@ -84,6 +96,23 @@ public partial class Sounds : Node
             (ogg.Loop, ogg.LoopOffset) = (tune.Loop, tune.LoopOffset ?? 0);
         here._music.Stream = stream;
         here._music.Play();
+    }
+
+    /// <summary>The piece dies away.</summary>
+    public static void EndMusic()
+    {
+        if (_here != null)
+            _here._ending = _here._playing >= 0;
+    }
+
+    /// <summary>Whether a piece without repetition is still heard.</summary>
+    public static bool MusicSounds => _here is { _music.Playing: true };
+
+    /// <summary>An event is over: the music is as loud as before.</summary>
+    public static void Louder()
+    {
+        if (_here != null)
+            _here._lower = false;
     }
 
     public static void Effect(int number) => Play($"sfx/se_{number:D2}.wav");
@@ -124,6 +153,7 @@ public partial class Sounds : Node
             return;
         here._voice.Stream = stream;
         here._voice.Play();
+        here._lower = true;
     }
 
     public static void Hush() => _here?._voice.Stop();

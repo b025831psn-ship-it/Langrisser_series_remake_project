@@ -53,7 +53,9 @@ public class BattleTests
         int Index(Unit u) => Array.IndexOf(battle.Units, u);
         var log = new List<string>();
         var actor = battle.Units[c.GetProperty("unit").GetInt32()];
+        battle.Cursor.ShowRange(actor);
         foreach (var order in Ai.Act(battle, actor, c.GetProperty("own").GetBoolean(), showsCommandRange: c.GetProperty("light").GetBoolean()))
+        {
             switch (order)
             {
                 case MoveOrder m:
@@ -71,6 +73,8 @@ public class BattleTests
                     r.Unit[0].Set(MemberState.Acted);
                     break;
             }
+            battle.Cursor.ShowRange(actor);
+        }
         return (c.GetProperty("out").GetRawText().Replace(" ", ""), $"[{string.Join(",", log)}]");
     });
 
@@ -100,6 +104,7 @@ public class BattleTests
         // the model also gives the sum of effects, second in its list
         var expected = c.GetProperty("out").EnumerateArray()
             .Select(x => x.ValueKind == JsonValueKind.Null ? "null" : $"[{x[0]},{x[2]},{x[3]}]");
+        Ai.MarkEscorted(battle);
         var actual = battle.Units.Take(10).Select(u => u.Mp == 0 ? "null" : Text(Spells.Choose(battle, u)));
         return (string.Join(" ", expected), string.Join(" ", actual));
     });

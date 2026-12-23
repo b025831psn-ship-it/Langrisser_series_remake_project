@@ -93,10 +93,14 @@ public static class Combat
     }
 
     /// <summary>The fight itself, ready to be played or stepped through. It does not change the units; see <see cref="Finish"/>.</summary>
-    public static Fight Begin(Battle battle, Member attacker, Member defender, bool animation)
+    /// <param name="meantFrom">
+    /// The cell the computer wanted to strike from. Whether the other can answer goes by it, even if the attacker is elsewhere.
+    /// </param>
+    public static Fight Begin(Battle battle, Member attacker, Member defender, bool animation, Cell? meantFrom = null)
     {
         var (from, to) = (Of(attacker), Of(defender));
-        var (a, d) = Forecast(battle, attacker, from, defender);
+        var a = OddsOf(battle, attacker, from, defender, to, true);
+        var d = OddsOf(battle, defender, to, attacker, from, CanAnswer(battle, defender, (meantFrom ?? from).Distance(to)));
         return new Fight(battle.Tables, Side(attacker, a), Side(defender, d), from.Distance(to),
             (battle.Ground.TerrainAt(from), battle.Ground.TerrainAt(to)), battle.Rng, animation, battle.Fixes);
     }

@@ -206,13 +206,17 @@ public sealed partial class ScenarioEvents
         var from = SignedCell(u[0]);
         int before = cells.Index(u[0]);
         Placement.SetDown(Battle, u[0], goal.X, goal.Y);
+        var to = SignedCell(u[0]);
+        (u[0].X, u[0].Y) = (from.X, from.Y);
+        var way = Movement.Path(Battle, u[0], new(to.X, to.Y));
+        (u[0].X, u[0].Y) = (to.X, to.Y);
         int after = cells.Index(u[0]);
         byte mark = cells.Side[before];
         cells.Side[before] = 0;
         cells.Side[after] |= mark;
         (cells.Owner[before], cells.Owner[after]) = (cells.Owner[after], cells.Owner[before]);
         (cells.Slot[before], cells.Slot[after]) = (cells.Slot[after], cells.Slot[before]);
-        return [new Walk(u[0], new(from.X, from.Y), new(u[0].X, u[0].Y))];
+        return [new Walk(u[0], new(from.X, from.Y), new(to.X, to.Y), way)];
     }
 
     IEnumerable<Show> KeepCell(int id)

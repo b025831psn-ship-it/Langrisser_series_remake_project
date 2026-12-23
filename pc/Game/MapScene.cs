@@ -28,6 +28,9 @@ public sealed class MapScene(Battle battle, Figures figures)
     public Battle Battle => battle;
     public Figures Figures => figures;
     public Dictionary<Member, Pose> Poses { get; } = [];
+    /// <summary>HP as they were before what is just being shown.</summary>
+    public Dictionary<Member, int> HpBefore { get; } = [];
+    public int HpOf(Member m) => HpBefore.GetValueOrDefault(m, m.Hp);
     public Cell? Cursor { get; set; }
     public CursorSign Shape { get; set; }
 

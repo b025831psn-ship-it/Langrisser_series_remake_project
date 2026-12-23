@@ -8,17 +8,12 @@ public partial class Overlay(MapScene scene, Func<IMapView> view) : Control
 {
     public Overlay() : this(null!, null!) { }
 
-    const float RiseTime = .9f;
+    /// <summary>One of the original's small pictures that stays until it is removed.</summary>
+    /// <param name="Cell">Where somebody stands, and</param>
+    /// <param name="Corner">the picture's upper left corner in dots from that of his.</param>
+    public sealed record Sprite(Texture2D Picture, Vector2 Cell, Vector2 Corner);
 
-    sealed class Rising
-    {
-        public required Vector2 Cell;
-        public required string Text;
-        public required Color Colour;
-        public float Age;
-    }
-
-    readonly List<Rising> _rising = [];
+    public List<Sprite> Sprites { get; } = [];
     /// <summary>In the original HP and sides disappear while a spell is seen.</summary>
     public bool NoBadges { get; set; }
     readonly Texture2D _cursor = Assets.Texture("screen/cursor.png");
@@ -31,15 +26,10 @@ public partial class Overlay(MapScene scene, Func<IMapView> view) : Control
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
-    public void Rise(Vector2 cell, string text, Color colour) => _rising.Add(new Rising { Cell = cell, Text = text, Colour = colour });
-
     public override void _Process(double delta)
     {
         _time += delta;
         scene.RangeAge += delta;
-        foreach (var r in _rising)
-            r.Age += (float)delta;
-        _rising.RemoveAll(r => r.Age > RiseTime);
         QueueRedraw();
     }
 
@@ -53,10 +43,11 @@ public partial class Overlay(MapScene scene, Func<IMapView> view) : Control
                     Signs(map, m);
         if (scene is { ShowsCursor: true, Cursor: { } c })
             DrawCursor(map, c);
-        foreach (var r in _rising)
+        foreach (var s in Sprites)
         {
-            var at = map.PointOf(r.Cell) - new Vector2(0, 26 * map.DotSize + 40 * Mathf.Sqrt(r.Age / RiseTime));
-            Write(at, r.Text, r.Colour, 32);
+            float dot = Math.Max(1, MathF.Round(map.DotSize));
+            var at = (map.PointOf(s.Cell) + new Vector2(s.Corner.X - 12, s.Corner.Y - 24) * dot).Round();
+            DrawTextureRect(s.Picture, new Rect2(at, s.Picture.GetSize() * dot), false);
         }
     }
 
@@ -83,7 +74,7 @@ public partial class Overlay(MapScene scene, Func<IMapView> view) : Control
             Sign(Letters.SoldierMark + pictures / (m.IsCommander ? 20 : 14) % 2, 0, 2);
         if (m.Has(MemberState.Acted))
             Sign(Letters.Acted, 1, 2);
-        Sign(Letters.FigureHp + Math.Clamp(m.Hp, 0, 10), 2, 2);
+        Sign(Letters.FigureHp + Math.Clamp(scene.HpOf(m), 0, 10), 2, 2);
     }
 
     /// <summary>0x0601D578, 0x06071DE0: four corners of 16 x 16 dots, turned, and in the middle what is to be done here.</summary>
@@ -116,12 +107,5 @@ public partial class Overlay(MapScene scene, Func<IMapView> view) : Control
             var at = new Rect2(center + new Vector2(x, y), turnedX ? -size : size, turnedY ? -size : size);
             DrawTextureRectRegion(_cursor, at, new Rect2(picture % across * side, picture / across * side, side, side));
         }
-    }
-
-    void Write(Vector2 middle, string text, Color colour, int size)
-    {
-        var at = middle - new Vector2(Skin.Font.GetStringSize(text, fontSize: size).X / 2, 0);
-        DrawStringOutline(Skin.Font, at, text, fontSize: size, size: 8, modulate: new Color(0, 0, 0, .9f));
-        DrawString(Skin.Font, at, text, fontSize: size, modulate: colour);
     }
 }
