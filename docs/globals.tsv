@@ -1,0 +1,943 @@
+address	name	size	part	meaning
+06000324	g_system_clock_mode	l	14	CPU 빠르기 구분. 0이면 약 26.8MHz, 아니면 약 28.6MHz
+06000ccc	g_launcher_flag	b	13	1이면 아래 두 값을 쓴다. 시나리오 1 메모리에서는 0. 뜻은 짐작이다
+06000ccd	g_launcher_track_offset	b	13	위 값이 1일 때 CD 음악 트랙 번호에 더할 값
+06000cce	g_launcher_dir_id	w	13	위 값이 1일 때 루트 대신 들어갈 폴더의 번호
+06010010	program_header	32	17	실행 파일 머리 자료: 시작 함수 0x06010030, 스택 끝 0x060FFC00, 0, 0, 코드 끝 0x0606FC50, 처음 값이 있는 자료의 끝 0x06075D0C, 0으로 지울 구간의 시작 0x06075D10과 끝 0x060A90E4
+06010a80	T_backup_device_names	42	17	저장 장치 이름 두 개(내장 백업 RAM, 카트리지 RAM). 0x06010AAC가 씀
+06014010	T_save_file_name	24	17	저장 파일 이름 "LANGRISSER2"와 설명 "ﾗﾝｸﾞﾘｯｻｰII"
+06014260	T_backup_message	784	17	시작할 때 저장 공간을 알리는 글 26개. 0x06014570이 씀
+06015814	T_file_name_text	160	17	파일 이름 글 15개. 0x06070950의 포인터 표가 가리킴
+0601daec	T_opening_ending_name	24	17	"ｵｰﾌﾟﾆﾝｸﾞ"와 "ｴﾝﾃﾞｨﾝｸﾞ". 0x06071FE4, 0x06071FE8이 가리킴
+06038cbc	T_commander_status_cells	72	17	지휘관 상태 창의 글자 칸 틀. 숫자 자리는 0x06038D04가 채움
+0603a6e0	T_deploy_commander_cells	54	17	출격 준비 화면 능력치 칸 틀(9x3)
+0603bf44	T_save_title_format	32	17	"n면『제목』" 틀 두 개. 두 자리 번호용과 한 자리 번호용
+0603c4d0	T_settings_menu_glyphs	60	17	게임 설정 창의 글자 번호 12개 x 5줄. 0x70은 빈칸
+0603c604	T_system_menu_glyphs	30	17	맵 메뉴의 글자 번호 6개 x 5줄. 0x70은 빈칸
+06040390	T_shop_commander_cells	128	17	상점 화면 지휘관 능력치 칸 틀
+060427a4	T_class_detail_cells	76	17	전직 상세 창 칸 틀(19x2)
+060437a4	T_epilogue_cells	48	17	후일담 인물 창 칸 틀(12x2)
+060486a0	T_lightning_frames	bytes	11	번개 그림의 장면 순서. 0xFF에서 끝남
+0604ac68	T_press_button_text	bytes	11	정산 화면에서 깜빡이는 안내 문구 "A, B, C 버튼을 눌러 주세요"
+0604af7c	T_interrupt_stubs	1024	17	인터럽트 번호 0~255마다 연결 코드(0x0604B3CC부터)의 주소
+06055c58	T_sin_degrees	bytes	12	0~90도 사인 표. 1도마다 4바이트: 다음 도까지의 차이 u16, 값 u16(65535가 1)
+06055c58	T_sine	364	17	사인 표. 0~90도마다 (다음 도까지의 차이 u16, 값 x 65536 u16)
+06055eac	T_atan	bytes	12	각도 찾기 표. 1도마다 8바이트: 탄젠트 값 l, 1도 안의 비례 값 l
+06055eac	T_tangent	728	17	탄젠트 표. 0~89도마다 (값 x 65536 s32, 1도 사이를 채울 때 곱할 값 u32). 90도는 0x7FFFFFFF
+0605a9a8	T_gftr_transfer_funcs	bytes	13	옮기는 방법 4가지 x 함수 3개(준비, 시작, 확인). 0 SCU DMA, 1 CPU DMA 0번, 2 CPU DMA 1번, 3 CPU 복사
+0605b3dc	T_gfcb_funcs	bytes	13	CD 버퍼를 다루는 함수 4개: 섹터 수 묻기, 데이터 잡기, 꺼내기 준비, 내놓기
+0605b3dc	T_gfcb_funcs	48	17	CD 읽기 방식 3가지 x 함수 4개. 첫 방식만 채워져 있고 나머지는 0
+06062d28	T_pcm_handle_bits	bytes	14	0~31번 자리의 비트 값 32개, 4바이트씩
+06062d28	T_bit32	128	17	1, 2, 4 ... 0x80000000. 음성 자리 32개의 사용 표시용
+06062da8	T_pcm_channel_bit	bytes	15	소리 채널 번호(0~7)를 비트로 바꾸는 표: 01 02 04 08 10 20 40 80
+06062da8	T_bit8	8	17	1, 2, 4 ... 0x80. 소리 채널 표시용
+06063730	T_pcm_octave	bytes	15	256칸. 44100/(1초당 표본 수+1)의 몫으로 찾는, 음높이를 몇 옥타브 내릴지의 값(0~8)
+06063730	T_bit_length	256	17	0~255를 2진수로 적을 때의 자릿수. 음성의 음높이 옥타브를 정하는 데 씀
+06069330	xa_filter_table	16	16	압축 음성의 예측 계수 4쌍(2바이트씩): 0과 0, 240과 0, 460과 -208, 392와 -220
+0606fc50	pad_handler_table	256 x l	01	입력 장치 종류 번호마다 읽기 함수의 주소
+0607014c	secret_code_table	6 x l	01	비밀 입력 0~5의 주소. 5번은 쓰이지 않음. 가리키는 곳은 개수 u16과 버튼 상태 u16들(01.md의 표)
+0607014c	T_secret_inputs	6 x l	03	비밀 버튼 입력 목록. 개수 u16 뒤에 버튼 u16이 이어진다.
+0607014c	secret_code_table	l x n	09	비밀 입력 포인터. 가리키는 곳은 개수 u16과 버튼 상태 u16들
+06070164	T_background_configs	bytes	12	배경 화면 설정 4개, 0x8C바이트씩. NBG0~NBG3 차례
+06070394	T_background_layers	bytes	12	배경 화면 비트 4개(u16): 4 NBG0, 8 NBG1, 0x10 NBG2, 0x20 NBG3
+0607039c	T_vram_cycle_map	bytes	12	맵 화면의 화면 메모리 읽기 순서, u16 8개
+06070438	T_vram_cycle_scene	bytes	12	0x06011F8C가 쓰는 화면 메모리 읽기 순서, u16 8개
+06070678	T_vram_cycle_picture	bytes	12	0x06012124가 쓰는 화면 메모리 읽기 순서, u16 8개
+060706c8	voice_state	b	01	0 음성 없음, 1 재생 중, 2 준비 중
+060706cc	voice_player	l	01	세가 음성 재생기의 손잡이
+060706d0	voice_stream	l	01	CD 이어 읽기의 손잡이
+060706d4	voice_stream_group	l	01	CD 이어 읽기 묶음의 손잡이
+060706d8	save_warning_accepted	b	01	"저장할 수 없어도 시작"을 고르면 1. 그 뒤로 경고 1~3을 다시 묻지 않음
+060706dc	common_palettes	6 x 32 bytes	01	맵 화면 공통 색표
+060707fc	effect_palettes	bytes	01	연출용 색표, 32바이트씩
+0607093c	face_part_frames	5 x l	01	눈과 입 움직임 단계 0~4의 그림 번호 0, 1, 2, 1, 0
+06070950	file_names	15 x l	01	파일 번호의 이름 주소. 0 IMG, 1 COL, 2 FIGHT, 3 CLASS, 4 MAP, 5 SCEN, 6 FACE, 7 BG, 8 FONT, 9 BGM.PAC, 10 SE_BIN.PAC, 11 SE_SEQ.PAC, 12 FACE1, 13 FACE2, 14 MOVIE.BIN
+06070950	T_file_names	48	02	파일 번호 0~11의 이름 포인터: IMG, COL, FIGHT, CLASS, MAP, SCEN, FACE, BG, FONT, BGM, SE_BIN, SE_SEQ
+06070975	T_music_map	43	02	배경음악 번호(0x17부터 의미 있음)를 BGM.PAC의 곡 번호로 바꾸는 바이트 표. 색인은 음악 번호
+060709a0	g_sound_request_count	1	02	모아 둔 효과음 요청 수(0~7)
+060709a4	T_fight_sound_map	8	02	전투 소리 묶음 2개의 악보를 올릴 소리 메모리 주소
+060709ac	T_fight_sound_addr	8	02	전투 소리 묶음 2개를 올릴 소리 메모리 주소
+060709b3	T_scenario_map	bytes	02	시나리오 번호로 맵 번호를 찾는 바이트 표. 색인 1부터라서 첫 값은 0x060709B4에 있음
+060709b3	T_scenario_region	시나리오 수 bytes	03	시나리오 번호별 지역. 1번부터
+06070a20	T_base_terrain	29 bytes	03	정보판에 보이는 지형 기본 %
+06070a20	T_terrain_common_defence	29 bytes	08	상태 창에 보이는 지형 공통 방어 %. 계산에는 0x060733E6을 씀
+06070b24	T_palette_anim_data	bytes	02	색 움직임 자료들. u16 단계 수, u16 간격, 단계마다 u16 개수와 (u16 색 자리, u16 색)
+06070dc0	T_palette_anim_ptr	188	02	맵 번호(1부터)로 색 움직임 자료를 찾는 포인터 표
+06070e7c	T_map_palette	92	02	맵마다 2바이트. COL의 팔레트 두 쌍 번호(32색, 64바이트 단위)
+06070ed8	T_spells	bytes	02	마법표 4바이트씩: 사정거리, 범위 또는 대상 종류, MP, 대상 편
+06070f44	T_summons	40	02	소환수 10종. 클래스 u16, MP u8, 0
+06070f6c	T_move_speed	32	02	이동 빠르기 8단계. 한 칸에 걸리는 걸음 수와 한 걸음의 픽셀: (24,1)(12,2)(8,3)(6,4)(4,6)(3,8)(2,12)(1,24)
+06070f8c	g_map_draw_phase	4	02	맵 화면을 두 번에 나누어 보내는 차례(0, 1)
+06070f90	T_hero_bonus	19 x 4 bytes	03	인물별 A, D, MV 보정. 네 번째는 0
+06070f90	hero_modifiers	76	10	1번부터 19번 인물의 A 수정, D 수정, 이동력 추가값. 4바이트씩
+0607120c	T_move_cost	bytes	02	이동 비용표. 병종 x 58바이트 + 지형 x 2, s16, 음수는 못 지나감
+060719d8	T_hero_sprites	22 x l	03	인물마다 (클래스, 그림) 쌍 목록의 주소. 클래스 -1이 끝
+06071a30	T_class_sprites	255 x w	03	클래스별 맵 그림 번호
+06071c30	T_new_game	19 x 20 bytes	03	새 게임의 인물별 처음 값
+06071dac	T_place_dir8	8 x 2 x w	03	배치할 때 보는 여덟 방향의 x, y
+06071dcc	T_serpent_classes	7 bytes	03	서펜트 계열 클래스 번호
+06071dcc	t_rider_classes_a	bytes	06	탈것과 사람이 따로인 병종 7개(52, 77, 106, 207, 238, 247, 217)
+06071dcc	T_serpent_riders	7 bytes	08	물뱀을 타는 클래스 번호
+06071dd4	T_dragon_classes	10 bytes	03	드래곤 계열 클래스 번호
+06071dd4	t_rider_classes_b	bytes	06	탈것과 사람이 따로인 병종 9개(54, 79, 241, 55, 80, 208, 211, 107, 209)
+06071dd4	T_dragon_riders	10 bytes	08	드래곤을 타는 클래스 번호
+06071ef8	T_cursor_shapes	7 x l	03	커서 그림 자료의 주소
+06071fec	T_world_routes	52 x 8 bytes	03	이전 지역, 다음 지역, 지도 위치 x, y, 출발 x, y, 도착 x, y
+0607218c	T_world_routes_ex	14 x 8 bytes	03	시나리오 79~92의 세계 지도 자료
+06072674	t_class_names	bytes	06	반각 가나로 적은 클래스 이름의 주소들(클래스 번호 순서)
+06072fd4	T_ending_scene	bytes	03	다음 시나리오 번호로 찾는 엔딩 장면. 여기에 100을 더한다. 80~94번 자리를 쓴다.
+06073033	T_chapter_number	99 bytes	03	시나리오 번호별로 화면에 보이는 장 번호. 21이 마지막 장, 22 이상은 특별 장
+06073033	T_scenario_label	bytes	04	시나리오 번호를 화면에 보이는 번호로 바꾸는 표. 21은 엔딩 장면
+06073033	T_scenario_display_number	b씩	09	시나리오 번호를 화면에 쓰는 번호로 바꾸는 표. 22, 23, 24는 X1, X2, X3
+06073033	T_scenario_kind	bytes	11	시나리오마다 1바이트. 값이 0x15(21)이면 정산 화면과 클리어 경험치를 건너뜀. 다른 값의 뜻은 이 부분에서 확인하지 않음
+06073097	T_clear_money	bytes	11	시나리오 번호로 찾는 클리어 상금. 1바이트, 단위 10P, 100칸
+060730fb	T_clear_exp	99 bytes	03	시나리오 번호별 클리어 경험치
+06073600	T_troop_motion	22 bytes	04	클래스 17번 바이트를 전투 그림의 움직임 번호로 바꾸는 표
+06073600	fight_sprite_pairs	24	10	클래스 17번 바이트로 찾는 전투 그림 번호. 2바이트씩 왼쪽용, 오른쪽용
+06073618	T_bit	8 bytes	04	1, 2, 4, 8, 16, 32, 64, 128
+06073620	T_bridge_tiles	231 bytes	05	명령 2F가 까는 타일. 21칸 x 11줄, 자리 = (y-10) x 21 + (x-11)
+06073708	T_goddess_frames	4 bytes	05	여신의 눈과 입 단계를 그림 번호로 바꾸는 표: 2, 1, 0, 1
+0607370c	T_event_ops	348 bytes	05	이벤트 명령 87개(00~56)의 함수 주소. 바로 뒤 0x06073868부터는 T_ai_orders
+06073868	T_ai_orders	36 bytes	05	컴퓨터의 지시 0~8을 실행하는 함수 주소. 0은 비어 있음
+0607388c	t_half_kana	bytes	06	반각 가나를 두 바이트 글자로 바꾸는 표
+0607390c	g_test_list_buffer	l	06	시험 메뉴 목록의 글자 자리를 번갈아 쓰기 위한 0/1
+06073910	t_knockback	bytes	06	맞았을 때 단계마다 밀리는 픽셀 5, 4, 3, 3
+06073910	T_flinch_steps	bytes	07	맞았을 때 단계마다 밀리는 픽셀 5, 4, 3, 3
+06073913	T_flinch_steps_kind49	bytes	07	종류 49가 밀리는 픽셀 3, 2, 2, 2
+06074288	t_attack_type_states	bytes	06	공격 종류마다 상태 함수 8개 표의 주소
+06074288	T_fighter_handlers	bytes	07	공격 종류 0~75마다 상태 함수 8개 표의 포인터
+060743b8	T_projectile_updates	bytes	07	날아가는 무기 0~23의 함수 포인터
+06074418	T_panel_hp_digits	11 x 9 bytes	08	전투 화면의 큰 HP 숫자 0~10의 3x3칸 그림 번호
+0607447c	t_soldier_places	bytes	06	병사 자리 표(가로, 깊이, 4바이트씩 12줄)
+0607447c	T_fight_formation	12 x 4 bytes	08	병사의 처음 자리 x, 깊이. 0~9 보통, 10과 11 큰 몬스터
+060744ac	t_terrain_background	bytes	06	지형마다 떨어진 전투의 배경 번호
+060744ac	T_terrain_background	29 bytes	08	지형 번호 -> 전투 배경 번호
+060744c9	t_terrain_pair_background	bytes	06	공격한 쪽 지형 x 29 + 상대 지형으로 찾는 붙은 전투의 배경. 50 이상이면 50을 빼고 뒤집음
+060744c9	T_terrain_pair_background	29 x 29 bytes	08	[공격 쪽 지형][수비 쪽 지형] -> 배경 번호. 50 이상은 뒤집기
+060744c9	fight_background_table	bytes	10	전투 배경 번호. 자리는 첫째 지형 x 29 + 둘째 지형. 50 이상이면 50을 빼고 좌우를 뒤집음
+06074812	t_wall_form	bytes	06	클래스 기록 +6 x 23 + 배경으로 찾는 표. 1이면 먼 꼴로 싸움
+06074812	T_background_unreachable	2 x 23 bytes	08	[움직임 줄의 6번 바이트][배경 번호] 1이면 그 배경에 선 상대에게 다가갈 수 없음(1번 줄의 배경 8~11)
+06074840	t_type_is_melee	bytes	06	공격 종류마다 1바이트. 1이면 맞붙었을 때 때림
+0607488a	t_sin	bytes	06	2도 간격 세로 방향 표(s16)
+0607493e	t_cos	bytes	06	2도 간격 가로 방향 표(s16)
+06074aa8	screen_uses_no_map	l	01	1이면 맵 그리기(map_screen_update)를 하지 않음. 타이틀, 전투, 상점 화면에서 1
+06074aac	t_ground_shape_func	bytes	06	배경마다 땅 높이를 만드는 함수 주소
+06074aac	T_ground_functions	23 x l	08	배경 번호 -> 땅 높이를 만드는 함수
+06074b20	T_mount_palettes	7 x 32 bytes	08	타는 짐승의 색 16개씩
+06074c00	T_bits32	32 x l	08	비트 0부터 31까지의 값. 0x06074C68부터가 소환수용 비트 26~31
+06074c00	bit_table	128	10	n번 비트만 켜진 u32 32개
+06074cc8	T_deploy_menu_glyphs	4 x 6 bytes	08	출격 준비 메뉴의 글자 번호
+06074ce0	T_deploy_functions	3 x l	08	용병 고용 0603BB54, 아이템 0604110C, 배치 06041A08
+06074ce0	prep_menu_handlers	3 x l	09	출격 준비 메뉴의 처리 함수. 병사 고용, 아이템 장비, 지휘관 배치
+06074cec	t_option_vars	bytes	06	설정 메뉴가 바꾸는 변수 다섯 개의 주소
+06074cec	T_setting_ptrs	5 x l	09	게임 설정 다섯 값의 주소
+06074d00	T_map_menu_handlers	4 x l	09	맵 메뉴의 세이브, 로드, 승리 조건, 설정 함수
+06074d28	T_troop_equip_bit	18 x w	09	병종마다 장비 비트
+06074e5c	T_shop_stock	101 x l	09	시나리오 번호로 읽는 판매 목록 포인터(1~100). 가리키는 곳은 0으로 끝나는 아이템 번호들
+06074fee	T_item_equip_mask	36 x w	09	아이템 번호로 읽는, 낄 수 있는 병종 비트 모음. 0번은 쓰지 않고 1번은 0x06074FF0에 있음
+06075034	T_item_price	36 x w	09	아이템 번호로 읽는 값 / 10. 0번 자리는 값이 아니라 35번 아이템의 장비 비트
+0607527c	class_change_table	80	10	인물 번호마다 전직표의 주소. 표는 (지금 클래스, 선택 1, 선택 2) 3바이트씩, 0xFF로 끝남
+060752cb	growth_table	170	10	성장표. 성장형 x 10 + 새 레벨(2~10) 자리에 오르는 값
+06075378	spell_learn_level	32	10	마법과 소환마다 배울 수 있는 레벨
+06075398	demo_pairs	56	10	시범 전투 7개, 8바이트씩 (왼쪽 클래스 u16, 오른쪽 클래스 u16, 지형 u16, 안 씀)
+06075430	ending_cast_table	60	10	엔딩 80~94번마다 후일담에 나올 사람 목록의 주소. 게임은 0x060752F0 + 엔딩 번호 x 4로 읽음
+0607546c	epilogue_cast	162	10	후일담 인물 18명, 9바이트씩 (유닛 번호, 얼굴, 안 읽음 5, 배경 지형 둘)
+06075510	epilogue_pose_frames	bytes	10	후일담에서 능력치 창을 띄우기 전에 기다리는 횟수. 전투 그림마다 한 바이트
+06075548	sin_table	91	10	0~90도의 사인값 x 128
+06075548	T_sine	bytes	11	0~90도의 사인 x 128
+060755a4	tan_table	180	10	각도를 찾는 탄젠트 표 x 100. s16 90개
+06075658	arrow_start_offsets	32	10	매직 애로우 빛줄기 여덟 개의 시작 자리 (x, y) s16
+06075658	T_magic_arrow_points	bytes	11	매직 애로우 구슬이 시전자 둘레를 도는 점 8개. x, y s16
+0607567c	quake_offsets_x	12	10	어스퀘이크 연출 12칸의 가로 차이 s8
+06075688	quake_offsets_y	12	10	어스퀘이크 연출 12칸의 세로 차이 s8
+06075694	effect_graphics	bytes	10	연출 번호마다 4바이트 (그림 번호, 색 묶음 번호, 안 씀 2)
+06075694	T_spell_effect_image	bytes	11	마법 연출마다 4바이트: IMG.DAT 번호, 색 묶음 번호, 0, 0
+06075714	map_effect_table	128	10	맵 연출 함수 32개의 주소. 0~26은 마법 번호와 같고 27 사라짐, 28 순간 이동, 29 나타남, 30 시나리오 클리어, 31 게임 오버
+06075714	T_spell_effect_map	bytes	11	맵 위 마법 연출 함수 주소 표. 마법 번호 x 4. 27~29는 이벤트의 순간이동, 30은 SCENARIO CLEAR, 31은 GAME OVER 문구
+06075790	scene_effect_table	bytes	10	전투 화면 연출 함수의 주소. 연출 번호 1~29로 찾음 (첫 자리는 맵 연출 31번과 겹치므로 쓰지 않음)
+06075790	T_spell_effect_scene	bytes	11	전투 장면 마법 연출 함수 주소 표. 마법 번호 x 4. 0번 칸은 쓰지 않음(앞 표의 31번 칸과 같은 자리)
+06075808	T_tornado_debris_path	bytes	11	토네이도 파편의 궤도 30개 점. x, y s16
+06075880	T_tornado_sway	bytes	11	토네이도의 흔들림 24개 점. x, y s16
+060758f0	T_orbit_path	bytes	11	디클라인, 소환 연출의 궤도 18개 점. x, y, 모양 번호 1바이트씩
+06075960	g_scl_surface	l	11	지금 바꾸는 배경 화면
+06075964	g_scl_dirty	w	11	0이 아니면 다음 화면 신호에 배경 설정을 VDP2에 반영
+06075966	g_screen_width	w	12	화면 가로 점 수. 320
+06075968	g_screen_height	w	12	화면 세로 점 수. 224
+0607596c	g_scl_rotation_table_ptr	l	12	회전 배경 계산 표의 주소(기본 0x060A8800). 이 게임은 회전 배경을 쓰지 않음
+06075970	g_scl_rotation_count	w	12	회전 계산 묶음 수(1이나 2). 쓰지 않음
+060759b0	T_scl_color_register_targets	bytes	12	색 관련 사본 6묶음을 옮길 VDP2 주소 6개
+060759c8	T_pcm_stream_functions	bytes	14	CD 음성용 함수 주소 표 5개. 0, 0x0605E7B4, 0x0605F0E0, 0, 0x0605F254
+060759dc	T_pcm_stream_finish_function	l	14	전송을 마무리하는 함수의 주소(0x0605E800)
+060759e0	T_pcm_base_functions	bytes	14	공통 함수 주소 3개. 0x060609FC, 0x06060AD0, 0x06061AB8
+060759f4	c_library_state	792	17	C 라이브러리의 상태 묶음. +0 오류 번호, +0x80 크기별 빈 조각 목록, +0xF8 크기별 사용 개수, +0x170 atexit 목록
+06075d08	g_c_library_state	l	17	C 라이브러리 상태(0x060759F4)의 주소
+06075d10	pad_ports	16 bytes	01	두 입력구의 장치 수와 자료 위치
+06075e18	unpack_src	l	01	압축 풀기: 다음에 읽을 주소
+06075e1c	unpack_dst	l	01	압축 풀기: 다음에 쓸 주소
+06075e20	unpack_bits	b	01	압축 풀기: 아직 쓰지 않은 비트
+06075e24	unpack_bits_used	l	01	압축 풀기: 지금 바이트에서 쓴 비트 수. 8이면 새 바이트를 읽음
+06075e28	music_requested	l	01	마지막으로 틀라고 한 곡 번호
+06076098	g_sound_channel_state	32	02	재생 자리 8개의 현재 상태
+060760b8	g_sound_requests	28	02	효과음 요청 7칸. u16 번호, u8 우선순위, 0
+060760d8	g_sound_channels	64	02	재생 자리 8개. u16 소리 번호, u8 우선순위, u8 나이, u8 단계(0 없음, 1 시작할 것, 2 멈출 것)
+06076118	g_range_blink	4	02	지휘 범위 층의 깜박임 값(0~126, 6씩)
+0607611c	g_range_blink_dir	4	02	깜박임 방향(0 줄어듦, 1 늘어남)
+06076380	g_glyph_buffer	bytes	06	글자 하나를 그리는 작업 공간(4비트 색, 16x16)
+06076404	save_background	l	09	세이브 화면의 지금 배경 번호
+06078410	g_scl_rotation_matrix	bytes	12	회전 계산값 9개씩 2벌. 쓰지 않음
+06078458	g_snd_busy	l	12	소리 명령을 보내는 중이면 1. 그동안 다른 명령은 거절됨
+0607845c	g_snd_system_info	l	12	소리 메모리 안의 시스템 정보 주소. 실행 중 0x25A00440
+06078460	g_snd_command_base	l	12	소리 명령 자리의 시작 주소. 실행 중 0x25A00700, 16바이트씩 7칸
+06078464	g_snd_area_map	l	12	지금의 소리 배치표 주소. 실행 중 0x25A00500. 8바이트씩: 위 비트 끝 표시, 다음 3비트 종류, 4비트 번호, 아래 20비트 주소, 뒤 4바이트는 크기(맨 위 비트는 올라왔음)
+06078468	g_snd_sequence_status	l	12	재생 자리 8개의 상태 주소. 명령 자리 + 0x80
+0607846c	g_snd_total_level	l	12	잰 전체 소리 크기의 주소. 명령 자리 + 0x90
+06078470	g_snd_band_level	l	12	높낮이별로 잰 소리 크기의 주소. 명령 자리 + 0x94
+06078474	g_snd_pcm_position	l	12	채워 넣는 소리의 재생 위치 주소. 명령 자리 + 0xA0
+06078478	g_snd_sequence_position	l	12	재생 자리의 진행 위치 주소. 명령 자리 + 0xB0
+0607847c	g_snd_command_slot	l	12	다음에 쓸 소리 명령 자리의 주소
+06078480	g_cpu_dma_tail_size	l	13	CPU DMA 뒤에 따로 옮길 1~3바이트의 수
+06078484	g_cpu_dma_tail_src	l	13	그 남은 바이트가 있는 주소
+06078488	g_cpu_dma_tail_dst	l	13	그 남은 바이트를 받을 주소
+0607848c	g_pcm_scu_dma_step	l	14	시스템 칩 전송 때 읽기 주소를 늘리는 방식
+06078490	g_pcm_cpu_dma_dest	l	14	CPU 전송이 쓰는 메모리 주소
+06078494	g_pcm_cpu_dma_size	l	14	CPU 전송 크기(바이트)
+06078498	g_pcm_scu_dma_dest	l	14	시스템 칩 전송이 쓰는 메모리 주소
+0607849c	g_pcm_scu_dma_size	l	14	시스템 칩 전송 크기(바이트)
+060784a0	g_pcm_scu_dma_used	b	14	시스템 칩 전송을 쓴 적이 있으면 1
+060784a4	g_pcm_stream_functions	bytes	14	CD 음성용 함수 주소 5개. 0x060759C8에서 옮김
+060784b8	g_pcm_handles	bytes	14	음성 32개 자리, 4바이트씩. 작업 영역의 주소가 들어감
+06078538	g_pcm_used_handles	l	14	쓰는 자리마다 비트 하나
+0607853c	g_pcm_next_handle	l	14	이어서 재생할 음성
+06078540	g_pcm_pause_work	l	14	일시 정지용 메모리 주소
+06078544	g_pcm_pause_work_size	l	14	일시 정지용 메모리 크기
+06078548	g_pcm_error_function	l	14	오류 때 부를 함수. 게임은 0x060139F0을 등록
+0607854c	g_pcm_error_function_arg	l	14	오류 함수에 넘길 값
+06078550	g_pcm_base_functions	bytes	14	공통 함수 주소 3개. 빈 버퍼 확인, 쓴 양 알림, 진행
+0607855c	g_pcm_timer_high	l	14	시계가 한 바퀴 돌 때마다 0x100씩 느는 값
+06078560	g_pcm_timer_last	l	14	마지막으로 읽은 시계 값
+06078564	g_pcm_channel_pos	bytes	15	채널 8개의 마지막 재생 위치 값. 바뀌면 표본 4096개를 울린 것으로 셈
+0607856c	cdc_saved_event_flags	w	16	CD 장치 알림 표시(0x25890008)의 사본. 표시를 지워도 놓치지 않게 모아 둔다
+06078570	cdc_saved_status	12	16	마지막 CD 상태. +0 상태, +4 플래그, +5 트랙 정보, +6 트랙, +7 인덱스, +8 디스크 위치(l)
+0607857c	dma_scu_saved_handler	12	16	SCU 복사 통로 3개가 시작되기 전의 끼어들기 함수(4바이트씩)
+0607858c	dma_scu_saved_priority	12	16	SCU 복사 통로 3개가 시작되기 전의 우선순위(4바이트씩)
+06078598	dma_scu_busy	3	16	SCU 복사 통로마다 진행 중이면 1
+0607859c	pad_request_ireg	3	16	패드 읽기 요청에 넣는 값 3개. 방식 1은 00 08 F0, 방식 2는 01 08 F0, 방식 0은 01 00 F0
+0607859f	pad_continue_toggle	b	16	이어 받기를 요청할 때마다 뒤집는 값
+060785a0	pad_mode	b	16	0 본체 상태 한 번, 1 패드, 2 패드와 시계
+060785a1	pad_skip_calls	b	16	몇 번 건너뛰고 읽을지. 게임은 0
+060785a2	pad_max_devices	w	16	받을 수 있는 기기 수. 게임은 12
+060785a4	pad_data_size	b	16	기기마다 받는 자료 바이트 수. 게임은 5
+060785a8	pad_work_address	l	16	작업 메모리 주소. 방식 1은 0x06075D20, 방식 2는 0x060854D0
+060785ac	pad_devices_read	l	16	이번에 읽은 기기 수
+060785b0	pad_skip_counter	l	16	건너뛴 횟수
+060785b4	pad_result_shown	l	16	게임에 돌려준 결과의 주소(기기마다 7바이트)
+060785b8	pad_result_filling	l	16	지금 채우는 결과의 주소
+060785c0	pad_partial_buffer	l	16	두 답에 걸친 자료를 모으는 임시 자리의 주소
+060785d0	pad_clock_received	b	16	이번에 시계를 받았으면 1
+060785d4	clock_buffers	14	16	시계 값 7바이트짜리 두 벌. 초, 분, 시, 일, 요일과 월, 년 뒤 두 자리, 년 앞 두 자리. 한 자리씩 4비트(월은 아래 4비트가 1~12)
+060785e4	clock_filling	l	16	지금 채우는 시계 자리의 주소
+060785ec	pad_port_status_buffers	8	16	포트 상태 4바이트짜리 두 벌. 포트마다 종류(위 4비트), 연결된 기기 수
+060785f4	pad_port_status_shown	l	16	게임에 돌려준 포트 상태의 주소
+060785f8	pad_port_status_filling	l	16	지금 채우는 포트 상태의 주소
+06078600	reset_button_counter	l	16	리셋 단추가 눌린 것을 잇달아 본 횟수
+06078608	pad_port_index	l	16	지금 읽는 포트(0, 1)
+0607860c	pad_ports_read	l	16	답에서 읽은 포트 수
+06078610	pad_read_state	b	16	0 끝까지 받음, 1 기기 수가 최대에 이름, 2 받는 중이거나 이어 받을 것이 있음, 3 실패, 4 실패해서 이번 요청을 쉼
+06078614	pad_devices_left	l	16	이 포트에서 아직 읽지 않은 기기 수
+06078628	compiler_init_done	l	16	컴파일러 준비 함수를 이미 불렀으면 1
+0607862c	double_not_a_number	bytes	16	소수 계산의 "수가 아님" 값
+06078640	float_nan	bytes	17	소수 계산에서 "숫자가 아님"을 나타내는 상수. 모두 0
+06078650	g_heap_end	l	17	메모리 할당이 다음에 줄 주소. 처음 쓸 때 0x060A90E4가 된다. 메모리 사본에서 0이라 할당은 한 번도 쓰이지 않았다
+06078660	goddess_blink_wait	l	01	여신이 다음에 눈을 깜박일 때까지 남은 그리기 수
+06078670	restart_point_game	bytes	01	게임 진행 작업 가운데로 돌아오기 위한 기록. 로드할 때 씀
+06078670	restart_point_game	36	17	게임의 큰 흐름을 되돌릴 지점(0x06010780 안). 타이틀과 맵 메뉴의 로드가 여기로 뛴다
+06078774	goddess_eye_phase	l	01	여신의 눈 단계 0~3
+060787a0	skip_title	l	01	1이면 게임 진행 작업이 타이틀을 건너뛰고 시나리오를 시작함
+060787a4	text_is_printing	l	01	대사 글자를 찍는 동안 1. 여신의 입을 움직임
+060787a8	task_id_demo_skip	l	01	task_title_demo_skip의 작업 번호. 없으면 -1
+060787ac	task_id_game	l	01	task_game의 작업 번호
+060787b0	title_seen	l	01	0이면 켠 뒤 처음. 1이면 파일을 다시 읽지 않고 타이틀에서 영상과 시범을 보여 주지 않음
+060787b4	title_active	l	01	타이틀이 진행 중이면 1. 이때 되돌리기 버튼은 본체 화면으로 나감
+060787b8	goddess_mouth_wait	l	01	여신의 입이 다음 단계로 갈 때까지 남은 그리기 수
+060787bc	goddess_mouth_phase	l	01	여신의 입 단계 0~3
+060787c0	restart_point_main	bytes	01	게임 전체를 처음으로 되돌리기 위한 기록
+060787c0	restart_point_reset	36	17	프로그램 전체를 되돌릴 지점(0x060103EC 안). A+B+C+스타트와 영상 뒤 처리가 여기로 뛴다
+060788c4	font_overwritten	b	01	제작진 화면이 글꼴 자리를 덮어썼으면 1. 되돌릴 때 FONT.DAT를 다시 읽음
+060788c8	startup_busy	b	01	기본 글과 저장 장치를 확인하는 동안 1
+060788cc	goddess_eye_wait	l	01	눈 단계 사이의 기다림
+060788d0	pad_raw	w	01	1/60초마다 읽은 버튼 상태
+060788e0	sprite_order	1023 x w	01	그리기 명령마다의 순서 값
+060790f0	sprite_draw_done	b	01	그림 칩이 그리기를 마치면 1
+060790f2	g_pad_held	w	01	지금 누르고 있는 버튼. 0x8000 오른쪽, 0x4000 왼쪽, 0x2000 아래, 0x1000 위, 0x800 스타트, 0x400 A, 0x200 C, 0x100 B, 0x80 R, 0x40 X, 0x20 Y, 0x10 Z, 0x08 L
+060790f2	g_pad_held	w	02	지금 누르고 있는 버튼. 0x1000 위, 0x2000 아래, 0x4000 왼쪽, 0x8000 오른쪽, 0x400 A, 0x100 B, 0x200 C, 0x20 Y
+060790f2	g_pad_held	w	03	지금 누르고 있는 버튼
+060790f2	pad_held	w	04	지금 눌려 있는 단추. 비트는 위와 같음
+060790f2	pad_held	w	08	누르고 있는 버튼. 비트는 위와 같음
+060790f2	pad_held	w	09	지금 눌려 있는 버튼. 비트는 위와 같음
+06079100	pad_history	32 x w	01	버튼 상태가 바뀔 때마다 새 상태를 적는 고리
+06079100	pad_history	32 x w	09	버튼 상태가 바뀔 때마다 새 상태를 적는 고리. 비밀 입력을 확인할 때 씀
+06079140	title_cursor_start	l	01	타이틀 메뉴의 처음 커서. 늘 1
+06079144	status_panel_on	b	01	1이면 화면 아래 정보판을 보임
+06079145	fade_active	b	01	밝기를 바꾸는 중이면 1
+06079146	pad_raw_previous	w	01	기록에 마지막으로 적은 버튼 상태
+06079150	sprite_list	1024 x 32 bytes	01	이번 화면의 그리기 명령 목록
+06081150	g_frame_count	l	01	1/60초마다 1씩 느는 수. wait_vblanks_all이 0으로 되돌림
+06081150	g_frame_count	l	02	화면 갱신(1/60초)마다 1씩 느는 수
+06081154	screen_is_dark	l	01	1이면 화면이 꺼진 상태. 그림을 그리지 않고 효과음을 내지 않음
+06081154	screen_is_dark	l	05	1이면 화면이 어두워진 상태. 이때 효과음은 나지 않음
+06081158	g_rng	w	01	난수의 현재 값. 프로그램을 켤 때 0이고 저장되지 않음
+0608115c	pad_history_pos	l	01	pad_history에 다음에 적을 자리. 1~32로 저장되고 쓸 때 32로 나눈 나머지를 씀
+0608115c	pad_history_pos	l	09	pad_history에 다음에 적을 자리
+06081160	background_sprite	32 bytes	01	배경 그림의 그리기 명령
+060811a4	blink_counter	l	01	1/60초마다 느는 수. 0x20 비트로 타이틀 커서를 깜박임
+060811a8	fade_position	l	01	밝기 바꾸기의 지금 단계
+060811ac	goddess_on	b	01	1이면 여신의 얼굴을 그림
+060811ba	sprite_count	w	01	이번 화면의 그리기 명령 수
+060811bc	g_pad_pressed	w	01	새로 누른 버튼을 모은 값. 읽은 쪽이 0으로 지움
+060811bc	g_pad_pressed	w	02	새로 눌린 버튼. 읽은 쪽이 0으로 지움. 비트는 0x060790F2와 같음
+060811bc	g_pad_pressed	w	03	새로 누른 버튼. 읽은 쪽이 0으로 지운다.
+060811bc	pad_pressed	w	04	새로 눌린 단추. 0x8000 오른쪽, 0x4000 왼쪽, 0x2000 아래, 0x1000 위, 0x800 스타트, 0x400 A, 0x200 C, 0x100 B, 0x40 X, 0x20 Y, 0x10 Z. 읽은 쪽이 0으로 지움
+060811bc	pad_pressed	w	08	새로 누른 버튼. 0x1000 위, 0x2000 아래, 0x4000 왼쪽, 0x8000 오른쪽, 0x400 A, 0x100 B, 0x200 C, 0x40 X, 0x20 Y, 0x10 Z, 0x800 스타트. 읽은 쪽이 0으로 지움
+060811bc	pad_pressed	w	09	아직 처리하지 않은 "새로 눌린 버튼" 모음. 비트: 0x8000 오른쪽, 0x4000 왼쪽, 0x2000 아래, 0x1000 위, 0x800 스타트, 0x400 A, 0x200 C, 0x100 B, 0x80 R, 0x40 X, 0x20 Y, 0x10 Z
+060811bc	pad_pressed	w	10	새로 누른 버튼. 0x1000 위, 0x2000 아래, 0x4000 왼쪽, 0x8000 오른쪽, 0x100 B, 0x200 C, 0x400 A, 0x800 스타트, 0x10 Z, 0x40 X
+060811bc	g_pad_pressed	w	11	새로 눌린 단추. 0x700은 A, B, C 가운데 하나
+060811f8	pad_pressed_reset	w	01	되돌리기 감시 작업이 쓰는 새로 누른 버튼. 그 작업이 매번 0으로 지움
+06081200	sprite_list_ready	b	01	순서를 다 정해 보낼 준비가 되면 1
+06081201	g_result_sprites_on	b	11	1이면 화면을 그릴 때 0x06095110의 그림 16개를 함께 그림
+060816a0	sprite_order_links	bytes	01	그리기 명령마다 u16 둘. 앞은 다음에 그릴(값이 작은) 명령, 뒤는 앞서 그릴 명령
+060826a0	staff_strip_line	l	01	제작진 화면의 인물 띠가 올라간 줄 수, 최대 4976
+060826a4	faded_to_white	l	01	1이면 화면이 흰색으로 나간 상태. 다음 fade_in은 흰색에서 시작
+060826b0	staff_mode	b	01	0 아님, 1 제작진 화면 준비, 2 인물 띠가 움직임. 0이 아니면 보통 그리기를 쉼
+060826c0	saved_unit_palette	512 bytes	01	palette_all_white가 떠 둔 색 256개
+060828c0	pad_ports_ptr	l	01	pad_ports의 주소. 0이면 패드를 읽지 않음
+060828c8	sprite_list_end	l	01	다음 그리기 명령을 적을 주소
+060828cc	world_map_on	b	01	1이면 세계 지도를 그림
+060828cd	title_menu_on	b	01	1이면 타이틀 메뉴를 그림
+060828d0	background_on	l	01	1 또는 3이면 0x06081160, 2면 0x06081180의 배경 그림을 그림
+060828e4	voice_active	l	01	음성을 재생 중이면 1
+060834b0	backup_config	12 bytes	01	본체가 알려 준 저장 장치 정보. 장치마다 u16 종류, u16 구역 수
+060834c0	save_dir_entry	36 bytes	01	저장 파일 정보. +0 이름 12, +12 설명 11, +23 언어, +24 날짜 u32, +28 크기 u32
+060834e4	backup_present	2 x w	01	0번 본체 메모리, 1번 카트리지. 0이면 없음
+060834e8	backup_status	l	01	4면 저장 가능, 0이면 불가
+060834e8	backup_status	l	09	저장 장치를 쓸 수 있으면 4, 아니면 0
+06083510	backup_work	l	01	본체 저장 기능의 작업 메모리 주소(0x20297000)
+06083514	backup_library	l	01	본체 저장 기능 프로그램이 놓이는 주소(0x20293000)
+06083518	save_device	l	01	저장 장치. 0 본체 메모리, 1 카트리지. 켜거나 프로그램을 새로 읽을 때만 0
+0608351c	vram_queue_end	l	01	복사 요청 목록에 다음에 적을 주소. 목록은 0x06008000부터
+06083520	vram_queue_ready	b	01	1이면 요청을 처리해도 됨
+06083530	face_size	4 x w	01	초상화의 너비 / 8, 높이, 기준점 x, 기준점 y
+06083538	faces_shown	l	01	비트 1 첫째 초상화, 비트 2 둘째 초상화
+06083540	face_sprite_1	32 bytes	01	첫째(또는 움직이는) 초상화의 그리기 명령
+06083560	face_sprite_2	32 bytes	01	둘째 초상화의 그리기 명령
+06083584	face_close_request	l	01	0이 아니면 초상화를 닫는 중. 눈 작업이 0x80, 입 작업이 0x40을 켜고 끝남
+06083588	face_mouth_still	l	01	0이 아니면 입을 움직이지 않음
+06083590	face_mouth_part	14 bytes	01	입 부분의 x, y, 너비, 높이, 그림 번호 3개
+060835a4	face_mouth_pause	l	01	1이면 입을 다물고 기다림
+060835b0	face_eye_part	14 bytes	01	눈 부분의 x, y, 너비, 높이, 그림 번호 3개
+060835c0	bg_offsets	72 x l	01	BG.DAT의 위치표
+06084220	g_voice_folder	l	01	현재 CD 폴더. 0은 LANG2, 그 밖은 음성 폴더 번호 + 1
+06084220	g_voice_folder	l	02	현재 CD 폴더. 0은 LANG2, 그 밖은 음성 폴더 번호+1
+06084320	g_gfs_work_area	bytes	12	CD 파일 기능의 작업 메모리. +0 열 수 있는 파일 수, +4 접근 방법별 함수 표, +0x98 현재 폴더(종류, 칸 수, 표 주소, 파일 수), +0xB8 오류 때 부를 함수, +0xC0 마지막 결과, +0xC60 파일 자리(0xA8바이트씩)
+06084320	gfs_work_area	bytes	13	작업 영역. +0 동시에 열 수 있는 파일 수(5), +4~+0x10 CD를 다루는 네 함수, +0x34 읽는 중인 파일 목록, +0x94 그 수, +0x98 현재 폴더의 목록 종류(1이면 이름 있음), +0x9C 최대 칸 수, +0xA0 목록 주소, +0xA4 파일 수, +0xA8 CD를 쓰는 파일, +0xAC/+0xB0 읽고 있는 구간의 시작과 끝, +0xB4 메모리로 옮기는 중인 파일, +0xB8/+0xBC 오류 함수와 넘길 값, +0xC0 마지막 오류 번호, +0xC4 비트0 CD 준비됨
+06084758	gfs_source_block	bytes	13	버퍼에서 잡은 데이터: 주소, 간격, 바이트 수, 섹터 수, 사용 중 표시(각 4바이트)
+0608476c	gfs_dest_block	bytes	13	받을 구간: 주소, 간격, 바이트 수, (쓰이지 않거나 섹터 수), 사용 중 표시(각 4바이트)
+06084780	gfs_sector_buffer	bytes	13	2048바이트. 폴더와 디스크 정보를 읽을 때 쓰는 한 섹터
+06084f80	gfs_file_handles	bytes	13	파일 칸 5개, 한 칸 168바이트. +0 사용 중, +4 읽기 종류, +8 상태(0 끝남, 1 진행 중, 음수 오류), +0xC 파일 번호, +0x10 디스크 위치, +0x14 크기, +0x1C 섹터 크기, +0x20 섹터 수, +0x24 마지막 섹터의 남는 바이트, +0x58 버퍼에 남기는지, +0x60 읽을 섹터 수, +0x64 읽은 섹터 수, +0x68 한 번에 읽을 최대 수, +0x6C 받을 주소, +0x70 받을 크기, +0x74 쓴 바이트 수, +0xA0 옮기기 단계(0~6), +0xA4 옮기는 방법
+06085340	se_bin_offsets	78 x l	01	SE_BIN.PAC의 위치표
+06085478	g_cd_busy	l	01	CD 파일을 읽는 중이면 1. 이때 되돌리기 버튼을 듣지 않음
+06085478	g_cd_busy	l	02	CD 파일을 읽는 중이면 1
+06085480	g_voice_playing	l	02	음성을 재생하는 중인지
+06085484	g_music_number	w	02	현재 배경음악 번호. 0xFFFF는 없음
+0608557e	g_music_stage	b	02	배경음악 단계. 1 멈출 것, 2 읽는 중, 3 시작할 것, 4 끌 것, 5 바로 최대로, 6 서서히 줄이는 중, 0 쉼
+0608557f	g_music_channel	b	02	배경음악이 쓰는 재생 자리. -1은 없음
+06085580	g_sound_enabled	b	02	1이면 sound_update가 일함. 소리 상태를 고치는 동안 0
+06085581	g_music_track	b	02	BGM.PAC에서 읽어 둔 곡 번호
+06085590	g_snd_init_params	bytes	12	소리 준비에 넘기는 값: 프로그램 주소 l, 크기 w, (빈 2바이트), 배치표 주소 l, 크기 w
+060855a0	g_map_screen_cells	bytes	02	화면에 보낼 맵 배치표. 64칸 x 30줄, u16
+060864a0	g_scroll_x	l	02	화면 왼쪽 끝의 맵 칸 x
+060864a0	g_view_x	l	03	화면 왼쪽 끝 칸의 맵 x. 화면은 14 x 9칸
+060864a0	view_x	l	04	화면 왼쪽 위 칸 x. 화면은 14 x 9칸
+060864a8	g_walk_dir	l	02	걷는 방향 비트
+060868b0	g_map_scroll_y8	l	02	8픽셀 단위로 내린 맵 스크롤 y
+060868b4	g_walk_px	l	02	걷는 부대원의 x, 픽셀
+060868b8	g_palette_anim	l	02	현재 맵의 색 움직임 자료 주소
+060868bc	g_scroll_py	l	02	맵 스크롤 y, 픽셀
+060868bc	g_scroll_y	l	11	맵 화면의 세로 위치(픽셀)
+060868c4	g_walk_active	l	02	부대원이 걷는 중이면 1
+060868c8	g_draw_col	l	02	화면 왼쪽 위의 8픽셀 칸 번호
+060868cc	g_spell_hits	b	02	마법 효과를 받은(받을) 대상 수
+060868cc	spell_hit_count	b	05	마법 예상 계산에서 효과가 있는 칸 수
+060868cd	g_spell_threshold	b	02	미리보기에서 마지막 대상의 상태 마법 판정값. 음수도 부호 없는 바이트로 남음
+060868cd	spell_last_chance	b	05	상태 마법의 마지막 대상 값(내성 - 4 x 레벨 차)
+060868ce	g_spell_total	b	02	마법 효과의 합. 256을 넘으면 넘친 만큼만 남음
+060868ce	spell_score	b	05	마법 예상 효과의 합. 1바이트라 255를 넘으면 처음부터 다시 셈
+060868d0	g_metatiles	4608	02	메타타일 256개, 타일 배치 u16 9개씩
+06087ad4	g_draw_row	l	02	화면 왼쪽 위의 8픽셀 줄 번호
+06087ad8	g_spell_target_member	l	02	마법 대상 부대원 번호(0~7)
+06087adc	g_focus_show	l	02	지휘 범위를 보여 주는 부대를 움직이는 그림으로 강조할지
+06087adc	g_overlay_on	l	03	1이면 지휘 범위 등을 겹쳐 그린다
+06087ae0	g_map_send_lock	l	02	1이면 맵 화면을 고치지 않음
+06087ae0	menu_active	l	09	메뉴나 대사 창이 열려 있음을 알림
+06087ae4	g_palette_anim_on	l	02	색 움직임을 켬
+06087ae8	g_show_unselectable	l	02	고를 수 없는 칸을 어둡게 보일지
+06087ae8	g_move_range_on	l	03	1이면 이동 범위를 보인다
+06087aec	g_queue_read	l	02	이동 계산 목록에서 다음에 꺼낼 자리(0~511)
+06087ef0	g_walk_path	512	02	걸을 방향 u16 목록. 도착 쪽이 앞이고 0으로 끝남. 0x1000 위, 0x2000 아래, 0x4000 왼쪽, 0x8000 오른쪽
+060880f4	g_scroll_wait	l	02	맵을 바로 옮긴 뒤 그려진 횟수
+060880f8	g_cursor_dir	l	02	진행 중인 커서 이동. 1, 2, 4, 8은 화면 위, 아래, 왼쪽, 오른쪽, 0x10~0x80은 커서 같은 순서
+06088100	g_map_tilemap	bytes	02	맵 전체의 8x8 타일 배치표. 한 줄에 너비 x 3개, u16
+06091100	g_unit_text_layer	3240	02	유닛 HP와 상태 글자층. 45칸 x 36줄, u16
+06091da8	g_focus_unit_prev	l	02	바로 앞에 지휘 범위를 보여 주던 부대
+06091db0	g_map_mark	8192	02	칸마다 4바이트. 바이트 0: 아래 4비트는 서 있는 부대의 진영, 0x20 경로, 0x40 지휘 범위, 0x80 고를 수 없음. 바이트 1: 이동 계산의 남은 값(남은 이동력+1)
+06093db4	g_walk_sprite	l	02	걷는 부대원의 그림 번호(유닛 x 8 + 부대원)
+06093db8	g_walk_py	l	02	걷는 부대원의 y, 픽셀
+06093dd0	g_queue_write	l	02	이동 계산 목록에 다음에 넣을 자리(0~511)
+06093dd4	g_cursor_step_px	l	02	커서가 한 프레임에 움직이는 픽셀
+06093de0	g_spell_calc	10	02	마법 계산값. +0 l 장비 효과 7, +4 시전자 레벨, +5 대상 내성, +6 대상 병종, +7 대상 레벨, +8 시전자 클래스 위력, +9 피해 보정
+06093df8	g_range_layer_on	l	02	지휘 범위 층을 보이는지
+06093dfc	g_spell_cell	l	02	마법을 적용하는 중인 칸 번호
+06093e00	g_resist_icons	256	02	마법을 견딘 그림 32개. s16 x, s16 y, u8 남은 횟수
+06093f00	g_metatile_attr	1024	02	메타타일마다 4바이트. 바이트 0 지형, 바이트 1 부서진 뒤의 메타타일 번호
+06093f00	tile_terrain	bytes	04	타일 번호마다 4바이트. +0 지형, +1 메테오와 어스퀘이크로 바뀔 타일
+06094300	g_map_group	l	02	시나리오 안에서 쓰는 맵 묶음 번호(섹션 3+5n부터)
+06094300	map_group	l	05	시나리오 안의 맵 묶음 번호
+06094304	g_spell_exp	b	02	이번 마법으로 얻은 경험치
+06094304	spell_exp	b	04	마법 한 번으로 모인 경험치
+06094305	g_spell_kills	b	02	이번 마법으로 쓰러뜨린 수
+06094305	spell_kills	b	04	마법 한 번으로 쓰러뜨린 칸 수
+06094308	g_palette_task_1	l	02	색 움직임 작업 번호. -1은 없음
+0609430c	g_palette_task_2	l	02	두 번째 색 움직임 작업 번호
+06094314	g_walk_step	l	02	걸음 수. 2의 비트로 발 모양을 바꿈
+06094318	g_scroll_y	l	02	화면 위쪽 끝의 맵 칸 y
+06094318	g_view_y	l	03	화면 위쪽 끝 칸의 맵 y
+06094318	view_y	l	04	화면 왼쪽 위 칸 y
+0609431c	g_spell_target_unit	l	02	마법 대상 유닛 주소
+06094320	g_spell_execute	l	02	1이면 마법을 실제로 적용, 0이면 미리보기
+06094324	g_pass_sides	b	02	이동 계산에서 지나갈 수 있는 진영 비트. 끌려다니는 유닛은 0x0F
+06094328	g_cursor_frames	l	02	커서 이동이 끝나기까지 남은 프레임
+06094328	g_scroll_left	l	03	커서나 화면이 다음 칸까지 움직이는 데 남은 걸음 수
+0609432c	g_focus_unit	l	02	지휘 범위를 보여 주는 부대 자리(0~19)
+0609432c	g_shown_unit	l	03	지휘 범위를 보이고 있는 유닛
+0609432c	shown_unit	l	04	지휘 범위를 표시하고 있는 유닛의 자리 번호
+0609433c	g_loaded_scenario	l	02	0x20299000에 읽어 둔 시나리오 번호
+06094350	g_range_layer	3240	02	지휘 범위 층. 45칸 x 36줄, u16
+06095000	g_sleep_icons	256	02	잠듦 그림 32개. s16 x, s16 y, u8 진행
+06095104	g_scroll_px	l	02	맵 스크롤 x, 픽셀
+06095104	g_scroll_x	l	11	맵 화면의 가로 위치(픽셀)
+06095110	g_unit_sprites	8192	02	유닛 그림 160개를 포함한 그리기 명령 256개, 32바이트씩
+06095110	g_result_sprites	bytes	11	정산 화면의 아군 그림 16개의 그리기 명령, 32바이트씩
+06097150	g_map_occupant	8192	02	칸마다 4바이트. 바이트 0 유닛 자리(0xFF 없음, 0xFE 빈 출격 칸), 바이트 1 부대원 번호
+060995e0	g_sprite_count	l	03	올려 둔 유닛 그림의 수
+060995f0	g_death_effects	32 x 8 bytes	03	쓰러지는 연출. +0 x점, +2 y점, +4 남은 기다림(0 없음, 1 그리는 중), +5 단계
+060995f0	g_kill_marks	bytes	11	정산 화면의 쓰러뜨린 표시 목록. 8바이트씩: x u16, y u16, 기다릴 시간 u8, 진행 단계 u8
+060996f0	g_sprite_offsets	47 x w	03	유닛 그림의 위치(32바이트 단위)
+06099750	g_death_count	l	03	쓰러지는 연출의 남은 수
+06099750	g_kill_mark_count	l	11	만든 쓰러뜨린 표시의 수
+06099760	g_sprite_ids	46 x w	03	올려 둔 유닛 그림 번호. 0xFFFF 빈칸
+060997bc	g_ring_center_y	l	02	고리 찾기의 가운데 y
+060997bc	g_place_y	l	03	부대 배치의 기준 y
+060997c0	g_death_play	l	03	1이면 쓰러지는 연출을 진행한다
+06099850	g_ring_center_x	l	02	고리 찾기의 가운데 x
+06099850	g_place_x	l	03	부대 배치의 기준 x
+06099860	cursor_hidden	l	04	0이 아니면 커서 그림을 그리지 않음. 명령 00의 253이 바꿈
+06099864	g_from_x	l	02	행동 중인 부대원의 출발 칸 x. 마법은 시전자의 칸
+06099864	g_from_x	l	03	이동하기 전 x. 세계 지도 화면에서는 지도 위치로도 쓴다.
+06099864	act_from_x	l	04	행동을 시작한 칸 x. 취소하면 커서가 돌아갈 자리
+06099868	g_cursor_goal_y	l	03	커서를 옮길 목표 y
+06099868	cursor_goal_y	l	04	커서를 보낼 칸 y
+0609986c	g_from_y	l	02	행동 중인 부대원의 출발 칸 y
+0609986c	g_from_y	l	03	이동하기 전 y. 세계 지도 화면에서는 지도 위치로도 쓴다.
+0609986c	act_from_y	l	04	위와 같음, y
+06099870	cursor_follow	l	05	명령 3D의 값. 0이면 화면을 움직이지 않고 커서만 옮김
+06099874	g_dest_y	l	02	고른 칸 y
+06099874	g_dest_y	l	03	이동할 칸 y
+06099874	act_y	l	04	위와 같음, y
+0609987c	g_cursor_goal_x	l	03	커서를 옮길 목표 x
+0609987c	cursor_goal_x	l	04	커서를 보낼 칸 x
+06099880	g_cursor_task	l	03	커서 작업의 번호
+06099884	move_path_sprites_on	l	01	1이면 0x060999A0의 그림 5개를 그림
+0609988c	g_dest_x	l	02	고른 칸 x
+0609988c	g_dest_x	l	03	이동할 칸 x
+0609988c	act_x	l	04	행동하는 쪽이 설 칸, 또는 마법의 자리 x
+06099890	target_x	l	04	공격받는 칸 x
+060998a0	g_panel_text	38 x 3 x w	03	정보판 글자판
+06099984	g_cursor_enabled	l	02	1이면 방향 버튼으로 커서를 움직일 수 있음
+06099984	g_cursor_input	l	03	1이면 방향키로 커서가 움직인다
+06099988	g_cursor_on	l	03	1이면 커서를 그린다
+06099990	target_y	l	04	공격받는 칸 y
+06099a44	g_cursor_x	l	02	커서가 있는 맵 칸 x
+06099a44	g_cursor_x	l	03	커서의 맵 x
+06099a44	cursor_x	l	04	커서가 있는 칸 x
+06099a48	g_cursor_y	l	02	커서가 있는 맵 칸 y
+06099a48	g_cursor_y	l	03	커서의 맵 y
+06099a48	cursor_y	l	04	커서가 있는 칸 y
+06099cf0	g_vblank_count	l	03	아직 작업표에 반영하지 않은 화면 갱신 수
+06099cf0	vblank_pending	l	10	아직 처리하지 않은 화면 갱신 횟수. 화면이 한 번 바뀔 때마다 1 늘어남
+06099cf4	g_tasks_enabled	l	03	1이면 작업 바꾸기를 한다
+06099cf8	g_task_id	l	02	지금 실행 중인 작업 번호
+06099cf8	g_current_task	l	03	지금 실행 중인 작업 번호
+06099d00	g_task_contexts	10 x 260 bytes	03	작업마다 저장한 레지스터
+0609a730	g_task_data	520	02	작업 10개의 자료, 52바이트씩
+0609a730	g_tasks	10 x 52 bytes	03	작업표. +0~+36 작업마다 쓰는 자료, +40 남은 기다림, +44 상태(1 실행 가능, 2 기다림, 4 멈춤, 0 빈칸), +46 부모
+0609a940	demo_mode	l	09	0 보통 게임, 1과 2는 저절로 진행하는 장면
+0609a950	g_map_tiles	8192	02	칸마다 4바이트. 바이트 0 메타타일 번호, 바이트 1 지형 번호
+0609c950	g_fight_demo	l	06	1이면 시험용이나 보여 주기용 전투
+0609c950	g_fight_scene_mode	l	07	0 보통 전투, 1 확인용 전투와 등장인물 소개 화면(적이 없어도 공격을 냄), 2 일곱 전투를 차례로 보여 주는 시범 장면(0x06042FA0)
+0609c960	g_scenario	l	02	현재 시나리오 번호(1부터)
+0609c960	g_scenario	l	03	지금 시나리오 번호. 1부터 센다. 99는 여신의 질문, 100 이상은 보기만 하는 장면이다.
+0609c960	scenario_no	b	04	시나리오 번호(1부터). 98 넘는 값은 여신의 질문과 관전용 장면
+0609c960	g_scenario	l	09	시나리오 번호. 저장되는 영역의 시작
+0609c964	g_map_id	l	02	현재 맵 번호(1부터)
+0609c964	g_region	l	03	지금 시나리오의 지역(맵) 번호. 0x060709B3 표에서 가져온다.
+0609c964	map_look	l	05	맵 번호. 맵의 색을 고르는 데 씀
+0609c96c	g_anim_speed	l	02	이동 빠르기 설정. 새 게임에서 1
+0609c96c	g_opt_move_speed	l	03	처음 값 1. 걷는 빠르기 표의 색인에 더해지고, 0이면 적의 행동을 더 자세히 보여 준다. 설정 메뉴의 어느 항목인지는 확인하지 않았다.
+0609c96c	move_speed	l	05	행동 속도 설정. 처음 값 1. 0이면 컴퓨터 차례에 "대기 중", "치료 중" 창과 모든 커서 이동을 보여 줌
+0609c96c	opt_game_speed	l	09	1 고속(처음 값), 0 보통. 이동 속도가 달라지고 0이면 적의 대기, 회복 알림이 나옴
+0609c970	g_opt_fight_scene	l	03	1이면 전투 장면을 보여 준다.
+0609c970	fight_scene_on	l	04	1이면 전투 장면을 보여 줌
+0609c970	g_opt_fight_scene	l	06	전투 화면 설정. 0이면 화면 없이 같은 계산만 함
+0609c970	g_fight_anim_on	l	07	1이면 전투 화면을 보여 줌, 0이면 화면 없이 같은 계산만 함
+0609c970	option_fight_scene	l	08	설정: 1이면 전투 장면을 보여 줌
+0609c970	opt_battle_scene	l	09	1이면 전투 장면을 보여 줌(처음 값)
+0609c970	scene_animation	l	10	1이면 전투 화면 연출을 보여 줌
+0609c978	option_no_fight_voice	l	08	0이 아니면 쓰러지는 목소리와 함성을 내지 않음
+0609c978	opt_fast_battle	l	09	1이면 고속 전투. 처음 값 0
+0609c97c	opt_text_speed	l	09	1 고속, 0 보통(처음 값). 대사 글자 간격
+0609c980	voice_on	l	05	1이면 음성 설정이 켜짐. 처음 값 1
+0609c980	opt_voice	l	09	1이면 대사 음성(처음 값)
+0609c984	g_bgm_player	w	03	아군 차례 곡 번호
+0609c984	music_player_phase	w	04	아군과 우군 차례의 곡 번호
+0609c986	g_bgm_enemy	w	03	적군 차례 곡 번호
+0609c986	music_enemy_phase	w	04	적 차례의 곡 번호
+0609c988	g_persistent_flags	20 bytes	03	시나리오가 바뀌어도 남는 플래그(이벤트 09~0B)
+0609c988	story_flags	20 bytes	04	이야기 플래그 160개. 새 게임에서만 꺼짐
+0609c988	persistent_flags	20 bytes	09	시나리오가 바뀌어도 남는 플래그 160개. 번호 / 8의 바이트에서 번호 나머지의 아래쪽 비트부터
+0609c988	story_flags	24	10	시나리오가 바뀌어도 남는 이야기 플래그. n번은 n/8번째 바이트의 n%8번 비트
+0609c99a	turns_by_scenario	w	04	표시 번호마다 클리어한 턴 수(2바이트씩, 번호 1은 0x0609C99C)
+0609c99c	g_chapter_turns	24 x w	03	장마다 걸린 턴 수. 이벤트 14가 화면에 보이는 장 번호 자리에 쓴다.
+0609c9c8	hero_records_base	bytes	04	인물 기록. 번호 n은 여기서 n x 40바이트(1번은 0x0609C9F0)
+0609c9c8	hero_records	40 x n	10	인물 기록. 주소는 0x0609C9C8 + 40 x 인물 번호. 0 클래스 u16, 2 최대 MP, 3 경험치, 4 AT, 5 DF, 6 고용 가능한 용병 수, 7 A 추가분, 8 D 추가분, 9 이동력 추가분, 10 레벨, 11 행동 유형, 12 배운 마법 u32, 16 상태 u16, 18 얼굴 u16, 20 고용할 수 있는 용병 비트, 31과 32 장비, 34 총 격파 수 u16, 38 총 퇴각 횟수 u16
+0609c9c8	g_hero_record_base	bytes	11	인물 기록의 0번 자리(실제 기록은 1번인 0x0609C9F0부터). 유닛 번호 x 40바이트
+0609c9cc	g_total_turns	w	03	지금까지 걸린 턴의 합계(최대 65535)
+0609c9cc	total_turns	w	04	지금까지 클리어에 걸린 턴의 합. 65535까지
+0609c9ce	g_money	w	03	돈 / 10. 처음 값 50
+0609c9ce	money	w	04	돈 / 10
+0609c9ce	money	w	08	소지금 / 10, 부호 있는 16비트로 읽음
+0609c9ce	money	w	09	부호 있는 수. 가진 돈 / 10. 화면에는 뒤에 0을 붙임
+0609c9ce	g_money	w	11	가진 돈. 1이 10P
+0609c9d0	g_event_flags	30 bytes	03	시나리오 안의 진행 플래그. 시나리오를 시작할 때 0으로 지운다.
+0609c9d0	progress_flags	30 bytes	04	진행 플래그 240개. 플래그 n은 n/8번 바이트의 비트 n%8. 시나리오를 시작할 때 모두 꺼짐
+0609c9f0	g_hero_records	19 x 40 bytes	03	인물 1~19번의 기록. 본문의 표 참고
+0609c9fc	hero_spells	l	05	주인공 기록 +12. 배운 마법 비트
+0609ca04	hero_hire_bits	bytes	05	주인공 기록 +20. 고용할 수 있는 용병. 비트 n은 클래스 0x77+n
+0609cce8	g_items	40 x 4 bytes	03	가진 아이템. 0 번호, 1 끼고 있는 인물(0xFF 없음)
+0609cce8	inventory	160 bytes	04	소지품 40칸, 4바이트씩. +0 아이템 번호(0은 빈칸), +1 낀 유닛 번호(255는 없음)
+0609cce8	inventory	40 x 4 bytes	09	가방. +0 아이템 번호(0 빈칸), +1 낀 유닛 번호(0xFF 없음)
+0609cce8	item_bag	160	10	보유 아이템 40칸, 4바이트씩 (아이템 번호, 장비한 인물 또는 0xFF, 안 씀 2)
+0609cd8c	target_cell	l	04	공격할 칸의 번호
+0609cd90	g_range	l	02	범위 계산용 값. 실제 거리나 이동력보다 1 큼
+0609cd90	g_range_value	l	03	범위 계산에 쓰는 임시 값
+0609d5d0	ai_unit_distance	160 bytes	05	유닛 20개의 주소와 생각 중인 지휘관까지의 거리(s32). 맵에 없으면 -1
+0609e5d0	text_buffer	bytes	04	보여 줄 글을 옮겨 놓는 곳
+0609e7d0	g_dest_cell	l	02	고른 칸 번호(y x 너비 + x)
+0609e7d0	g_dest_cell	l	03	이동할 칸 번호(y x 맵 너비 + x)
+0609e7d0	act_cell	l	04	고른 칸의 번호(y x 맵 너비 + x)
+0609e7d4	g_from_cell	l	03	이동하기 전 칸 번호
+0609e7e0	g_cell_queue	2048	02	이동 계산 목록. s16 x, s16 y 512개를 돌려 씀. 어스퀘이크가 부술 칸 목록으로도 씀
+0609efe0	g_start_mode	l	02	0이면 저장한 게임을 이어 하는 중
+0609efe0	g_load_slot	l	03	0이면 전투 중 저장을 이어서 하는 중, -1이면 새로 시작
+0609efe0	new_scenario	l	04	0이면 저장을 불러온 직후. 이때 첫 차례의 이벤트와 턴 시작 처리를 건너뜀
+0609efe4	g_next_scenario	l	03	이벤트 14가 정한 다음 시나리오 번호. 80 이상은 엔딩
+0609efe4	next_scenario	l	04	클리어하면 다음 시나리오 번호, 게임 오버면 지금 번호
+0609efe4	picked_scenario	l	09	다음 시나리오 번호. 숨은 선택 화면에서도 씀
+0609efe4	next_scenario	l	10	다음 시나리오 번호. 마지막 장에서는 엔딩 번호
+0609f190	g_music_side	b	03	이벤트 표 4와 곡을 고를 때 쓰는 차례 번호. 1 아군, 3 우군, 4 적군, 8 적군 둘째
+0609f190	phase_now	b	04	지금 차례. 1 아군, 3 우군, 4 적, 8 다른 적
+0609f198	teleport_cancelled	l	10	1이면 텔레포트에서 옮길 칸을 고르지 않고 취소함
+0609f19c	g_selected_member	b	03	고른 부대 안의 칸 번호
+0609f19c	picked_member	b	04	고른 칸의 구성원 번호
+0609f1a0	fight_attacker	44 bytes	04	공격한 쪽의 전투 기록. 칸의 뜻은 04.md "전투 기록" 참고
+0609f1a0	g_fight_rec_attacker	bytes	06	공격한 편의 전투 준비값(0x2C바이트, 자리는 06.md)
+0609f1a0	g_fight_side_a	bytes	07	공격한 편의 전투 준비값. +0x04 시작 HP, +0x0A 명중 s16, +0x0C 분모, +0x22 남은 예상 피해 s16, +0x24 받은 피해 s16
+0609f1a0	fight_record_attacker	44 bytes	08	공격 쪽 전투 준비값. +0 클래스, +2 레벨, +3 경험치, +4 시작 HP, +5 병종, +6 용병이면 1, +7 지휘 범위 안, +8 HP 1마다의 공격 횟수, +9 전체 공격 횟수, +10 명중, +12 분모, +13 AT, +14 DF, +15 지형 %, +16 A 수정, +17 D 수정, +18/+20 상성 AT/DF, +22/+23 자리, +24 목소리 종류, +28 유닛 주소, +32 부대원 번호, +34 남은 예상 피해, +36 받은 피해
+0609f1cc	g_cursor_hidden	l	03	1이면 0602070c가 커서를 꺼 둔 상태
+0609f1d0	g_phase_ended	l	03	0이 아니면 플레이어가 턴 끝내기를 고름
+0609f1d0	player_turn_over	l	04	0이 아니면 플레이어의 차례를 끝냄. 시스템 메뉴의 다섯째 항목이 켬
+0609f1d0	end_phase_request	l	09	-1이면 아군 차례를 끝냄
+0609f1e0	fight_defender	44 bytes	04	맞은 쪽의 전투 기록. 0x0609F1A0과 같은 모양
+0609f1e0	g_fight_rec_defender	bytes	06	상대 편의 전투 준비값
+0609f1e0	g_fight_side_b	bytes	07	상대 편의 전투 준비값. 짜임은 0x0609F1A0과 같음
+0609f1e0	fight_record_defender	44 bytes	08	수비 쪽 전투 준비값. 짜임은 위와 같음. +8이 0이면 반격하지 못함
+0609f1f2	epilogue_kills	w	10	후일담 인물의 총 격파 수
+0609f1f4	epilogue_retreats	w	10	후일담 인물의 총 퇴각 횟수
+0609f20c	g_selected_unit	b	03	고른 유닛의 칸 번호(0~19)
+0609f20c	picked_unit	b	04	고른 칸의 유닛 자리 번호
+0609f210	heal_member	192 bytes	04	회복 그림마다 구성원 번호
+0609f2d0	teleport_old_cells	32 bytes	04	텔레포트를 취소할 때 되돌릴 부대 8칸의 자리
+0609f2f0	g_cheat	b	03	비밀 입력에 성공하면 1. 시나리오를 시작할 때 0
+0609f2f0	debug_all_spells	b	04	0이 아니면 모든 마법과 소환을 MP와 관계없이 쓸 수 있음(숨은 기능)
+0609f2f0	test_mode	b	08	1이면 시험 상태. 어느 부대든 모든 명령, 모든 마법, 모든 소환을 MP와 상태에 관계없이 고를 수 있음
+0609f300	heal_unit	192 bytes	04	회복 그림마다 유닛 주소. HP를 올린 뒤 0
+0609f3c0	heal_list	384 bytes	04	회복 그림 48개. s16 x, s16 y(점 단위), u8 쓰는 중, u8 지난 그림 수
+0609f540	music_now	l	04	지금 나오는 곡 번호
+0609fb54	music_changing	l	04	1이면 곡을 바꾸는 중
+0609fb60	unit_start_cells	80 bytes	04	시작 대본 직전의 유닛 자리. 유닛마다 4바이트, 앞 두 바이트가 x, y
+0609fbb0	story_window_open	l	05	명령 52의 창이 열려 있으면 1
+0609fbb4	g_scenario_result	l	03	0 진행 중, 양수 클리어, 음수 게임 오버
+0609fbb4	scenario_end	l	04	시나리오 끝 신호. 0 진행 중, 2 클리어, -1 게임 오버
+0609fbb8	event_counter	l	04	명령 19~1C의 계수기. 대본에서 쓰이지 않음
+0609fbc0	event_call_stack	l	04	돌아갈 대본 주소 목록
+0609fc40	item_now	l	04	얻거나 다루고 있는 아이템 번호
+0609fc40	new_item	l	09	이벤트로 막 얻은 아이템 번호
+0609fc44	heroes_hidden	l	04	1이면 명령 56으로 아군을 숨긴 상태
+0609fc44	heroes_hidden	l	05	1이면 명령 56으로 숨긴 상태. 시나리오가 끝날 때 되돌리고 0
+0609fc44	event_hidden_party	l	10	1이면 이벤트 56번으로 아군을 숨긴 상태. 사라지는 연출을 지휘관만 함
+0609fc48	event_call_depth	l	04	명령 17로 쌓인 깊이. 검사를 시작할 때 0
+0609fc4c	g_event_phase	b	02	처리할 이벤트 확인 비트. 0이면 플레이어 조작 중
+0609fc4c	g_event_check	b	03	살펴야 할 이벤트 표를 비트로 요청하는 값. 본문 참고
+0609fc4c	event_request	b	04	검사할 이벤트 종류의 비트. 0x80 시작, 0x40 전리품, 1 행동 시작, 2 전투 직전, 4 전투 뒤, 0x20 쓰러짐만, 8 위치, 0x10 차례 시작
+0609fc50	talk_scroll	l	04	0이면 말하는 유닛이 화면 안에 있을 때만 커서를 옮김
+0609fc54	talk_window_only	l	04	1이면 유닛 자리와 관계없이 창만 보임
+0609fc58	talk_window_colour	l	04	0 아군, 1 우군, 2 그 밖
+0609fc5c	dim_layer	l	05	명령 42의 값. 0이 아니면 화면의 층 하나를 어둡게 함
+0609fc60	remembered_count	l	05	명령 34가 기억한 개수. 시나리오가 시작될 때만 0이 됨
+0609fc70	hidden_hero_status	16 bytes	05	명령 56이 기억한 유닛 자리 0~7의 상태(u16)
+0609fc80	saved_palette	512 bytes	04	명령 23이 기억한 화면 색
+0609fe80	remembered_cells	48 bytes	05	명령 34가 기억한 자리. 8바이트씩 6개, s16 x, s16 y, s16 유닛 번호
+0609feb0	event_pc	l	05	지금 읽고 있는 대본의 자리. 명령 함수가 불릴 때는 번호 바로 뒤 인자를 가리킴
+0609feb4	event_len	l	05	방금 실행한 명령의 길이(번호 포함). 0이면 함수가 자리를 직접 옮긴 것
+0609feb8	talk_look_at	l	04	바라볼 쪽. 0xF4~0xF7 방향, 그 아래는 유닛 번호
+0609febc	talk_face	l	04	얼굴 번호
+0609febc	dialog_face	l	09	대사의 얼굴 그림. 0이면 없음
+0609fec0	hidden_hero_state	8 bytes	05	명령 56이 기억한 유닛 자리 0~7의 지휘관 칸 상태
+0609fec8	talk_answer	l	04	예, 아니오의 답. 0이 첫째
+0609fec8	dialog_answer	l	09	예/아니오와 세 갈래 선택의 답
+0609fecc	event_unit	l	04	이벤트를 일으킨 유닛의 주소. 대본에서 번호 0x79
+0609fed0	talk_speaker	l	04	말하는 유닛 번호
+0609fee0	g_acting_side	l	03	지금 자동으로 움직이는 진영. 1, 3, 4, 8 순서
+0609fee0	ai_side	l	05	지금 행동시키는 진영(1, 3, 4, 8)
+0609fee4	ai_partner	l	05	따라오는 유닛과 끌고 가는 유닛을 번갈아 처리할 때 쓰는 유닛 주소. 없으면 0
+0609fef0	ai_restart_point	bytes	05	따라오는 유닛의 생각을 처음부터 다시 시작하려고 저장한 자리
+0609fffe	ai_troop_done	16 bytes	05	용병 1~7의 처리 표시(u16). 0x060A0000부터. 바퀴 비트가 켜지면 그 바퀴는 끝, 0xFFFF면 처음부터 제외
+060a0010	g_nearest_enemy_x	l	02	이동 계산이 찾은 가장 가까운 적의 x
+060a0010	ai_near_enemy_x	l	05	이동 비용으로 가장 먼저 만난 적의 x. 0x060A0024가 y
+060a0014	ai_troop_pass	l	05	용병 처리 바퀴. 0xFF 첫 바퀴, 0xFF00 둘째 바퀴
+060a0018	ai_wanted_slot	l	05	용병 우선(0x20)일 때 노리는 유닛의 자리 번호. -1이면 아무나
+060a001c	g_acting_side	l	02	행동 중인 유닛의 진영 비트
+060a001c	act_side	l	04	행동하는 유닛의 진영 비트
+060a001c	ai_my_side	l	05	생각 중인 유닛의 진영 비트
+060a0020	ai_troop_type	l	05	용병의 행동 유형. 참에 걸렸으면 1
+060a0024	g_nearest_enemy_y	l	02	이동 계산이 찾은 가장 가까운 적의 y
+060a0024	ai_near_enemy_y	l	05	이동 비용으로 가장 먼저 만난 적의 y
+060a0028	ai_spells	l	05	생각 중인 지휘관이 배운 마법 비트
+060a002c	ai_reach_ready	l	05	-1이면 갈 수 있는 칸을 이미 구해 둠. 0이면 새로 구해야 함
+060a0030	ai_spell_range	l	05	마법의 사정거리(장비 효과 6 포함)
+060a0034	ai_spell_radius	l	05	마법의 효과 범위
+060a0038	ai_task_running	l	05	1이면 생각 작업이 진행 중. 끝나면 0
+060a003c	ai_best_ground	l	05	칸을 고르는 동안 지금까지의 최고 칸의 지형 %
+060a0040	ai_order_waiting	l	05	1이면 지시가 나와 있음. 실행이 끝나면 0
+060a0044	ai_flags	l	05	1 움직임 금지, 2 공격 금지, 4 AI 비트 0x10인 적 무시, 8 용병부터 노림
+060a0050	ai_result	80 bytes	05	생각 결과이자 지시. +0 지시 번호. 공격 후보: +0 있으면 1, +2 줄 피해, +4 받을 피해, +6 지형 %, +8 설 칸 x, +10 y, +12 상대 x, +14 y, +16 상대 자리, +20 상대 구성원. +26부터 용병 우선 후보가 같은 모양으로 있음. 마법: +0 번호, +2 효과 합, +6 x, +8 y
+060a00a0	g_text_row	l	06	지금 글자를 쓸 줄
+060a00a4	g_text_half_width	l	06	0이 아니면 가나와 기호를 반각으로 냄
+060a00a8	g_text_ptr	l	06	지금 읽고 있는 문장의 주소
+060a00ac	g_text_start_col	l	06	줄의 첫 칸
+060a00b0	g_text_color	b	06	글자색
+060a00b4	g_text_col	l	06	지금 글자를 쓸 칸(8픽셀 단위)
+060a00b8	g_text_back_color	l	06	빈칸의 바탕색
+060a00c0	g_text_wait_func	l	06	제어 명령 6에서 부르는 함수
+060a00c0	dialog_page_wait	l	09	대사 한 쪽이 끝나면 불리는 함수
+060a00c4	g_text_page_func	l	06	제어 명령 7에서 부르는 함수
+060a00c4	dialog_page_clear	l	09	다음 쪽으로 갈 때 창을 지우는 함수
+060a00c8	g_text_char_delay	l	06	글자마다 쉬는 횟수(한 번에 2프레임)
+060a00cc	g_text_outline	l	06	0이 아니면 테두리 글자
+060a00d0	g_text_string_queue	bytes	06	끼워 넣을 문자열 목록(묶음 번호, 항목 번호)
+060a00d0	text_name_args	4 bytes씩	09	문장 속 이름 자리(코드 02)에 넣을 것. 블록 번호, 문장 번호의 쌍
+060a00e0	g_text_string_index	l	06	다음에 끼워 넣을 문자열 순번
+060a00e8	g_text_number_queue	bytes	06	끼워 넣을 숫자 목록
+060a00e8	text_number_args	w씩	09	문장 속 숫자 자리(코드 03)에 넣을 값
+060a00f0	g_text_start_row	l	06	쪽의 첫 줄
+060a00f4	g_text_shadow_color	b	06	글자 그림자색
+060a00f8	g_text_number_index	l	06	다음에 끼워 넣을 숫자 순번
+060a0100	g_soldier_moved	l	06	병사가 이번 단계에 움직였으면 1. 돌격이 끝에 닿았는지 보는 데 씀
+060a0108	g_ballistic_vx	w	06	날아가는 그림의 가로 속도
+060a010a	g_ballistic_vy	w	06	날아가는 그림의 세로 속도
+060a0110	g_flap_toggle	l	06	날갯짓 소리를 두 번에 한 번 내기 위한 값
+060a0120	g_laser_visible	l	07	1이면 광선을 그림
+060a0130	g_fight_effects	bytes	06	화살, 탄, 마법 효과 80칸(한 칸 52바이트, +0x30이 처리 함수 주소이고 0이면 빈칸)
+060a0130	g_effects	bytes	07	효과 80칸 x 52바이트. +0x30 실행할 함수(0이면 빈칸), +0x20 쏜 사람이나 노린 사람, 나머지는 효과마다 다름
+060a0130	fight_tasks	80 x 52 bytes	08	전투 장면의 효과 목록. +48이 매번 부를 함수이고 0이면 빈 칸
+060a0130	g_effect_tasks	bytes	11	연출 조각 80개, 52바이트씩. +0x30은 매 프레임 부를 함수(0이면 빈칸)
+060a1170	g_laser_y	l	07	광선의 세로 위치
+060a1174	g_laser_from_right	l	07	0 왼쪽 편이 쏨, 1 오른쪽 편이 쏨
+060a1178	g_bolt_flight_limit	l	07	지금 갱신하는 탄이 닿을 때까지의 갱신 수, 26 또는 12
+060a117c	g_projectile_anim	l	07	지금 갱신하는 무기의 FIGHT.DAT 움직임 주소
+060a1180	g_laser_sprite	bytes	07	광선을 그리는 VDP1 명령 32바이트
+060a11a0	g_laser_length	l	07	광선 길이. 한 단계에 8씩 늘고 256에서 끝남
+060a11a4	g_blow_sound_mode	l	07	공격 판정 소리. 0이면 지금 소리 번호를 다시 쓰고, 아니면 0x0C
+060a11a8	g_laser_x	l	07	광선이 시작하는 가로 위치
+060a2ae0	g_effect_sprites	bytes	11	연출 그림의 그리기 명령, 32바이트씩
+060a43e4	fight_panel_on	l	08	전투 화면을 그리는 중이면 1
+060a43ec	g_effect_sprite_count	l	11	이번 프레임에 만든 연출 그림의 수
+060a4a80	g_fight_sprites	bytes	07	한 단계 동안 그릴 그림 40칸 x 12바이트. +0 사용, +2 모양, +4 가로, +6 세로, +8 깊이, +10 색
+060a4a80	fight_effect_sprites	40 x 12 bytes	08	이번 화면에 그릴 효과 그림
+060a4c68	g_fight_class_left	l	06	왼쪽(공격한 편) 클래스의 FIGHT.DAT 표 1 기록 주소
+060a4c68	fight_motion_entry	2 x l	08	양쪽의 FIGHT.DAT 움직임 줄 주소
+060a4c6c	g_fight_class_right	l	06	오른쪽 클래스의 FIGHT.DAT 표 1 기록 주소
+060a4c70	g_fight_soldiers	bytes	06	싸우는 병사 20칸(한 칸 56바이트, 0~9 공격한 편, 10~19 상대 편)
+060a4c70	g_fighters	bytes	07	병사 20칸 x 56바이트. 0~9는 공격한 편(왼쪽), 10~19는 상대 편(오른쪽). 짜임은 07.md에 있음
+060a4c70	fight_figures	20 x 56 bytes	08	전투 장면의 병사. 0~9 공격 쪽, 10~19 수비 쪽. +0 HP, +1 번호, +2 남은 공격 횟수, +3 행동 방식 번호, +4 표시, +5 쪽, +6 동작, +7 동작이 막 바뀜, +8/+10/+12 자리(x, y, 깊이), +14/+16/+18 갈 곳, +20/+22/+24 처음 자리, +28 방향, +36 움직임 자료 주소, +40 빠르기, +42 비행, +49 너비, +50 높이
+060a50d0	fight_march_done	l	08	병사들이 자리를 잡았으면 1
+060a50d4	g_fight_step	l	06	전투가 시작된 뒤 지난 단계 수
+060a50d4	g_fight_step	l	07	전투가 시작된 뒤 지난 단계 수
+060a50d4	fight_tick_count	l	08	전투가 시작된 뒤의 걸음 수
+060a50d8	g_fight_background	l	06	붙은 전투의 배경 번호. 떨어진 전투에서는 왼쪽 배경
+060a50d8	fight_background_left	l	08	왼쪽(공격 쪽) 배경 번호 0~22
+060a50dc	g_fight_far	l	06	1이면 떨어진 전투(화면이 둘로 나뉨), 0이면 붙은 전투
+060a50dc	g_fight_is_ranged	l	07	1이면 떨어져서 싸우는 화면. 왼쪽과 오른쪽 반이 서로 다른 지형이고, 날아가는 무기가 가운데에서 74단계 쉼
+060a50dc	fight_is_ranged	l	08	거리가 1이 아니면 1
+060a50e0	g_fight_hit_flag	l	06	타격 소리가 난 단계 표시. 전투 화면을 끈 경우 지도의 HP를 고칠 때를 정함
+060a50e0	g_fight_hp_refresh	l	07	화면 없이 계산할 때 1이면 지도 위의 HP를 바로 고쳐 보여 줌
+060a50e0	fight_hit_flag	l	08	이번 걸음에 맞는 소리가 났으면 1
+060a50f0	g_fight_ground_y	bytes	06	가로 자리 320개의 땅 높이
+060a50f0	g_fight_ground_y	bytes	07	가로 0~319마다 땅 높이, s16 x 320
+060a50f0	fight_ground_height	320 x w	08	전투 화면 가로 칸마다의 땅 높이
+060a5370	g_fight_mirror_right	l	06	오른쪽 배경을 뒤집어 그리는지
+060a5370	fight_flip_right	l	08	오른쪽 배경을 뒤집으면 1
+060a5374	g_fight_background_right	l	06	떨어진 전투의 오른쪽 배경. 붙은 전투에서는 새로 쓰지 않아 옛 값이 남음
+060a5374	fight_background_right	l	08	오른쪽(수비 쪽) 배경 번호. 떨어져 싸울 때만 새로 정함
+060a5378	g_fight_sound	l	07	다음에 낼 전투 소리 번호
+060a5378	fight_sound	l	08	다음에 낼 효과음 번호
+060a537c	g_fight_effect_count	l	06	살아 있는 효과 수
+060a537c	g_effect_count	l	07	살아 있는 효과 수. 0이 되어야 전투가 끝날 수 있음
+060a537c	fight_task_count	l	08	살아 있는 효과의 수. 0이 되어야 전투가 끝남
+060a5388	g_fight_form_left	l	06	왼쪽의 공격 꼴(0 가까운 꼴, 1 먼 꼴)
+060a5388	fight_stance	2 x l	08	공격 쪽, 수비 쪽의 싸우는 방식. 0 붙어서, 1 제자리에서
+060a538c	g_fight_form_right	l	06	오른쪽의 공격 꼴
+060a5394	g_fight_mirror_left	l	06	왼쪽 배경을 뒤집어 그리는지
+060a5394	fight_flip_left	l	08	왼쪽 배경을 뒤집으면 1
+060a5398	g_fight_rider_left	l	06	왼쪽이 탈것과 사람이 따로인 병종인지와 그 종류
+060a5398	fight_mount_kind	2 x l	08	둘째 그림의 종류. 0 없음, 1 물뱀, 2 드래곤
+060a539c	g_fight_rider_right	l	06	오른쪽이 탈것과 사람이 따로인 병종인지와 그 종류
+060a53a0	deploy_chosen	l	08	고른 지휘관의 번호
+060a53a0	party_index	l	09	지금 고른 지휘관의 순서
+060a53a0	deploy_selected	l	10	출격 준비 화면에서 지금 고른 지휘관이 목록의 몇 번째인지 (0~7)
+060a53b0	deploy_units	8 x l	08	아군 지휘관의 유닛 주소
+060a53b0	party_units	8 x l	09	출격 준비에서 아군 지휘관의 유닛 주소
+060a53b0	deploy_units	32	10	출격 준비 화면의 아군 지휘관 유닛 주소 8개
+060a53d8	unit_window_count	l	08	부대 메뉴가 연 창의 수
+060a53e0	spell_list_count	l	08	위 목록의 개수
+060a53e4	hire_detail_cursor	l	09	자세히 창의 커서. 한도에 닿으면 1(결정)이 됨
+060a53e8	command_count	l	08	명령 창의 줄 수
+060a53f0	save_slot_state	4 x w	09	0 정상, 0이 아니면 비었거나 깨짐
+060a5400	hire_column	l	09	고용 목록의 줄
+060a5404	hire_list_count	l	08	위 목록의 개수
+060a5404	hire_class_count	l	09	위 목록의 개수
+060a5408	dialog_window	l	09	대사 창의 번호
+060a5410	deploy_cells	8 x 4 bytes	08	지휘관마다 정한 자리 x, y. 0xFF면 아직 없음
+060a5410	party_positions	8 x 4 bytes	09	지휘관을 놓은 자리 x, y. 0xFF면 아직 놓지 않음
+060a5410	deploy_cells	32	10	지휘관마다 배치된 칸, 4바이트씩 (x, y, 안 씀 2). 0xFF면 아직 배치 안 됨
+060a5434	hire_limit	l	08	고용 한도 3~6
+060a5434	hire_limit	l	09	고용할 수 있는 용병 수. 3~6
+060a5440	deploy_ids	10 bytes	08	아군 지휘관의 유닛 번호. 빈 칸은 0xFF
+060a5440	party_ids	10 x b	09	같은 순서의 유닛 번호
+060a5440	deploy_ids	10	10	출격 준비 화면의 아군 인물 번호 목록. 빈 자리는 0xFF
+060a544c	deploy_cursor	l	08	지휘관 목록의 커서
+060a544c	deploy_list_cursor	l	10	배치 목록에서 기억한 커서 위치
+060a5450	command_list	6 bytes	08	명령 창의 각 줄에 있는 명령 번호
+060a545c	g_deploy_mode	l	02	출격 준비 화면 표시 중이면 0이 아님
+060a545c	menu_context	l	08	0 전투 중, 1 출격 준비, 2 오프닝의 이름 짓기 화면
+060a5460	hire_page	l	09	고용 목록의 쪽
+060a5474	load_slot_empty	4 x b	09	게임 중 로드 창에서 1이면 빈 자리
+060a5478	deploy_cell_count	l	08	출격 칸의 수
+060a547c	spell_mp_pointer	l	08	지금 쓰는 MP의 주소. 지휘관은 유닛 +86, 소환수의 마법은 유닛 +95
+060a5480	hire_count_at_start	l	09	고용 목록을 열었을 때의 용병 수
+060a5484	voice_list_pos	l	05	미리 읽은 음성 목록의 차례
+060a5484	voice_index	l	09	재생 중인 음성의 순서(1부터). 0은 음성 없음, -1은 끝났거나 끊음
+060a5488	deploy_fixed	l	08	0이 아니면 자리가 정해진 시나리오
+060a5488	deploy_fixed	l	10	0이면 플레이어가 자리를 고르고, 아니면 자리가 정해진 시나리오. 배치 데이터의 자리 표 첫 바이트
+060a548c	dialog_auto_wait	l	09	저절로 넘어가는 대사의 기다림. 45 또는 75
+060a5494	deploy_return	l	08	하위 화면에서 돌아온 뒤 할 일. 1과 2는 배치 화면에서 돌아옴, 3은 첫 메뉴로 돌아감
+060a5494	prep_next_state	l	09	출격 준비 화면이 다음에 갈 곳. 3이면 큰 메뉴로 돌아감
+060a5494	deploy_result	l	10	배치 화면을 나온 까닭. 1 취소하거나 바뀐 것 없음, 2 지휘관을 놓음, 3 목록으로
+060a5498	dialog_asks	l	09	1이면 대사가 끝난 뒤 예/아니오를 물음
+060a549c	hire_count	l	09	지금까지 고용한 용병 수
+060a54a0	hire_list	69 x w	08	고용할 수 있는 용병 클래스 목록
+060a54a0	hire_classes	69 x w	09	고용할 수 있는 용병 클래스 목록
+060a5530	voice_list	12 bytes	05	명령 33이 미리 읽게 한 음성 번호 6개(u16)
+060a5530	voice_queue	w x 6	09	이벤트 명령 33이 넣은 음성 번호. -1은 없음
+060a5540	save_slot_scenario	4 x l	09	저장 자리마다의 시나리오 번호
+060a5554	deploy_count	l	08	이번 시나리오의 아군 지휘관 수
+060a5554	party_count	l	09	아군 지휘관 수
+060a5554	deploy_count	l	10	출격 준비 화면의 아군 지휘관 수
+060a5560	spell_list	bytes	08	마법 창이나 소환 창에 보이는 번호 목록
+060a5580	menu_page_count	l	09	목록의 쪽 수
+060a5584	g_menu_result	l	06	메뉴에서 고른 번호(-1은 취소)
+060a5584	menu_result	l	08	메뉴에서 고른 줄. -1이면 취소
+060a5584	menu_result	l	09	메뉴의 답. 고른 줄, B면 -1, Z면 -2
+060a5584	menu_result	l	10	메뉴에서 고른 번호. 취소하면 -1
+060a5588	page_arrow_dx	l	09	쪽 화살표의 가로 자리. 커서 자리에 더함
+060a558c	menu_pause	l	09	1인 동안 메뉴가 입력을 받지 않음
+060a5590	menu_right_callback	l	09	한 쪽짜리 메뉴에서 오른쪽을 누르면 불리는 함수
+060a5594	g_menu_row	l	06	목록에서 고른 줄
+060a5594	menu_cursor	l	08	메뉴 커서의 줄
+060a5594	menu_cursor	l	09	메뉴의 지금 줄. 0부터
+060a5594	menu_cursor	l	10	메뉴 커서의 줄 번호
+060a5598	menu_callback	l	09	커서가 움직일 때 불리는 함수
+060a55a0	window_cells	2 x 3200 bytes	09	창의 칸 저장소. 그림판 두 장이고 한 장은 1600칸
+060a6ea0	g_menu_page	l	06	목록의 쪽 번호(한 쪽 8줄)
+060a6ea0	menu_page	l	08	여러 쪽 메뉴의 지금 쪽
+060a6ea0	menu_page	l	09	목록의 지금 쪽. 0부터
+060a6ea4	page_arrow_dy	l	09	쪽 화살표의 세로 자리. 커서 자리에 더함
+060a6ea8	menu_callback_mask	w	09	이 비트의 방향을 누르면 menu_callback을 부름
+060a6eac	menu_z_enabled	l	09	1이면 한 쪽짜리 메뉴에서 Z가 -2를 돌려줌
+060a6eb0	window_count	l	09	만들어 둔 창의 수
+060a6eb8	menu_x_callback	l	09	여러 쪽짜리 목록에서 X를 누르면 불리는 함수
+060a6ebc	dialog_prompt_stop	l	09	1이면 "다음" 표시를 멈춤
+060a6ec0	menu_no_input	l	09	0이 아니면 커서만 그리고 입력을 기다리지 않고 돌아감
+060a6ec4	menu_left_callback	l	09	한 쪽짜리 메뉴에서 왼쪽을 누르면 불리는 함수
+060a6ed0	g_windows	10 x 24 bytes	09	창 기록. +0 x, +2 y, +4 너비, +6 높이, +8 칸 저장 위치, +10 보임, +11 그리는 판 번호, +12와 +14 커서 자리, +16 줄 간격, +18 한 쪽 줄 수, +20 전체 줄 수, +22 색 정보
+060a6fc0	windows_dirty	l	09	지난 프레임에 보이는 창이 있었는지
+060a6fd0	equip_slot	l	09	장비 화면의 칸. 0 무기, 1 그 밖
+060a6fd4	fill_background	l	09	1이면 창이 없는 칸을 바탕 무늬(0x300)로 채움. 상점에서 씀
+060a6fe0	item_list	4 bytes씩	09	화면에 보일 아이템 목록. +0 번호(0xFE 그대로, 0xFF 장비하지 않음), +1 0이면 못 낌, 0xFF면 가능
+060a7088	item_screen_kind	l	09	0 장비, 1 구입, 2 판매, 3 버리기, 4 보기
+060a708c	item_list_count	l	09	목록의 아이템 수
+060a7090	item_list_source	b씩	09	목록 항목이 가방의 몇 번째 칸인지. 0xFE는 새로 얻은 아이템
+060a70ba	commander_equip_bit	w	09	지금 지휘관 병종의 장비 비트
+060a70c0	shop_cheat	l	09	구입 목록 바꾸기. 0 시나리오대로, 1은 99번, 2는 100번 목록
+060a70c4	deploy_cell_index	l	10	Z 버튼으로 고른 배치 칸 번호
+060a70d0	class_choice	l	10	전직 화면에서 고른 줄 (0 또는 1)
+060a70ec	class_choice_count	l	10	전직 화면의 선택지 수
+060a70f0	levelup_unit_or_choice	b	10	레벨업한 인물 번호(없으면 0xFF). 전직 때는 고른 선택지 0 또는 1
+060a70f1	levelup_at_or_class_1	b	10	오른 AT. 전직 때는 선택 1의 클래스 번호
+060a70f2	levelup_df_or_class_2	b	10	오른 DF. 전직 때는 선택 2의 클래스 번호. 0xFF면 없음
+060a70f3	levelup_mp	b	10	MP 문장의 번호. 1, 2, 3이 각각 "1, 2, 4 올랐다"
+060a70f4	levelup_spells	4	10	새로 배운 마법 번호 4개. 0xFF면 없음
+060a7100	levelup_line_count	l	10	레벨업 문장의 줄 수. 네 줄마다 창을 넘김
+060a7104	epilogue_cast_ptr	l	10	후일담 목록에서 지금 차례인 인물의 위치
+060a7108	epilogue_ending_no	l	10	후일담이 쓰는 엔딩 번호 (80~94)
+060a710c	epilogue_flags	l	10	후일담 조건 비트. 1은 플래그 97, 2는 80, 4는 62, 8은 68, 32는 118번
+060a7110	effect_caster_x	l	10	연출의 시전자 칸 x
+060a7110	g_effect_from_x	l	11	연출의 시전자 칸 x
+060a7118	g_banner_leave	l	11	결과 문구의 글자에게 나가라고 알리는 신호
+060a711c	g_meteor_redness	l	11	메테오가 떨어지며 붉어진 정도(0~16)
+060a7140	effect_moving_side	l	10	다시 나타날 유닛의 진영
+060a7140	g_effect_mark_side	l	11	순간이동으로 나타난 병사의 칸에 적을 진영
+060a7148	effects_started	l	10	시작한 연출 조각 수
+060a7148	g_effect_started	l	11	만든 연출 조각의 수
+060a714c	effect_target_y	l	10	연출의 대상 칸 y
+060a714c	g_effect_to_y	l	11	연출의 대상 칸 y
+060a7150	g_spell	l	02	현재 마법 번호. 26은 소환, 27 이상은 이벤트 연출
+060a7150	spell_now	l	04	쓰고 있는 마법 번호. 0x1A 소환, 0x1B~0x1D 텔레포트 연출, 0x1E 클리어, 0x1F 게임 오버 연출
+060a7150	chosen_spell	l	08	고른 마법 번호 0~25. 소환이면 0x1A
+060a7150	spell_id	l	10	쓰려고 고른 마법 또는 연출 번호
+060a7154	g_fight_is_spell_scene	l	07	0이 아니면 마법과 소환을 보여 주는 장면
+060a7154	spell_scene	l	08	0이 아니면 전투가 아니라 마법 장면. 피해와 경험치를 반영하지 않음
+060a7154	effect_in_fight_scene	l	10	1이면 전투 화면에서 마법을 보여 주는 중
+060a7154	g_effect_in_fight_scene	l	11	1이면 전투 장면 화면에서 연출, 0이면 맵에서 연출
+060a7158	effect_task	l	10	연출 조각을 그리는 작업의 번호
+060a7158	g_effect_task	l	11	연출 반복 작업의 번호
+060a715c	effect_moving_unit	l	10	사라졌다가 다시 나타날 유닛의 주소
+060a7160	g_tornado_end	l	11	-1이면 토네이도 조각이 모두 끝남
+060a7168	effect_level	l	10	연출에 넘긴 시전자 레벨
+060a716c	g_blast_time_left	l	11	블래스트 구슬의 남은 시간
+060a7170	effect_target_cells	bytes	10	연출할 칸 목록, 4바이트씩 (x, y). x가 0xFF면 끝
+060a74f0	effect_caster_y	l	10	연출의 시전자 칸 y
+060a74f0	g_effect_from_y	l	11	연출의 시전자 칸 y
+060a74f4	g_summon	l	02	고른 소환수 번호(0~9)
+060a74f4	summon_now	l	04	고른 소환수 번호 0~9
+060a74f4	chosen_summon	l	08	고른 소환수 번호 0~9
+060a74f4	summon_id	l	10	고른 소환수 번호
+060a74f8	g_spell_scene_id	l	07	보여 줄 마법 번호. 0이면 병사 종류 74, 아니면 75
+060a74f8	effect_id	l	10	지금 보여 주는 연출 번호
+060a74f8	g_effect_spell	l	11	지금 연출하는 마법 번호
+060a7584	effect_target_x	l	10	연출의 대상 칸 x
+060a7584	g_effect_to_x	l	11	연출의 대상 칸 x
+060a7588	g_effect_done_count	l	07	사라진 효과를 센 값. 마법 연출이 끝났는지 볼 때 씀
+060a7588	effects_done	l	10	끝난 연출 조각 수
+060a7588	g_effect_ended	l	11	끝난 연출 조각의 수. 만든 수와 같아지면 연출이 끝남
+060a758c	g_zone_effect_phase	l	11	슬립과 존 연출의 단계 신호
+060a7598	effect_blink_on	l	10	1이면 마법 범위 표시를 깜박임
+060a75a0	g_tornado_sway_y	l	11	토네이도의 세로 흔들림
+060a75a4	g_tornado_sway_x	l	11	토네이도의 가로 흔들림
+060a75a8	g_effect_sound_played	l	11	이번 프레임에 연출 효과음을 냈으면 1
+060a75d0	g_result_enemies	bytes	11	정산할 적 부대의 주소 목록. 13칸뿐이고 그 뒤는 다른 변수
+060a7604	g_result_ally_window	l	11	정산 화면의 아군 창 번호
+060a7608	g_kill_mark_done	l	11	폭발까지 끝난 표시의 수
+060a7610	g_result_allies	bytes	11	정산할 아군 부대의 주소 목록. 8칸
+060a7630	g_result_enemy_window	l	11	정산 화면의 적 창 번호
+060a7634	g_result_ally_index	l	11	정산 중인 아군 순번
+060a7638	g_result_marks_on	l	11	1이면 쓰러뜨린 표시를 그림
+060a763c	g_result_commander_dead	l	11	적 지휘관을 처리하는 동안 1. 읽는 곳을 찾지 못함
+060a7640	g_result_enemy_index	l	11	정산 중인 적 순번
+060a7644	g_result_money_window	l	11	정산 화면의 돈 창 번호
+060a7650	g_interrupt_handlers	bytes	11	인터럽트 번호마다 등록된 함수 주소
+060a7a60	g_scl_coefficient_vram	bytes	12	회전 확대표를 보낼 화면 메모리 주소 2개. 쓰지 않으므로 0
+060a7a70	g_scl_coefficient_table	bytes	12	회전 확대표의 메모리 사본 2벌, 0x668바이트씩
+060a8750	g_scl_registers	bytes	11	VDP2에 보낼 값의 메모리 사본
+060a875e	g_scl_vram_mode	w	12	화면 메모리 구역의 쓰임과 색 메모리 방식(비트 12~13)
+060a8760	g_scl_cycle_table	bytes	12	화면 메모리 읽기 순서의 사본, u16 8개
+060a8778	g_scl_rotate_angle_x	bytes	12	회전 배경의 각도 2개(l). 쓰지 않음
+060a87c8	g_scl_rotate_angle_screen	bytes	12	회전 배경을 화면째 돌린 각도 2개(l). 쓰지 않음
+060a88d8	g_scl_rotate_angle_z	bytes	12	회전 배경의 화면 평면 각도 2개(l). 쓰지 않음
+060a895c	g_scl_back_color_address	l	12	바탕색이 있는 화면 메모리 자리(2로 나눈 값)
+060a8970	g_scl_color_offset_registers	bytes	12	색 더하기 사본: 켜기 w, 고르기 w, A벌 빨강 초록 파랑 w, B벌 w
+060a8980	g_scl_color_dirty	b	12	바뀐 색 설정 표시: 4 색 더하기, 8 배경 비율, 0x10 스프라이트 비율, 0x20 배경 순서, 0x40 스프라이트 순서, 0x80 나머지
+060a8984	g_scl_auto_surface	l	12	자동 색 변화의 대상 화면. 쓰지 않음
+060a89b8	g_scl_sprite_mix_rates	bytes	12	스프라이트 반투명 비율 8개. 낮은 바이트가 짝수 번호
+060a89d0	g_scl_background_priorities	bytes	12	배경 순서 값: NBG1/NBG0, NBG3/NBG2, 회전 배경(w)
+060a89da	g_scl_auto_mode	b	12	자동 색 변화의 종류(0 없음, 1 색, 2 비율, 3 색 더하기). 이 게임에서는 늘 0
+060a89e0	g_scl_background_mix_rates	bytes	12	배경 반투명 비율: NBG1/NBG0, NBG3/NBG2, 회전 배경, 줄 색(w)
+060a8a00	g_scl_mix_registers	bytes	12	스프라이트 방식, 그림자, 색 메모리 자리, 줄 색, 특수 순서, 반투명 켜기, 특수 반투명의 사본(w 8개)
+060a9018	g_scl_sprite_priorities	bytes	12	스프라이트 순서 값 8개(w마다 2개, 낮은 바이트가 짝수 번호)
+060a9030	g_snd_system_setting	l	12	시스템 정보에서 구한 주소. 실행 중 0x25A00480. 읽는 곳은 이 부분에 없음
+060a903c	g_gfs_work	l	12	CD 파일 기능의 작업 메모리 주소. 실행 중 0x06084320
+060a903c	g_gfs_work	l	13	파일 라이브러리 작업 영역의 주소. 게임에서는 0x06084320(0x06015CB8에서 넘겨줌)
+060a903c	g_gfs_work	l	14	CD 파일 라이브러리 전체 작업 영역의 주소
+060a9040	g_gfs_scu_dma_running	l	13	파일 라이브러리가 SCU DMA로 옮기는 중이면 1
+060a9044	g_cd_current_fad	l	13	마지막으로 확인한 CD의 현재 섹터 위치
+060a9048	g_cd_drive_state	l	13	마지막으로 확인한 CD 상태. 0 멈춤, 1 읽는 중, 2 바쁨, 3 뚜껑 열림, 4 디스크 없음, 5 오류, 6 고장
+060a904c	g_gfs_access_error	l	12	CD 읽기 쪽의 마지막 오류. -16, -14, -13은 0x06059078이 다른 오류 번호로 바꿈
+060a904c	g_cd_fault	l	13	CD 문제 표시. 0 없음, -13 뚜껑 열림, -14 디스크 없음, -16 고장
+060a904c	g_gfcd_error	l	14	CD 장치 오류 번호. 0 정상, -13 뚜껑 열림이나 디스크 교체, -14 디스크 없음, -16 치명적 오류
+060a904c	g_gfs_error	l	15	세가 파일 라이브러리(GFS)의 마지막 오류. 스트림 라이브러리가 기능을 끝낼 때마다 확인
+060a9050	g_gfcd_work	l	13	CD 장치 관리 영역의 주소(작업 영역 + 0xCC = 0x060843EC). +0 버퍼 구역 24개의 사용 표시, +0x18 거르개 24개의 사용 표시, +0x30 CD 사용 중, +0x34 꺼내는 중인 구역(-1 없음), +0x38 사용 권한 번호, +0x3C 남은 기다림 횟수
+060a9050	g_gfcd_work	l	14	CD 신청 처리용 작업 영역의 주소. +0 거름망 사용 표시, +0x18 구획 사용 표시, +0x34 전송 주인, +0x38 CD 주인, +0x3C 남은 시간 초과 횟수, +0x40 마지막 상태, +0x4C 상태 갱신 때 부를 함수, +0x54부터 신청 8종류
+060a9054	g_cd_play_just_issued	l	13	방금 CD에 읽기를 시켰으면 1. 다음 상태 확인 때 0으로 돌아간다
+060a9054	g_gfcd_query_status_once	l	14	재생 명령을 보낸 뒤 1이 됨. 다음 상태 확인 때 저장된 응답 대신 상태를 새로 물어보게 하고 0으로 돌아감
+060a9058	g_pcm_loading_handle	l	14	CD에서 읽는 중인 음성
+060a905c	g_pcm_stream_ready	l	14	CD 음성용 준비를 마쳤으면 1
+060a9064	g_pcm_scu_dma_state	l	14	시스템 칩 전송 상태. 0으로 지우는 곳만 확인함
+060a9068	g_pcm_cpu_dma_state	l	14	CPU 전송 상태. 0으로 지우는 곳만 확인함
+060a9070	g_pcm_ready_magic	l	14	준비되었으면 0x12345678
+060a9074	g_pcm_error	l	14	마지막 음성 오류 번호. 0이 아니면 진행 중인 음성은 모두 상태 -1로 끝남. 0x0605D478에서만 지움
+060a9078	g_pcm_alternate_mode	l	14	다른 음성 방식인지. 이 프로그램에서는 항상 0
+060a9080	g_pcm_version_text	bytes	14	버전 글 "PCM Version 1.22 1997-03-10", 32바이트
+060a90a0	g_pcm_adpcm_info_function	l	14	압축 음성 정보를 채우는 함수의 주소
+060a90a4	g_pcm_vblank_count	l	14	화면 갱신 횟수
+060a90a4	g_pcm_vblank_count	l	15	음성 라이브러리가 켜진 뒤 센 화면 신호 수
+060a90a8	g_pcm_adpcm_chunk_function	l	14	파일 머리글에서 압축 음성을 만났을 때 부를 함수의 주소
+060a90a8	g_pcm_apcm_func	l	15	APCM 묶음을 만났을 때 부를 함수. CD-XA 기능을 켜면 0x060636D0, 아니면 0x06063248
+060a90ac	g_stm_work	l	15	스트림 라이브러리의 작업 공간 주소. LANG2에서는 0x06084240(배치는 15.md)
+060a90ac	stm_work	l	16	스트림 라이브러리 관리 자료의 주소. +0x10 지금 읽는 묶음, +0x14와 +0x18 읽는 범위, +0x1C 오류, +0x20 부른 함수 번호, +0x24와 +0x28 오류 함수와 값
+060a90b0	g_stm_switch_func	l	15	그룹 바꾸기를 예약하면 0x06065B48, 없으면 0
+060a90b4	g_stm_switch_group	l	15	바꿀 대상 그룹
+060a90b8	dma_copy_size	l	16	CPU 자동 복사 뒤 캐시를 비울 크기. 값을 쓰는 코드를 찾지 못해 늘 0으로 보인다
+060a90bc	dma_copy_destination	l	16	CPU 자동 복사 뒤 캐시를 비울 주소. 값을 쓰는 코드를 찾지 못해 늘 0으로 보인다
+060a90c0	clock_updated	b	16	이번에 새 시계 값을 받았으면 1
+060a90c1	reset_button_pressed	b	16	리셋 단추를 세 번 잇달아 보면 1. 이 값을 읽는 게임 코드는 찾지 못했다
+060a90c2	console_status_ready	b	16	방식 0의 답이 도착하면 1
+060a90c4	console_clock	l	01	본체 시계 자료의 주소. 초, 분, 시, 일, 월, 년이 두 자리 십진수로 있음
+060a90c4	clock_current	l	16	저장할 때 쓰는 시계 값(7바이트)의 주소
+060a90d0	console_status	9	16	방식 0의 답. +0 카트리지 번호, +1 지역 번호, +2 본체 상태(w), +4 본체 설정 4바이트, +8 칩 상태
+060a90dc	pad_fail_count	b	16	잇달아 실패한 횟수
+060a90e0	g_c_errno	l	17	개발 환경용 자리 채우기 함수의 오류 번호
+060a90e4	heap_start	bytes	17	프로그램이 쓰는 자료의 끝이자 할당용 메모리의 시작
+060c8000	scratch_buffer	bytes	01	압축 풀기, 저장 자료, 영상 프로그램이 번갈아 쓰는 작업 자리. 저장 자료는 0x28D0바이트
+060ffff4	movie_arguments	3 x l	01	영상 프로그램에 넘기는 값: 영상 번호, 건너뛰기 방식, 2(2편). 끝나면 첫 칸이 결과
+20292800	scenario_units	bytes	02	풀어 놓은 유닛 배치(섹션 1). +2, +4, +6에 리틀 엔디언 u16 표 위치
+20299000	scenario_file	bytes	02	읽어 둔 SCEN.DAT 항목
+25a00404	SND_status_offset	w	15	소리 프로그램이 상태를 적어 두는 자리의 위치. 채널별 재생 위치는 0x25A000A0 + 이 값 + 채널 x 2
+25e7c000	fight_dat	bytes	07	FIGHT.DAT 전체가 올라간 자리(VDP2 메모리)

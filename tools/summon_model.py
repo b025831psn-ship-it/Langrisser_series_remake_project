@@ -5,7 +5,7 @@ NEAR=[(0,0)]+[tuple(int.from_bytes(g.exe_bytes(0x06071DAC+4*i+2*j,2),'big',signe
 def cells(x,y):
     for dx,dy in NEAR:yield x+dx,y+dy
     r=2
-    while r<80:
+    while r<320:
         for a in range(r,0,-1):
             b=r-a
             for dx,dy in((-a,-b),(a,b),(a,-b),(-a,b)):yield x+dx,y+dy

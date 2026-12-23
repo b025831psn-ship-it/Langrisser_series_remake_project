@@ -5,9 +5,9 @@ typedef uint32_t u32;typedef int32_t s32;typedef uint8_t u8;typedef uint16_t u16
 u8 HI[1<<20],LO[1<<20],OTHER[1<<16];
 u32 R[16],PC,PR,GBR,MACH,MACL,VBR,T,S,Q,M;u32 bad,badpc,steps;
 int nstub,ntrap,trapped;u32 trap[8];int nx;u32 stub[32];int nlog;u32 lg[4096][9];
-static u32 dvsr,dvdnt,dvdnth,dvdntl;
-static u8 ROM[1<<19];static u8*P(u32 a){if(a<0x80000)return ROM+a;u32 x=a&0x1fffffff;if(a>=0xffffff00){return OTHER+(a&0xff);}
- if((x&0x0f000000)==0x06000000)return HI+(x&0xfffff);if(x>=0x200000&&x<0x300000)return LO+(x&0xfffff);if(!bad){bad=a;badpc=PC;}return OTHER+0x8000+(a&0xff);}
+u8 VR[1<<24];static u32 dvsr,dvdnt,dvdnth,dvdntl;
+u8 ROM[1<<19];static u8*P(u32 a){if(a<0x80000)return ROM+a;u32 x=a&0x1fffffff;if(a>=0xffffff00){return OTHER+(a&0xff);}
+ if((x&0x0f000000)==0x06000000)return HI+(x&0xfffff);if(x>=0x200000&&x<0x300000)return LO+(x&0xfffff);if((x&0x0f000000)==0x05000000)return VR+(x&0xffffff);if(!bad){bad=a;badpc=PC;}return OTHER+0x8000+(a&0xff);}
 static u32 r8(u32 a){return *P(a);}static u32 r16(u32 a){u8*p=P(a);return p[0]<<8|p[1];}static u32 r32(u32 a){u8*p=P(a);return (u32)p[0]<<24|p[1]<<16|p[2]<<8|p[3];}
 static void w8(u32 a,u32 v){*P(a)=v;}static void w16(u32 a,u32 v){u8*p=P(a);p[0]=v>>8;p[1]=v;}
 static void w32(u32 a,u32 v){u8*p=P(a);p[0]=v>>24;p[1]=v>>16;p[2]=v>>8;p[3]=v;

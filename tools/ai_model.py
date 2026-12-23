@@ -14,7 +14,8 @@ class U:
     def __init__(s,i,b):
         s.i=i;s.m=[[struct.unpack_from('>H',b,8*k)[0],b[8*k+2],b[8*k+3],b[8*k+4],b[8*k+5]] for k in range(8)]
         s.id=b[71];s.ai=b[76];s.typ=b[75];s.side=b[77];s.tu,s.tx,s.ty,s.ru,s.dist=b[78:83];s.at,s.df=b[83:85];s.mv=b[85];s.lv=b[89]
-        s.eq=b[72:74];s.rng,s.A,s.D=b[91]+eff(s.eq,3),b[92]+eff(s.eq,4),b[93]+eff(s.eq,5);s.st=struct.unpack_from('>H',b,68)[0];s.at+=eff(s.eq,0);s.df+=eff(s.eq,1);s.mv+=eff(s.eq,2);s.mp=b[86];s.maxmp=b[87];s.mag=b[88];s.mag_res=b[74];s.charm=b[94];s.spells=struct.unpack_from('>I',b,64)[0]
+        s.eq=b[72:74];s.rng=(b[91]+1 if b[91] else 0)+eff(s.eq,3)   # soldiers nearer than this are commanded
+        s.A,s.D=b[92]+eff(s.eq,4),b[93]+eff(s.eq,5);s.st=struct.unpack_from('>H',b,68)[0];s.at+=eff(s.eq,0);s.df+=eff(s.eq,1);s.mv+=eff(s.eq,2);s.mp=b[86];s.maxmp=b[87];s.mag=b[88];s.mag_res=b[74];s.charm=b[94];s.spells=struct.unpack_from('>I',b,64)[0]
     def ok(s):return s.m[0][0]!=0xffff and not s.m[0][1]&128 and not s.st&0x80
     def live(s,k):return s.m[k][0]!=0xffff and not s.m[k][1]&128
     def troops(s):return any(s.live(k) for k in range(1,8))
@@ -28,19 +29,17 @@ class Game:
                     if u.live(k) and u.ok() and u.m[k][3]!=255:o[u.m[k][3],u.m[k][4]]=(u,k)
         return o
     def find(s,n):
+        """0x0602815C: the unit with this number, if it is on the map"""
         for u in s.u:
             if u.id==n:return u if u.ok() else None
     def ty(s,u,k):return C[u.m[k][0]][2]
-    def flags(s,u):
-        """0x8 captives of this unit count as friends for its side"""
-        fr=set()
-        for v in s.u:
-            if v.ai&8 and v.ok():
-                fr.add(v.i)
-        return fr
+    def mark(s,v):
+        """0x06028368: before each commander's turn every unit with AI bit 0x08 counts as a friend of all sides, partner or not"""
+        return 15 if v.ai&8 else v.side
     def reach(s,u,k,n=0,ghost=False,goal=None):
         if not n:
-            n=(u.mv if k==0 else C[u.m[k][0]][6])+1+(3 if u.st&0x800 else 0)
+            n=(u.mv if k==0 else C[u.m[k][0]][6]+2*(u.eq[1]==32))+1+(3 if u.st&0x800 else 0)
+        n&=255   # kept in a byte: movement pushed below 0 by equipment becomes 255
         o=s.occ();T=COST[s.ty(u,k)];x,y=u.m[k][3:5];v={(x,y):n};q=[(x,y)]
         side=u.side
         if s.captor(u):side=15
@@ -50,7 +49,7 @@ class Game:
                 a,b=x+dx,y+dy
                 if not(0<a<s.W-1 and 0<b<s.H-1):continue
                 z=o.get((a,b))
-                if z and not ghost and not (z[0].side&side or z[0].i==u.i or s.captor(z[0]) is u):continue
+                if z and not ghost and not s.mark(z[0])&side:continue
                 c=T[s.t[b*s.W+a]]
                 if c<0:continue
                 r=here-c
@@ -58,8 +57,12 @@ class Game:
             if goal and abs(x-goal[0])+abs(y-goal[1])==goal[2] and v.get((x,y),0)>1:
                 d=v[x,y]-1;v={c:w-d for c,w in v.items() if w>d}
         return v
+    def mate(s,u):
+        """the original reads +81 with a sign, so partners from 128 on are never found"""
+        return s.find(u.ru) if u.ru<128 else None
     def captor(s,u):
-        return s.find(u.ru) if u.ai&8 else None
+        t=s.mate(u) if u.ai&8 else None
+        return None if t is u else t
     def points(s,u,k):
         if k:return 0
         n=u.mv+1+(3 if u.st&0x800 else 0)
@@ -68,18 +71,19 @@ class Game:
     def stops(s,u,k,v):
         o=s.occ();me=tuple(u.m[k][3:5]);return {c for c in v if c==me or c not in o}
     def inrange(s,u):
-        x,y=u.m[0][3:5];r=0 if u.st&8 or not u.rng else u.rng+1
+        x,y=u.m[0][3:5];r=0 if u.st&8 else u.rng
         return {(a,b) for a in range(x-r,x+r+1) for b in range(y-r,y+r+1) if r and abs(a-x)+abs(b-y)<r and 0<a<s.W-1 and 0<b<s.H-1}
     def terr(s,u,k,c):return DEF[s.ty(u,k)][s.t[c[1]*s.W+c[0]]]
     def prep(s,u,k,c):
         cl=u.m[k][0];ty=C[cl][2];d=dict(ty=ty,lv=u.lv,hp=u.m[k][2],t=s.terr(u,k,c),k=k,cl=cl)
         if k==0:d.update(at=u.at,df=u.df,A=0,D=0)
         else:
-            i=abs(c[0]-u.m[0][3])+abs(c[1]-u.m[0][4])<u.rng+1 and not u.st&8
+            i=abs(c[0]-u.m[0][3])+abs(c[1]-u.m[0][4])<u.rng and not u.st&8
             d.update(at=C[cl][4],df=C[cl][5],A=u.A*i,D=u.D*i)
         p,q=5 if u.st&0x200 else 3*(u.st&1),5 if u.st&0x400 else 3*(u.st>>1&1)
         if k==0:d['at']+=p;d['df']+=q
         elif i:d['A']+=p;d['D']+=q
+        d['A']&=255;d['D']&=255   # stored as unsigned bytes: a negative correction turns into a huge one
         return d
     def dmg(s,x,y):
         p=max(1,(x['at']+(x['at']+x['A'])*MT[36*x['ty']+2*y['ty']]//100+x['A'])-(y['df']+(y['df']+y['D'])*MT[36*y['ty']+2*x['ty']+1]//100+y['D']))
@@ -98,8 +102,7 @@ class Game:
                     z=o.get((c[0]+dx,c[1]+dy))
                     if not z:continue
                     e,j=z
-                    if e.side&u.side or s.captor(e) is u:continue
-                    if s.captor(e) and s.captor(e).side&u.side:continue
+                    if s.mark(e)&u.side:continue
                     if fl&4 and e.ai&16:continue
                     a,d=s.prep(u,k,c),s.prep(e,j,tuple(e.m[j][3:5]))
                     mine=s.dmg(a,d);D=abs(dx)+abs(dy)
@@ -163,7 +166,7 @@ class Game:
                 if 0<a<s.W-1 and 0<b<s.H-1 and T[s.t[b*s.W+a]]>=0:
                     r=v[c]-T[s.t[b*s.W+a]]
                     if r>0 and r>v.get((a,b),0):v[a,b]=r;q.append((a,b))
-            if z and not z[0].side&side:return c
+            if z and not s.mark(z[0])&side:return c
     def place(s,u,k,c):
         if tuple(u.m[k][3:5])!=c:
             u.m[k][3:5]=list(c)
@@ -183,8 +186,8 @@ class Game:
         flag1=False;flag2=bool(u.ai&16 or(not u.charm and u.typ==2));at=lambda:tuple(ME[3:5])
         def fight(b):s.place(u,0,b[1]);s.fight(u,0,b)
         def go(goal,start=0):
+            c=s.toward(u,0,goal,True,start)   # worked out even when he may not move: the marks of the way stay for his soldiers
             if flag1:return
-            c=s.toward(u,0,goal,True,start)
             if c==at():return
             s.place(u,0,c);b=None if flag2 else s.best(u,0,-1,False,())
             if b:s.fight(u,0,b)
@@ -196,7 +199,7 @@ class Game:
         if u.ai&2:
             t=s.find(u.tu)
             if t:
-                goal=tuple(t.m[0][3:5]);b=s.best(u,0,t.i,not flag1,() if flag1 else s.toward(u,0,goal,True,0,True))
+                goal=tuple(t.m[0][3:5]);S=s.toward(u,0,goal,True,0,True);b=s.best(u,0,t.i,not flag1,S)
                 if b:
                     if b[1]==(at()[0],)*2:s.fight(u,0,b)   # the original forgets to walk there (0x0602ABDC compares y with x)
                     else:fight(b)
@@ -204,7 +207,7 @@ class Game:
             if ME[1]&1:return
         for bit in(4,8):
             if u.ai&bit:
-                t=s.find(u.ru)
+                t=s.mate(u)
                 if t:
                     if bit==8:flag2=True
                     if abs(t.m[0][3]-ME[3])+abs(t.m[0][4]-ME[4])!=u.dist:go(tuple(t.m[0][3:5]),u.dist)
@@ -218,6 +221,7 @@ class Game:
             if c:
                 c=s.toward(u,0,c,True,0 if s.captor(u) or u.ai&0x90==0x90 else 1,trim=False)
                 if c!=at():s.place(u,0,c);ME[1]|=1
+            else:ME[1]|=1   # no enemy can be reached: the turn ends without a rest
         elif not flag2:
             b=s.best(u,0,-1,False,())
             if b:s.fight(u,0,b)
@@ -227,12 +231,12 @@ class Game:
         if not u.m[0][1]&0x89 and(u.m[0][2]!=10 or u.mp!=u.maxmp):s.dorest(u)
     def soldiers(s,u):
         if not u.charm and u.typ==3:return
-        order=1 if u.charm else u.typ;done={k:0 for k in range(1,8)}
+        order=1 if u.charm else u.typ;done={k:65535*bool(u.m[k][1]&137) for k in range(1,8)}
         want=-1
         if u.ai&2 and s.find(u.tu):want=s.find(u.tu).i
         noatt=bool(u.ai&16 or(not u.charm and u.typ==2))
         def attack(k):
-            if u.ai&16 or(not u.charm and u.typ==2 and True and noatt):return False
+            if noatt:return False   # so type 2 never attacks: its own "attack first" branch (0x06029F5C) is dead code
             if u.m[k][1]&1:return False
             f=s.reach(u,k);s.marks=s.inrange(u);S=s.stops(u,k,f)&s.marks
             if not S:return False
@@ -284,17 +288,24 @@ class Game:
                             if adj(j):r7+=1
                             r6+=1
                     if r7==0 or r6>r7:
-                        if order==2 and attack(k):pass
-                        elif mask==255:goodland(k)
+                        if mask==255:goodland(k)
                         else:beside(k)
                     else:
-                        if order==2 and attack(k):pass
-                        else:beside(k)
+                        beside(k)
                 done[k]|=mask
-    def act(s,u):
-        s.commander(u);s.idle(u)
-        F=[v for v in s.u if v.ai&8 and v.ru==u.id and v.ok()]
-        for v in F:s.commander(v);s.idle(v)
+    def act(s,u,own=False):
+        """0x06029BD4, 0x06029CCC. Of the units led by u (bit 0x08) only the first one moves.
+        own: the pass for side 1 after the player's turn, where commanders stay and only soldiers move"""
+        out=lambda v:v.m[0][1]&128
+        def lead(v):
+            if not own:s.commander(v);s.idle(v)
+        lead(u);v=None
+        if out(u):return
+        if u.charm or u.typ!=3:
+            v=next((v for v in s.u if v.ai&8 and v.ru==u.id and u.id<128 and v.ok()),None)
+            if v and v is not u:
+                lead(v)
+                if out(v) or out(u):return   # then nobody's soldiers move (a led unit may attack its leader)
         for i,a in s.late.items():s.u[i].ai=a
         s.soldiers(u)
-        for v in F:s.soldiers(v)
+        if v and v is not u:s.soldiers(v)

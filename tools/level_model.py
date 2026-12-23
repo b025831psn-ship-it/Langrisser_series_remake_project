@@ -27,7 +27,7 @@ def level_up(u,h,T,choose,limit=20,bag=None):
         u[64:68]=m.to_bytes(4,'big');n+=1
     return n
 def class_change(u,h,T,choose,bag=None):
-    if u[69]&32 or u[71]>19 or not((15 if u[94] else u[77])&1):return False
+    if u[69]&32 or u[71]>19 or not (u[94] or u[77])&1:return False
     row=T['change'][u[71]];cl=u[1]
     if u[73]==35:
         u[73]=0;cl=row[0][0]

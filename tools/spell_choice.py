@@ -37,7 +37,7 @@ def choose(G,u,cellof):
         if rg:rg+=eff(u.eq,6)
         if area<0x80:
             rad=area+u.lv//4+C[u.m[0][0]][3];cells=[(x,y) for y in range(1,G.H-1) for x in range(1,G.W-1) if dist(x,y)<=rg]
-            first=[c for c in cells if c in o and bool(o[c][0].side&u.side)==(kind==0)]
+            first=[c for c in cells if c in o and bool(G.mark(o[c][0])&u.side)==(kind==0)]
             for x,y in first+cells:
                 acc=[0,0]
                 for v,k in targets:
@@ -62,6 +62,22 @@ def choose(G,u,cellof):
                 take(sp,acc,x,y)
     return best
 def near(G,v,lim):
-    if G.captor(v)is not None:return True
+    """0x06028284: is an enemy commander within lim cells? If so the computer does NOT cast 15-18 (5 cells) and 21 (8 cells)"""
+    if G.captor(v)is not None:return False
     x,y=v.m[0][3:5]
     return any(w.ok() and not w.ai&16 and not w.side&v.side and G.captor(w)is None and abs(w.m[0][3]-x)+abs(w.m[0][4]-y)<=lim for w in G.u)
+def heal(G,u):
+    """0x06028E58: what a commander with 7 HP or less does. (spell, x, y), or None for a rest.
+    Heal 1 is tested by its bit 9. For 10, 11 and 12 the original forgets to shift and tests "spells & number" (0x06028D8C):
+    10 needs Blast or Fireball (bits 1, 3), 11 Magic Arrow, Blast or Fireball (0, 1, 3), 12 Thunder or Fireball (2, 3),
+    and whether the healing spell itself was learned is not looked at. One of 9-12 must be learned to get here."""
+    if u.m[0][1]&16 or not u.spells&0x1e00:return None
+    x,y=u.m[0][3:5];rad=1+u.lv//4+C[u.m[0][0]][3];best=(0,)
+    for sp in(9,10,11,12):
+        if not u.spells&(0x200 if sp==9 else sp) or SP[4*sp+2]>u.mp:continue
+        most=3 if sp in(9,11) else 10;gain=lambda v,q:sum(min(most,10-v.m[k][2]) for k in range(8) if v.live(k) and q(v.m[k]))
+        if sp>10:R=[(gain(u,lambda m:True)&255,x,y)]
+        else:R=[(sum(gain(v,lambda m:abs(m[3]-a)+abs(m[4]-b)<=rad) for v in G.u if v.ok() and v.side&u.side)&255,a,b) for a,b in((x,y),(x+1,y),(x-1,y),(x,y-1),(x,y+1))]
+        for s,a,b in R:
+            if s>best[0]:best=(s,sp,a,b)
+    return best[1:] if best[0]>3 else None
