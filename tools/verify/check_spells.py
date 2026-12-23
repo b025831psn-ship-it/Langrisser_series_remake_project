@@ -1,4 +1,4 @@
-"""Spell effects (0x0601911C) against spell_model. Argument: seed."""
+"""Spell effects and experience (0x0601911C) against spell_model. Argument: seed."""
 import random,struct,sys
 from sh2 import *
 import spell_model as S
@@ -23,7 +23,7 @@ for it in range(60000):
     x=random.randrange(65536);wr(0x6081158,struct.pack('>H',x));cell=random.randrange(W:=27*40)
     w32(0x609cd94,UN);w32(0x609431c,UN+104);w32(0x6087ad8,k);w32(0x60a7150,sp);w32(0x6094320,1);w32(0x6093dfc,cell);w32(0x609cda4,0)
     tt=rd(0x609a950+4*cell,2)
-    call(0x0601911c);z=rd(UN+104,104)
+    wr(0x6094304,b'\0\0');call(0x0601911c);xp,kills=rd(0x6094304,2);z=rd(UN+104,104)
     # model
     m=bytearray(b);cl=struct.unpack_from('>H',b,8*k)[0];ty=C[cl][2];st=struct.unpack_from('>H',b,68)[0];rs=S.resist(b[72:74],b[74],k,cl,st);hp=b[8*k+3];rr=R(x);L=a[89]
     def land():
@@ -56,8 +56,10 @@ for it in range(60000):
             o=b[94] or b[77];n=a[77]
             if o!=1 and n==1:n=3
             m[77]=n;m[94]=0 if o==n else o
+    # experience gathered: the fallen's class byte 15, or 1 for a member healed
+    lost=hp>0 and m[8*k+3]==0;wx=C[cl][15] if lost else int(sp in(9,10,11,12) and hp!=10)
     r=res.setdefault(sp,[0,0,None]);r[0]+=1
-    if bytes(m[:96])!=z[:96] :
+    if bytes(m[:96])!=z[:96] or xp!=wx or kills!=lost:
         D=[(i,b[i],m[i],z[i]) for i in range(96) if m[i]!=z[i]]
-        r[1]+=1;r[2]=r[2] or ('k',k,'ty',ty,'res',rs,'L',L,b[89],'hp',hp,'eq',b[72:74].hex(),a[72:74].hex(),'st',hex(st),'byte,before,ours,game',D[:4])
+        r[1]+=1;r[2]=r[2] or ('k',k,'ty',ty,'res',rs,'L',L,b[89],'hp',hp,'eq',b[72:74].hex(),a[72:74].hex(),'st',hex(st),'byte,before,ours,game',D[:4],'exp game',xp,'ours',wx,'kills',kills)
 for s in sorted(res):print(s,res[s])

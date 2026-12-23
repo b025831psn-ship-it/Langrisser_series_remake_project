@@ -29,5 +29,5 @@ for f in sys.argv[1:]:
             r2=bytes.fromhex(h['raw'])
         da,db=hp(r1,a)-hp(r2,a),hp(r1,b)-hp(r2,b)
         ex=[min(z[0]*z[1]/z[2],z[0]) if z else 0 for z in g]
-        print(f[3:-5],i,(a[0].i,a[1]),'on',(b[0].i,b[1]),'OK ' if same else 'DIFF',g,q if not same else '','expected %.1f %.1f'%tuple(ex),'real',db,da)
+        print(f[3:-5],i,(a[0].i,a[1]),'on',(b[0].i,b[1]),'OK ' if same else 'DIFF',g,q if not same else '','expected %.1f %.1f'%tuple(ex),'hp',x['hp'],y['hp'],'real',db,da)
 print('fights with equal numbers',ok,'of',n)
