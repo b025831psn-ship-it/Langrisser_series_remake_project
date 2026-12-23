@@ -46,6 +46,7 @@ public partial class Main : Node
         AddChild(new Sounds());
         var settings = Settings.Load();
         (Sounds.Volume, StageView.Rich) = (settings.Volume, settings.Rich && StageView.Rich);
+        Sounds.Choice = settings.Sound ?? new();
         Run();
     }
 

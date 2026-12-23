@@ -508,6 +508,7 @@ public partial class Director(Theatre stage) : Node
         await GoTo(c.At, Comfort, rest: 0);
         await Pace.Seconds(this, c.Caster.Unit.Side == 1 ? players : computers);
         _spells.Scenes = FightScenes;
+        Sounds.Call(c.Spell, c.Caster);
         await _spells.Play(c.Spell, c.Caster, c.At, [.. c.Hits.Select(h => h.Target)]);
         Sounds.Silence();
         Scene.HpBefore.Clear();

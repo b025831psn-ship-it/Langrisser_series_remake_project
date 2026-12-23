@@ -5,6 +5,9 @@ using Langrisser.Rules;
 
 namespace Langrisser.Game;
 
+/// <summary>Whose recordings are heard: the Saturn's or those of the PC-FX release; spells are called out only by the latter's.</summary>
+public sealed record SoundChoice(bool FxMusic = false, bool FxVoices = false, bool SpellCalls = false);
+
 /// <summary>Music, effects and voices, by the original's numbers. Files that are not there are silently left out.</summary>
 public partial class Sounds : Node
 {
@@ -19,9 +22,25 @@ public partial class Sounds : Node
         [property: JsonPropertyName("restore_voice")] Dictionary<string, int[]> RestoreVoice, Notes Notes);
     sealed record Notes([property: JsonPropertyName("music_volume_while_voice_db")] float MusicWhileVoice);
 
+    sealed record FxTable(Dictionary<string, Tune> Music);
+
+    const string Fx = "pcfx/";
+    /// <summary>
+    /// The spell recordings lie by persons, in the order of the original's own sound test (its names 150 to 166); here by the
+    /// number of the name of who casts. Lana and the Dark Princess have the voice recorded for Liana and Lana.
+    /// </summary>
+    static readonly Dictionary<int, int> CallerOf = new()
+    {
+        [1] = 0, [5] = 1, [9] = 2, [16] = 3, [14] = 4, [15] = 5, [11] = 6, [12] = 7, [17] = 8, [18] = 9, [2] = 10, [3] = 10, [10] = 10, [21] = 10,
+        [8] = 11, [7] = 12, [6] = 13, [4] = 14, [20] = 15, [13] = 16,
+    };
+    /// <summary>By the number of the spell; both strengths of a spell have the same name, and Quick and Again are the other way round.</summary>
+    static readonly int[] CallOf = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 10, 10, 11, 12, 13, 13, 14, 14, 15, 16, 17, 18, 20, 19, 21];
+
     static Sounds? _here;
 
     readonly Table? _table;
+    readonly FxTable? _fx;
     readonly AudioStreamPlayer _music = new(), _voice = new();
     readonly AudioStreamPlayer[] _effects = [.. Enumerable.Range(0, MostEffects).Select(_ => new AudioStreamPlayer())];
     readonly Dictionary<string, AudioStream> _known = [];
@@ -33,10 +52,31 @@ public partial class Sounds : Node
 
     public Sounds()
     {
-        if (File.Exists(Assets.File("audio/audio.json")))
-            _table = JsonSerializer.Deserialize<Table>(File.ReadAllText(Assets.File("audio/audio.json")),
-                new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        _table = Read<Table>("audio/audio.json");
+        _fx = Read<FxTable>($"audio/{Fx}audio.json");
+
+        static T? Read<T>(string file) where T : class => !File.Exists(Assets.File(file)) ? null
+            : JsonSerializer.Deserialize<T>(File.ReadAllText(Assets.File(file)), new JsonSerializerOptions(JsonSerializerDefaults.Web));
     }
+
+    /// <summary>Whether the recordings of the PC-FX release are there to choose.</summary>
+    public static bool HasFx => _here?._fx != null;
+
+    /// <summary>What the player has chosen; music that is playing begins anew with the other recording.</summary>
+    public static SoundChoice Choice
+    {
+        get;
+        set
+        {
+            bool other = field.FxMusic != value.FxMusic;
+            field = value;
+            if (!other || _here is not { _playing: >= 0, _ending: false } here)
+                return;
+            int piece = here._playing;
+            here._playing = -1;
+            Music(piece);
+        }
+    } = new();
 
     public override void _Ready()
     {
@@ -90,7 +130,13 @@ public partial class Sounds : Node
         (here._playing, here._lower, here._ending) = (number, false, false);
         here._music.VolumeDb = 0;
         here._music.Stop();
-        if (!table.Music.TryGetValue(number.ToString(), out var tune) || here.Load(tune.File) is not { } stream)
+        // pieces the PC-FX release lacks are the Saturn's
+        string name = number.ToString();
+        Tune? tune = null;
+        var stream = Choice.FxMusic && here._fx?.Music.TryGetValue(name, out tune) == true ? here.Load(Fx + tune.File) : null;
+        if (stream == null && table.Music.TryGetValue(name, out tune))
+            stream = here.Load(tune.File);
+        if (stream == null || tune == null)
             return;
         if (stream is AudioStreamOggVorbis ogg)
             (ogg.Loop, ogg.LoopOffset) = (tune.Loop, tune.LoopOffset ?? 0);
@@ -156,11 +202,26 @@ public partial class Sounds : Node
         if (_here is not { } here)
             return;
         here._voice.Stop();
-        if (number == NoVoice || Pace.Skipping || here.Load($"voice/v{number:D4}.ogg") is not { } stream)
+        if (number == NoVoice || Pace.Skipping)
+            return;
+        string file = $"voice/v{number:D4}.ogg";
+        if (((Choice.FxVoices ? here.Load(Fx + file) : null) ?? here.Load(file)) is not { } stream)
             return;
         here._voice.Stream = stream;
         here._voice.Play();
         here._lower = true;
+    }
+
+    /// <summary>A commander calls out the spell. The Saturn game never does; the recordings are of the PC-FX release.</summary>
+    public static void Call(int spell, Member caster)
+    {
+        const int second = 200;
+        int id = caster.Unit.Id >= second ? caster.Unit.Id - second : caster.Unit.Id;
+        if (!Choice.SpellCalls || !caster.IsCommander || spell >= CallOf.Length || !CallerOf.TryGetValue(id, out int person))
+            return;
+        var folder = Assets.File($"audio/{Fx}spell/p{person:D2}");
+        if (Directory.Exists(folder) && Directory.GetFiles(folder, $"{CallOf[spell]:D2}_*.ogg").FirstOrDefault() is { } file)
+            Play($"{Fx}spell/p{person:D2}/{Path.GetFileName(file)}");
     }
 
     public static void Hush() => _here?._voice.Stop();
@@ -173,6 +234,6 @@ public partial class Sounds : Node
         if (!File.Exists(path))
             return null;
         AudioStream stream = file.EndsWith(".ogg") ? AudioStreamOggVorbis.LoadFromFile(path) : AudioStreamWav.LoadFromFile(path);
-        return file.StartsWith("voice") ? stream : _known[file] = stream;
+        return file.Contains("voice/") ? stream : _known[file] = stream;
     }
 }

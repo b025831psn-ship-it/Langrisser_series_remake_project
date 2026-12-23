@@ -171,11 +171,16 @@ def art(files, out, source):
 
 
 def audio(out, source):
-    """Music, effects and voices as made by the sound work; the zip holds them in one folder."""
-    with zipfile.ZipFile(f"{source}/audio-lang2/langrisser2_audio.zip") as z:
-        names = [n for n in z.namelist() if n.endswith((".ogg", ".wav", ".csv", "audio.json"))]
+    """Music, effects and voices as made by the sound work, and those of the PC-FX release; a zip holds them in one folder."""
+    return (sounds_of(f"{source}/audio-lang2/langrisser2_audio.zip", f"{out}/audio")
+            + ", PC-FX: " + sounds_of(f"{source}/audio-pcfx/langrisser2_pcfx_audio.zip", f"{out}/audio/pcfx"))
+
+
+def sounds_of(archive, out):
+    with zipfile.ZipFile(archive) as z:
+        names = [n for n in z.namelist() if n.endswith((".ogg", ".wav", ".csv", "audio.json")) and "/shouts/" not in n]
         for name in names:
-            target = f"{out}/audio/{name.split('/', 1)[1]}"
+            target = f"{out}/{name.split('/', 1)[1]}"
             os.makedirs(os.path.dirname(target), exist_ok=True)
             with open(target, "wb") as f:
                 f.write(z.read(name))

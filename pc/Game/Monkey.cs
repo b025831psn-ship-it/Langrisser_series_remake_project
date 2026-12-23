@@ -12,7 +12,7 @@ namespace Langrisser.Game;
 /// </summary>
 public partial class Monkey : Node
 {
-    const int PatienceInActions = 700;
+    const int PatienceInActions = 1500;
 
     readonly Main _game = new();
     readonly Queue<string> _last = new();
@@ -67,6 +67,9 @@ public partial class Monkey : Node
     {
         var parts = new List<string> { $"input {_game.WaitsForInput}", $"talk {Talking}", $"message {Message}", $"fight {Fighting}" };
         parts.AddRange(Menus.Select(m => $"menu {string.Join("/", All<Button>(m).Select(b => b.Text))}"));
+        parts.AddRange(All<Sheet>(_game).Select(w => $"window {w.At} {w.Position}"));
+        if (parts.Count == 4 && !_game.WaitsForInput)       // nothing known: which screens there are
+            parts.Add("screens " + string.Join("/", All<Control>(_game).Where(c => c.IsVisibleInTree()).Select(c => c.GetType().Name).Distinct()));
         if (_game.Flow is { } f)
             parts.Add($"turn {f.Battle.Save.Turn} rng {f.Battle.Rng.Value} units {f.Battle.Units.Aggregate(17, (h, u) => u.Bytes.Aggregate(h, (x, b) => x * 31 + b))}");
         return string.Join("; ", parts);

@@ -84,7 +84,7 @@ public static class Saves
 }
 
 /// <summary>What the player has set in the menu; it lasts from one start of the game to the next.</summary>
-public sealed record Settings(bool FightScenes = true, int Volume = 100, bool Rich = true)
+public sealed record Settings(bool FightScenes = true, int Volume = 100, bool Rich = true, SoundChoice? Sound = null)
 {
     static string PathOf { get; } = Path.Combine(OS.GetUserDataDir(), "settings.json");
 

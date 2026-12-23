@@ -121,19 +121,42 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
         while (true)
         {
             line = await stage.Windows.Ask("게임 설정", [new($"전투 장면: {(director.FightScenes ? "보기" : "끄기")}"),
-                new($"소리 크기: {(Sounds.Volume == 0 ? "끔" : Sounds.Volume + "%")}"), new($"화질: {(StageView.Rich ? "높음" : "보통")}"), new("게임 끝내기")], start: line);
+                new($"소리 크기: {(Sounds.Volume == 0 ? "끔" : Sounds.Volume + "%")}"), new($"화질: {(StageView.Rich ? "높음" : "보통")}"),
+                new("음악과 음성", Enabled: Sounds.HasFx), new("게임 끝내기")], start: line);
             switch (line)
             {
                 case 0: flow.FightScenes = director.FightScenes = !director.FightScenes; break;
                 case 1: Sounds.Volume = Sounds.Volume == 0 ? 100 : Sounds.Volume - 25; break;
                 case 2: StageView.Rich = !StageView.Rich; break;
-                case 3 when await stage.Windows.Ask("정말 끝내시겠습니까?\n이번 턴의 처음은 자동으로 저장되어 있습니다.", "끝내기", "계속하기") == 0:
+                case 3: await ChangeSounds(); break;
+                case 4 when await stage.Windows.Ask("정말 끝내시겠습니까?\n이번 턴의 처음은 자동으로 저장되어 있습니다.", "끝내기", "계속하기") == 0:
                     Main.Leave(stage.Hud.GetTree());
                     break;
                 case Menu.Cancelled: return;
             }
-            new Settings(director.FightScenes, Sounds.Volume, StageView.Rich).Save();
+            new Settings(director.FightScenes, Sounds.Volume, StageView.Rich, Sounds.Choice).Save();
         }
+    }
+
+    /// <summary>The recordings of both releases are there to choose (the user's wish, 2026-12-24).</summary>
+    async Task ChangeSounds()
+    {
+        int line = 0;
+        while (true)
+        {
+            var now = Sounds.Choice;
+            line = await stage.Windows.Ask("음악과 음성", [new($"음악: {Release(now.FxMusic)}"), new($"대화 음성: {Release(now.FxVoices)}"),
+                new($"마법 외치기: {(now.SpellCalls ? "PC-FX판" : "없음(원작)")}")], start: line);
+            switch (line)
+            {
+                case 0: Sounds.Choice = now with { FxMusic = !now.FxMusic }; break;
+                case 1: Sounds.Choice = now with { FxVoices = !now.FxVoices }; break;
+                case 2: Sounds.Choice = now with { SpellCalls = !now.SpellCalls }; break;
+                case Menu.Cancelled: return;
+            }
+        }
+
+        static string Release(bool fx) => fx ? "PC-FX판" : "새턴판";
     }
 
     /// <summary>The lines of the goals; empty places in the original's table are skipped.</summary>

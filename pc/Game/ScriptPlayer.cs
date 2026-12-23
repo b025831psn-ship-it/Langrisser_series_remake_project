@@ -136,6 +136,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         var battle = game.Flow!.Battle;
         var (c, t) = (battle.Units[caster / 10][caster % 10], battle.Units[target / 10][target % 10]);
         var at = new Cell(t.X, t.Y);
+        Sounds.Call(spell, c);
         var show = new SpellPictures(game.Theatre!).Play(spell, c, at, [.. Spells.Reached(battle, spell, c, at)]);
         for (int i = 0; film && !show.IsCompleted; i++)
             await Shot($"spell{spell:D2}_{i:D3}.png");
