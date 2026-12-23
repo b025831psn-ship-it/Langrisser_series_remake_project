@@ -7,7 +7,8 @@ public enum WindowColour { Player = 0, Friend = 1, Enemy = 2, Dark = 3 }
 /// <summary>The look of all windows: the original's golden frame and dot letters over a half transparent colour.</summary>
 public static class Skin
 {
-    const int Enlarge = 3, Edge = 8 * Enlarge;
+    /// <summary>Of the frames and pointers, about as coarse as the figures on the map (chosen by the user); letters stay finer.</summary>
+    const int Enlarge = 5, Edge = 8 * Enlarge;
     public const int TextSize = 32, SmallText = 16;
     public static readonly Color Yellow = new(1, .97f, .1f), Green = new(.35f, 1, .4f), Grey = new(.55f, .55f, .6f),
         Red = new(1, .45f, .38f);
@@ -49,9 +50,21 @@ public static class Skin
         frame.Resize(24 * Enlarge, 24 * Enlarge, Image.Interpolation.Nearest);
         box = new StyleBoxTexture { Texture = ImageTexture.CreateFromImage(frame) };
         box.SetTextureMarginAll(Edge);
-        box.ContentMarginLeft = box.ContentMarginRight = Edge + 8;
-        box.ContentMarginTop = box.ContentMarginBottom = Edge;
+        box.ContentMarginLeft = box.ContentMarginRight = Edge + 4;
+        box.ContentMarginTop = box.ContentMarginBottom = Edge - 2;
         return Boxes[colour] = box;
+    }
+
+    /// <summary>The original's orange "next" mark in the dots of the frames, or a quarter turned as the pointer of menus.</summary>
+    public static ImageTexture Mark(bool pointer)
+    {
+        var mark = Image.LoadFromFile(Assets.File("window/next_mark.png"));
+        mark.Convert(Image.Format.Rgba8);
+        mark.Resize(mark.GetWidth() / 2, mark.GetHeight() / 2, Image.Interpolation.Nearest);
+        if (pointer)
+            mark.Rotate90(ClockDirection.Counterclockwise);
+        mark.Resize(mark.GetWidth() * Enlarge, mark.GetHeight() * Enlarge, Image.Interpolation.Nearest);
+        return ImageTexture.CreateFromImage(mark);
     }
 
     static bool Inside(int x, int y) => x is > 6 and < 17 && y is > 6 and < 17;

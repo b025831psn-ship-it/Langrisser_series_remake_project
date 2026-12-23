@@ -122,7 +122,7 @@ public static class UnitLoader
         u.Move += h.ExtraMove;
     }
 
-    static int DoubledMp(int mp) => Math.Min(99, 2 * (sbyte)mp);
+    internal static int DoubledMp(int mp) => Math.Min(99, 2 * (sbyte)mp);
 
     /// <summary>Movement, command range, A, D and resistance come from the class alone.</summary>
     internal static void TakeClassValues(GameTables tables, Unit u, int cls)

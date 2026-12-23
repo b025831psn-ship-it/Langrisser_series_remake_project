@@ -46,6 +46,15 @@ public static class Trade
 
     // --- things
 
+    public const int FirstArmour = 20, LastItem = 35;
+
+    /// <summary>What the shop has before this scenario, in its order (0x06074E5C).</summary>
+    public static List<int> Goods(Battle battle)
+    {
+        int at = (int)battle.Tables.U32(0x06074E5C + 4 * battle.Save.Scenario);
+        return [.. Enumerable.Range(0, LastItem).Select(i => battle.Tables.U8(at + i)).TakeWhile(item => item != 0)];
+    }
+
     public static int ItemPrice(Battle battle, int item) => battle.Tables.U16(0x06075034 + 2 * item);
 
     /// <summary>0x06040C24</summary>
@@ -56,6 +65,53 @@ public static class Trade
             return false;
         battle.Save.Bag[place] = (item, Bag.Nobody);
         battle.Save.Money -= ItemPrice(battle, item);
+        return true;
+    }
+
+    /// <summary>Three quarters of the price, rounded down.</summary>
+    public static int Worth(Battle battle, int item) => ItemPrice(battle, item) * 3 / 4;
+
+    /// <summary>Nobody wears it and it has a price.</summary>
+    public static bool CanSell(Battle battle, int place) =>
+        battle.Save.Bag[place] is (> 0 and <= LastItem, Bag.Nobody) thing && ItemPrice(battle, thing.Item) != 0;
+
+    /// <summary>0x06040ED4</summary>
+    public static bool Sell(Battle battle, int item)
+    {
+        int place = battle.Save.Bag.Find(item, Bag.Nobody);
+        if (place < 0 || !CanSell(battle, place))
+            return false;
+        battle.Save.Bag[place] = (0, Bag.Nobody);
+        ScenarioEnd.AddMoney(battle, Worth(battle, item));
+        return true;
+    }
+
+    /// <summary>
+    /// 0x060408D4: puts on something nobody wears, or with item 0 only takes off what is worn there. The first kind of
+    /// things are weapons, the second the rest. False if the unit may not wear it or it is not in the bag.
+    /// </summary>
+    public static bool Wear(Battle battle, Unit u, bool weapon, int item)
+    {
+        var bag = battle.Save.Bag;
+        int old = weapon ? u.Item1 : u.Item2;
+        if (item == old)
+            return true;
+        int place = item == 0 ? -1 : bag.Find(item, Bag.Nobody);
+        if (item != 0 && (place < 0 || weapon != item < FirstArmour || !CanWear(battle, u, item)))
+            return false;
+        var h = battle.Save.Hero(u.Id);
+        if (old == UnitLoader.Orb)
+            u.Mp = u.MaxMp = h.MaxMp;
+        if (old != 0 && bag.Find(old, u.Id) is >= 0 and int worn)
+            bag[worn] = (old, Bag.Nobody);
+        if (weapon)
+            u.Item1 = item;
+        else
+            u.Item2 = item;
+        if (place >= 0)
+            bag[place] = (item, u.Id);
+        if (item == UnitLoader.Orb)
+            u.Mp = u.MaxMp = UnitLoader.DoubledMp(h.MaxMp);
         return true;
     }
 

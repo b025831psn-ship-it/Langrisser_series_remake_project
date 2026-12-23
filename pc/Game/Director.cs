@@ -38,7 +38,7 @@ public partial class Director(Theatre stage) : Node
     {
         foreach (var show in shows)
         {
-            if (show is not Say)
+            if (show is not (Say or AskOfThree))
                 stage.Talk.Close();
             await Play(show);
         }

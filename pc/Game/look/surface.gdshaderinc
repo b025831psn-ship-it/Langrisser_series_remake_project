@@ -1,0 +1,51 @@
+uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D relief : filter_linear_mipmap;
+uniform vec4 tint = vec4(1.0);
+uniform float bump = 0.0;
+uniform float crisp = 0.0;
+uniform float calm = 0.0;
+uniform float clouds = 0.0;
+uniform float sway = 0.0;
+uniform float low_cut = -9.0;
+varying float height;
+varying vec3 wp;
+float h1(vec2 i) { return fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5); }
+float n1(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
+void vertex() {
+	height = VERTEX.y;
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	VERTEX.x += sway * COLOR.r * sin(TIME * 1.7 + wp.x * 1.3 + wp.z * .7);
+}
+void fragment() {
+	if (height < low_cut) discard;
+	vec2 size = vec2(textureSize(picture, 0)), uv = UV;
+	vec2 dx = dFdx(UV), dy = dFdy(UV);
+	if (crisp > 0.5) {   // every dot solid, its border blended over one screen pixel
+		vec2 p = UV * size, w = max(abs(dFdx(p)) + abs(dFdy(p)), vec2(1e-4));
+		vec2 line = floor(p + 0.5);
+		if (max(w.x, w.y) < 1.0) uv = (line + clamp((p - line) / w, -0.5, 0.5)) / size;
+	}
+	vec4 c = textureGrad(picture, uv, dx, dy);
+	if (c.a < 0.5) discard;
+	vec3 a = c.rgb * tint.rgb;
+	a = mix(a, vec3(dot(a, vec3(0.3, 0.59, 0.11))), calm);
+	if (clouds > 0.0) {
+		float k = n1(wp.xz * vec2(.16, .13) + TIME * .05) * .65 + n1(wp.xz * .37 - TIME * .03) * .35;
+		a *= mix(1.0, .70, clouds * smoothstep(.46, .66, k));
+	}
+	ALBEDO = a; ROUGHNESS = 1.0;
+#ifdef SEE_THROUGH
+	ALPHA = 0.4;
+#endif
+	if (bump > 0.0) {
+		vec2 e = 1.0 / vec2(textureSize(relief, 0));
+		float gu = texture(relief, UV + vec2(e.x, 0)).r - texture(relief, UV - vec2(e.x, 0)).r;
+		float gv = texture(relief, UV + vec2(0, e.y)).r - texture(relief, UV - vec2(0, e.y)).r;
+		vec3 N = normalize(NORMAL), px = dFdx(VERTEX), py = dFdy(VERTEX);
+		vec3 q1 = cross(py, N), q0 = cross(N, px);
+		vec3 T = q1 * dx.x + q0 * dy.x, B = q1 * dx.y + q0 * dy.y;
+		float s = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
+		NORMAL = normalize(N - (T * gu + B * gv) * s * sign(dot(cross(px, py), N)) * bump);
+	}
+}

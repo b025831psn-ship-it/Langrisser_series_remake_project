@@ -36,18 +36,11 @@ public partial class Menu : PanelContainer
             rows.AddChild(Skin.Label(title, Skin.Yellow));
         for (int i = 0; i < choices.Count; i++)
             rows.AddChild(Row(i));
-        _pointer = Skin.Picture(Pointer(), new Vector2(20, 30));
+        _pointer = Skin.Picture(Skin.Mark(pointer: true), PointerSize);
         _pointer.TopLevel = false;
     }
 
-    static ImageTexture Pointer()
-    {
-        // the original's orange pointer, made from its "next" mark turned by a quarter
-        var mark = Image.LoadFromFile(Assets.File("window/next_mark.png"));
-        mark.Convert(Image.Format.Rgba8);
-        mark.Rotate90(ClockDirection.Counterclockwise);
-        return ImageTexture.CreateFromImage(mark);
-    }
+    static readonly Vector2 PointerSize = new(20, 40);
 
     Button Row(int i)
     {
@@ -76,8 +69,8 @@ public partial class Menu : PanelContainer
 
     public override void _Ready()
     {
-        _pointer.Position = new Vector2(8, 4);
-        _pointer.SetSize(new Vector2(20, 30));
+        _pointer.Position = new Vector2(6, -2);
+        _pointer.SetSize(PointerSize);
         MoveTo(Math.Clamp(_at, 0, Math.Max(0, _choices.Count - 1)));
     }
 

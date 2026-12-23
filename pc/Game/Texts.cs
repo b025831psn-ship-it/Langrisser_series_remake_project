@@ -7,7 +7,7 @@ namespace Langrisser.Game;
 /// <summary>The Korean translation (data/text): one CSV per scenario and one for names, classes, items and messages.</summary>
 public sealed partial class Texts
 {
-    const int FirstClass = 226, FirstSpell = 16, FirstMonster = 90;     // places in their blocks
+    const int FirstClass = 226, FirstSpell = 16, FirstMonster = 90, FirstAbout = 37;     // places in their blocks
 
     readonly Dictionary<(string Block, int Index), string> _common, _scenario;
     readonly GameTables _tables;
@@ -16,7 +16,11 @@ public sealed partial class Texts
     {
         _tables = tables;
         _common = Read(Assets.File("text/common.csv"), "ko");
-        _scenario = Read(Assets.File($"text/scenario{scenario:D2}.csv"), "ko");
+        // the words after the opening questions lie in the questions' file, in the place of the victory conditions
+        bool after = scenario == ScenarioFile.AfterQuestions;
+        _scenario = Read(Assets.File($"text/scenario{(after ? ScenarioFile.Questions : scenario):D2}.csv"), "ko");
+        if (after)
+            _scenario = _scenario.Where(l => l.Key.Block == "objectives").ToDictionary(l => ("dialogue", l.Key.Index), l => l.Value);
     }
 
     public string System(int n) => _common.GetValueOrDefault(("system", n), "");
@@ -24,6 +28,9 @@ public sealed partial class Texts
     public string Class(int n) =>
         _common.GetValueOrDefault(("sound_test_and_classes", FirstClass + n), $"병종 {n}").TrimEnd('N', 'G', 'T', 'C');
     public string Item(int n) => _common.GetValueOrDefault(("items", n - 1), $"물건 {n}");
+    /// <summary>Three lines: what a thing is and what it does.</summary>
+    public string About(int item) =>
+        string.Join("\n", Enumerable.Range(FirstAbout + 3 * (item - 1), 3).Select(n => _common.GetValueOrDefault(("items", n), "")).Where(l => l != ""));
     public string Spell(int n) => System(FirstSpell + n);
     public string Monster(int n) => System(FirstMonster + n);
     public string Title(int scenario) => _common.GetValueOrDefault(("scenario_titles", scenario - 1), "");

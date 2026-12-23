@@ -16,7 +16,7 @@ public abstract record Act
 }
 
 /// <summary>Leads the player through one phase: choose a figure, move, attack, cast, end the turn.</summary>
-public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, Func<Task<Act>> input)
+public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, Func<Task<Act>> input, Func<SavedGame> now)
 {
     enum Order { Attack, Magic, Summon, Rest, Orders, Stay }
 
@@ -83,20 +83,32 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
             "턴 종료", "계속하기") == 0;
     }
 
+    /// <summary>The player chose to go on from here instead; the running battle is to be left.</summary>
+    public SavedGame? Loaded { get; private set; }
+
     /// <summary>True if the turn is to end.</summary>
     async Task<bool> OpenMenu()
     {
         string scenes = $"전투 장면: {(director.FightScenes ? "보기" : "끄기")}";
-        switch (await stage.Windows.Ask("", "승리 조건", scenes, $"소리 크기: {(Sounds.Volume == 0 ? "끔" : Sounds.Volume + "%")}", "턴 종료", "게임 끝내기"))
+        switch (await stage.Windows.Ask("", "저장", "불러오기", "승리 조건", scenes, $"소리 크기: {(Sounds.Volume == 0 ? "끔" : Sounds.Volume + "%")}",
+            $"화질: {(StageView.Rich ? "높음" : "보통")}", "턴 종료", "게임 끝내기"))
         {
-            case 0: await stage.Windows.Tell(Objectives(stage.Texts), WindowColour.Dark, seconds: 0); break;
-            case 1: director.FightScenes = !director.FightScenes; break;
-            case 2: Sounds.Volume = Sounds.Volume == 0 ? 100 : Sounds.Volume - 25; break;
-            case 3: return await SureToEnd();
-            case 4 when await stage.Windows.Ask("정말 끝내시겠습니까? 저장되지 않습니다.", "끝내기", "계속하기") == 0:
+            case 0:
+                await Saves.Report(stage.Windows, Saves.Write(Saves.InBattle, now()));
+                break;
+            case 1:
+                Loaded = await Saves.AskLoad(stage.Windows, stage.Texts, Battle.Tables);
+                return Loaded != null;
+            case 2: await stage.Windows.Tell(Objectives(stage.Texts), WindowColour.Dark, seconds: 0); break;
+            case 3: director.FightScenes = !director.FightScenes; break;
+            case 4: Sounds.Volume = Sounds.Volume == 0 ? 100 : Sounds.Volume - 25; break;
+            case 5: StageView.Rich = !StageView.Rich; break;
+            case 6: return await SureToEnd();
+            case 7 when await stage.Windows.Ask("정말 끝내시겠습니까?\n이번 턴의 처음은 자동으로 저장되어 있습니다.", "끝내기", "계속하기") == 0:
                 stage.Hud.GetTree().Quit();
                 break;
         }
+        new Settings(director.FightScenes, Sounds.Volume, StageView.Rich).Save();
         return false;
     }
 

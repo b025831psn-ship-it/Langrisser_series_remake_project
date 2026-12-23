@@ -24,7 +24,7 @@ public partial class TalkWindow : Control
     readonly TextureRect _face = new() { MouseFilter = MouseFilterEnum.Ignore };
     readonly PanelContainer _box = new();
     readonly Label _name = Skin.Label("", Skin.Yellow, TextSize), _text = Skin.Label("", null, TextSize);
-    readonly TextureRect _next = Skin.Picture(Assets.Dots("window/next_mark.png", 3), new Vector2(48, 24));
+    readonly TextureRect _next = Skin.Picture(Skin.Mark(pointer: false), new Vector2(40, 20));
     string? _picture;
     double _time, _letters;
     TaskCompletionSource? _read;
@@ -50,6 +50,8 @@ public partial class TalkWindow : Control
         face > 0 && Faces.TryGetValue(scenario.ToString(), out var list) && face <= list.Length ? list[face - 1] : null;
 
     public bool IsReading => _read != null;
+    /// <summary>Letters are still appearing.</summary>
+    public bool Speaking => Visible && _read != null && _letters < _text.GetTotalCharacterCount();
 
     /// <summary>Shows one page and returns when the reader goes on.</summary>
     public async Task Page(int scenario, Speaker who, string name, string text)
@@ -97,7 +99,7 @@ public partial class TalkWindow : Control
         _text.VisibleCharacters = speaking ? (int)_letters : -1;
         _next.Modulate = new Color(1, 1, 1, !speaking && _time % .55 < .3 ? 1 : 0);
         Move(speaking);
-        if (Pace.Skipping && !speaking)
+        if (!speaking && (Pace.Skipping || Pace.Shown && !Sounds.Speaking && _letters > all + LettersPerSecond * .9))
             GoOn();
     }
 
@@ -141,6 +143,8 @@ public static class Pace
     public static bool Automatic { get; set; }
     /// <summary>Automatic checks stop hurrying to take a picture.</summary>
     public static bool Held { get; set; }
+    /// <summary>For films: pages turn by themselves once they are read.</summary>
+    public static bool Shown { get; set; }
     public static bool Skipping => !Held && (Automatic || Input.IsKeyPressed(Key.Ctrl));
 
     public static bool IsConfirm(InputEvent e) => e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }

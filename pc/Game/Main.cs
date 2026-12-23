@@ -6,12 +6,14 @@ namespace Langrisser.Game;
 /// <summary>From the title to the end of a scenario: puts the screens together and hands mouse and keyboard to whoever waits.</summary>
 public partial class Main : Node
 {
-    const int Scenario = 1;
+    /// <summary>The scenarios that are finished.</summary>
+    static bool Playable(int scenario) => scenario == 1;
+
     const float StepTime = .3f;     // seconds each of the two walking frames is shown
     const float PanSpeed = 900;     // pixels per second
 
     readonly GameTables _tables = GameTables.Load(Assets.Original);
-    readonly Texts _texts;
+    Texts _texts;
     readonly Figures _figures;
     readonly Control _screen = new() { MouseFilter = Control.MouseFilterEnum.Ignore };
 
@@ -27,7 +29,7 @@ public partial class Main : Node
 
     public Main()
     {
-        _texts = new Texts(_tables, Scenario);
+        _texts = new Texts(_tables, 1);
         _figures = new Figures(_tables);
     }
 
@@ -41,6 +43,8 @@ public partial class Main : Node
         if (Script.FromCommandLine() is { } script)
             AddChild(new ScriptPlayer(this, script));
         AddChild(new Sounds());
+        var settings = Settings.Load();
+        (Sounds.Volume, StageView.Rich) = (settings.Volume, settings.Rich && StageView.Rich);
         Run();
     }
 
@@ -50,9 +54,12 @@ public partial class Main : Node
         {
             while (true)
             {
-                if (!await new Title(_screen, _texts).Show())
+                var (play, from) = await new Title(_screen, _texts).Show(_tables);
+                if (!play)
                     break;
-                while (await PlayScenario()) { }
+                var next = from ?? await NewGame();
+                while (next != null)
+                    next = Playable(next.Save.Scenario) ? await PlayScenario(next) : null;
             }
         }
         catch (Exception e)
@@ -76,36 +83,60 @@ public partial class Main : Node
         await windows.Tell(text, WindowColour.Enemy, seconds: 0);
     }
 
+    async Task<SavedGame> NewGame()
+    {
+        var questions = new Questions(_tables, _figures);
+        _screen.AddChild(questions);
+        var game = await questions.Run();
+        questions.QueueFree();
+        return game;
+    }
+
     // ------------------------------------------------------------ one scenario
 
-    /// <summary>True: play it again.</summary>
-    async Task<bool> PlayScenario()
+    /// <summary>From its preparations or from the middle of its battle. Returns what to play next, null for the title.</summary>
+    async Task<SavedGame?> PlayScenario(SavedGame from)
     {
         var fixes = Fixes.Of([.. Enumerable.Range(1, 29).Where(n => n != Fixes.FriendSpellReward)]);     // as the user decided
-        var file = ScenarioFile.Load(Assets.Original, Scenario);
-        var save = ScenarioStart.NewGame(_tables);
-        var battle = ScenarioStart.Create(_tables, save, file, new Rng(Seed ?? (int)(Time.GetTicksUsec() & 0xFFFF)), fixes);
-        for (int i = 0; i < file.StartCells.Count; i++)
-            ScenarioStart.Deploy(battle, battle.Units[i], file.StartCells[i]);
+        int scenario = from.Save.Scenario;
+        var file = ScenarioFile.Load(Assets.Original, scenario);
+        var rng = new Rng(Seed ?? (int)(Time.GetTicksUsec() & 0xFFFF));
+        _texts = new Texts(_tables, scenario);
 
-        var preparation = new Preparation(battle, file, _figures, _texts);
-        _screen.AddChild(preparation);
-        bool goes = await preparation.Run();
-        preparation.QueueFree();
-        if (!goes)
-            return false;
+        Battle battle;
+        ScenarioEvents events;
+        if (from.Battle != null)
+            (battle, events) = from.Resume(_tables, file, rng, fixes);
+        else
+        {
+            battle = ScenarioStart.Create(_tables, new SaveData(from.Save.Bytes), file, rng, fixes);
+            for (int i = 0; i < file.StartCells.Count; i++)
+                ScenarioStart.Deploy(battle, battle.Units[i], file.StartCells[i]);
+            var preparation = new Preparation(battle, file, _figures, _texts);
+            _screen.AddChild(preparation);
+            bool goes = await preparation.Run();
+            preparation.QueueFree();
+            if (!goes)
+                return null;
+            events = new ScenarioEvents(battle, file);
+        }
 
+        SavedGame Now() => SavedGame.Of(battle, events, from.FromTheStart.Save, DateTime.Now);
         var director = Build(battle);
         var theatre = _theatre!;
-        var events = new ScenarioEvents(battle, file);
         var flow = Flow = new TurnFlow(battle, events);
-        _turn = new PlayerTurn(theatre, director, flow, NextInput);
+        _turn = new PlayerTurn(theatre, director, flow, NextInput, Now);
         theatre.Curtain.Color = Colors.Black;
         theatre.Curtain.Visible = true;
-        await director.Play(ScenarioStart.Begin(events));
-        await director.Play(flow.BeginTurn());
+        if (from.Battle == null)
+            await director.Play(ScenarioStart.Begin(events));
+        else
+            theatre.Curtain.Visible = false;
+        await director.Play(flow.BeginTurn(loaded: from.Battle != null));
         while (!flow.Over)
         {
+            if (Autopilot == null)
+                Saves.Write(Saves.Automatic, Now());
             if (battle.Units.SelectMany(u => u.All).FirstOrDefault(TurnFlow.CanAct) is { } first)
                 await director.LookAt(new Cell(first.X, first.Y));
             theatre.Hud.Commands = true;
@@ -114,12 +145,22 @@ public partial class Main : Node
             else
                 await _turn.Run();
             theatre.Hud.Commands = false;
+            if (_turn.Loaded is { } loaded)
+            {
+                TakeDown();
+                return loaded;
+            }
             if (!flow.Over)
                 await director.Play(flow.EndTurn());
         }
-        bool again = await new Ending(_screen, theatre, _texts).Show(events);
+        var (choice, saved) = await new Ending(_screen, theatre, _texts).Show(events, Playable);
         TakeDown();
-        return again;
+        return choice switch
+        {
+            Ending.Choice.Again => from.FromTheStart,
+            Ending.Choice.Title => null,
+            _ => saved,
+        };
     }
 
     /// <summary>For checks: the start of the random numbers, and somebody who gives the orders instead of the player.</summary>
@@ -155,7 +196,7 @@ public partial class Main : Node
         hud.OpenMenu += () => Give(new Act.Menu());
         hud.SwitchView += SwitchView;
         _theatre = new Theatre(scene, _texts, overlay, hud, talk, fights, windows, curtain, () => _view);
-        var director = new Director(_theatre);
+        var director = new Director(_theatre) { FightScenes = Settings.Load().FightScenes };
         nodes.AddChild(director);
         var hero = battle.Units[0][0];
         _view.Focus(new Vector2(hero.X + .5f, hero.Y - 2));
@@ -167,6 +208,7 @@ public partial class Main : Node
     void TakeDown()
     {
         _battleNodes?.QueueFree();
+        GetViewport().Disable3D = false;
         (_battleNodes, _theatre, _turn, Flow) = (null, null, null, null);
     }
 
@@ -213,6 +255,7 @@ public partial class Main : Node
     {
         t.Hud.Visible = !t.Talk.Visible && !t.Fights.Visible;
         t.Overlay.Visible = !t.Fights.Visible;
+        GetViewport().Disable3D = t.Fights.Visible;         // the map is covered, so the graphics card may rest
         if (!WaitsForInput)
         {
             if (t.Talk.Visible || Autopilot == null)

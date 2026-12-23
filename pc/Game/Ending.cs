@@ -6,8 +6,10 @@ namespace Langrisser.Game;
 /// <summary>What is shown when a scenario is over, won or lost.</summary>
 public sealed class Ending(Control screen, Theatre theatre, Texts texts)
 {
-    /// <summary>True: once more from the preparations.</summary>
-    public async Task<bool> Show(ScenarioEvents events)
+    public enum Choice { Title, Again, Load, Next }
+
+    /// <param name="playable">Whether a scenario can be played already.</param>
+    public async Task<(Choice Choice, SavedGame? From)> Show(ScenarioEvents events, Func<int, bool> playable)
     {
         bool won = events.Outcome.Kind == EndKind.Cleared;
         Finished?.Invoke(won);
@@ -28,10 +30,30 @@ public sealed class Ending(Control screen, Theatre theatre, Texts texts)
             Sounds.Music(Sounds.MusicSettled);
         if (won && ScenarioEnd.Finish(events) is { } s)
             await windows.Tell(Summary(events.Battle, s, turns), WindowColour.Dark, seconds: 0);
-        int answer = await windows.Ask(won ? "시나리오 1을 끝냈습니다.\n시험판은 여기까지입니다." : "주인공 일행이 패배했습니다.",
-            [new("처음부터 다시"), new("제목으로")], mayCancel: false);
+        SavedGame? from = null;
+        var choice = Choice.Title;
+        if (won)
+        {
+            var save = events.Battle.Save;
+            save.Scenario = events.Outcome.Next;
+            await Saves.AskSave(windows, save, texts, events.Battle.Tables);
+            if (playable(save.Scenario))
+                (choice, from) = (Choice.Next, SavedGame.Of(save, DateTime.Now));
+            else
+                await windows.Tell("다음 시나리오는 아직 만드는 중입니다.", WindowColour.Dark, seconds: 0);
+        }
+        else
+            while (true)
+            {
+                choice = await windows.Ask("주인공 일행이 패배했습니다.", [new("시나리오를 처음부터"), new("불러오기", Saves.Any), new("제목으로")], mayCancel: false) switch
+                {
+                    0 => Choice.Again, 1 => Choice.Load, _ => Choice.Title,
+                };
+                if (choice != Choice.Load || (from = await Saves.AskLoad(windows, texts, events.Battle.Tables)) != null)
+                    break;
+            }
         back.QueueFree();
-        return answer == 0;
+        return (choice, from);
     }
 
     /// <summary>For checks.</summary>

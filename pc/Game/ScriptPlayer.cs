@@ -29,19 +29,25 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
     {
         if (actions.FirstOrDefault(a => a.StartsWith("auto")) is { } auto)
             Prepare(auto.Split(' '));
-        else if (actions.FirstOrDefault() == "start")       // before the title asks
+        else if (actions.FirstOrDefault() is "start" or "open")       // before the title asks
             (Pace.Automatic, Windows.Automatic) = (true, (_, _) => 0);
         await Wait(.5);
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "show" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
                     await Settle();
                     (Pace.Automatic, Windows.Automatic) = (false, null);
                     break;
+                case "open":            // through the preparation, then the opening scene at its own pace
+                    while (game.Theatre == null)
+                        await Wait(.05);
+                    (Pace.Automatic, Windows.Automatic, Pace.Shown) = (false, null, true);
+                    break;
+                case "show": Pace.Shown = n[0] != 0; break;
                 case "settle": await Settle(); break;
                 case "cell": await Settle(); game.Give(new Act.Pick(new Cell((int)n[0], (int)n[1]))); break;
                 case "click": Click(new Vector2(n[0], n[1])); break;
@@ -50,7 +56,12 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "look": game.View.Focus(new Vector2(n[0], n[1])); break;
                 case "zoom": game.View.Zoom((int)n[0]); break;
                 case "over": Move(GetViewport().GetScreenTransform() * game.View.PointOf(new Vector2(n[0], n[1]))); break;
-                case "line": Choose((int)n[0]); break;
+                case "line":
+                    while (OpenMenu == null)
+                        await Wait(.05);
+                    Choose((int)n[0]);
+                    break;
+                case "read": await Read(); break;
                 case "strike": await Strike(rest); break;
                 case "fight": ShowFight((int)n[0], (int)n[1]); break;
                 case "magic": await Magic(rest); break;
@@ -138,8 +149,20 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         await Wait(.2);
     }
 
-    void Choose(int line) => GetTree().Root.FindChildren("*", nameof(PanelContainer), true, false).OfType<Menu>()
-        .Last(m => !m.IsQueuedForDeletion()).Choose(line);
+    Menu? OpenMenu => GetTree().Root.FindChildren("*", nameof(PanelContainer), true, false).OfType<Menu>()
+        .LastOrDefault(m => !m.IsQueuedForDeletion() && !m.Chosen.IsCompleted);
+
+    void Choose(int line) => OpenMenu!.Choose(line);
+
+    /// <summary>Goes through pages until there is something to choose or it is the player's turn.</summary>
+    async Task Read()
+    {
+        while (OpenMenu == null && !game.WaitsForInput)
+        {
+            Press(Key.Space);
+            await Wait(.1);
+        }
+    }
 
     static void Move(Vector2 at) => Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
 

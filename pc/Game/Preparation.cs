@@ -3,7 +3,7 @@ using Langrisser.Rules;
 
 namespace Langrisser.Game;
 
-/// <summary>Before a scenario: its story, and hiring soldiers. Buying things comes later.</summary>
+/// <summary>Before a scenario: its story, and hiring soldiers, buying things and putting them on.</summary>
 public partial class Preparation(Battle battle, ScenarioFile file, Figures figures, Texts texts) : Control
 {
     public Preparation() : this(null!, null!, null!, null!) { }
@@ -51,6 +51,9 @@ public partial class Preparation(Battle battle, ScenarioFile file, Figures figur
         rows.AddChild(_party);
         _party.AddThemeConstantOverride("separation", 18);
 
+        var shop = new Shop(battle, texts, _windows, ShowParty);
+        AddChild(shop);
+        MoveChild(_windows, -1);
         int at = 0;
         while (true)
         {
@@ -58,7 +61,7 @@ public partial class Preparation(Battle battle, ScenarioFile file, Figures figur
             var heroes = Heroes;
             var lines = new List<Choice> { new("출격") };
             lines.AddRange(heroes.Select(u => new Choice($"{texts.Name(u.Id)}의 용병")));
-            lines.AddRange([new("승리 조건"), new("이야기 다시 보기"), new("제목으로")]);
+            lines.AddRange([new("장비"), new("물건 사기"), new("물건 팔기"), new("승리 조건"), new("이야기 다시 보기"), new("제목으로")]);
             at = await _windows.Ask("무엇을 하시겠습니까?", lines, mayCancel: false, near: new Vector2(GetViewportRect().Size.X * .64f, 60), start: at);
             if (at == 0)
             {
@@ -69,8 +72,14 @@ public partial class Preparation(Battle battle, ScenarioFile file, Figures figur
             else if (at <= heroes.Count)
                 await Hire(heroes[at - 1]);
             else if (at == heroes.Count + 1)
-                await _windows.Tell(PlayerTurn.Objectives(texts), WindowColour.Dark, seconds: 0);
+                await shop.Wear();
             else if (at == heroes.Count + 2)
+                await shop.Buy();
+            else if (at == heroes.Count + 3)
+                await shop.Sell();
+            else if (at == heroes.Count + 4)
+                await _windows.Tell(PlayerTurn.Objectives(texts), WindowColour.Dark, seconds: 0);
+            else if (at == heroes.Count + 5)
                 await Story();
             else
                 return false;
@@ -102,7 +111,7 @@ public partial class Preparation(Battle battle, ScenarioFile file, Figures figur
             row.AddChild(lines);
             lines.AddChild(Skin.Label($"{texts.Name(u.Id)}  {texts.Class(u[0].Class)}  레벨 {u.Level}", Skin.Yellow));
             var (a, d) = Combat.Bonus(battle, u);
-            lines.AddChild(Skin.Label($"AT {u.At}  DF {u.Df}  MP {u.Mp}/{u.MaxMp}  이동 {u.Move}\n지휘 범위 {u.CommandRange}  수정 A+{a} D+{d}"));
+            lines.AddChild(Skin.Label($"AT {u.At + battle.Tables.ItemEffect(u, 0)}  DF {u.Df + battle.Tables.ItemEffect(u, 1)}  MP {u.Mp}/{u.MaxMp}  이동 {u.Move}\n장비 {Worn(u)}\n지휘 범위 {u.CommandRange}  수정 A+{a} D+{d}"));
             var men = new HBoxContainer();
             for (int k = 1; k <= Trade.HireLimit(battle, u); k++)
                 men.AddChild(u[k].Exists ? Skin.Picture(figures.Icon(u[k]), new Vector2(72, 72)) : Empty());
@@ -110,6 +119,8 @@ public partial class Preparation(Battle battle, ScenarioFile file, Figures figur
             _party.AddChild(row);
         }
     }
+
+    string Worn(Unit u) => string.Join(", ", new[] { u.Item1, u.Item2 }.Where(i => i != 0).Select(texts.Item).DefaultIfEmpty("없음"));
 
     static Control Empty()
     {

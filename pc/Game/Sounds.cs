@@ -110,6 +110,8 @@ public partial class Sounds : Node
             Play($"sfx/scream_{number:D2}.wav");
     }
 
+    public static bool Speaking => _here?._voice.Playing ?? false;
+
     public static void Voice(int number)
     {
         if (_here is not { } here)

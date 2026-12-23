@@ -29,6 +29,58 @@ public class WholeScenarioTests
         Assert.True(flow.Over, "still going on after 60 turns");
     }
 
+    /// <summary>A battle that is saved, read again and played on goes exactly as the one that was never left.</summary>
+    [GameDataTheory]
+    [InlineData(1, 1), InlineData(2, 2), InlineData(3, 4), InlineData(4, 6), InlineData(5, 3)]
+    public void SavedBattleGoesOnTheSame(int seed, int savedAfter)
+    {
+        var fixes = Fixes.Of([.. Enumerable.Range(1, 29).Where(n => n != Fixes.FriendSpellReward)]);
+        var file = GameData.Scenario(1);
+        var battle = ScenarioStart.Create(GameData.Tables, ScenarioStart.NewGame(GameData.Tables), file, new Rng(seed * 1000), fixes);
+        for (int i = 0; i < file.StartCells.Count; i++)
+        {
+            while (Trade.Hire(battle, battle.Units[i], Trade.Hirable(battle, battle.Units[i])[0])) { }
+            ScenarioStart.Deploy(battle, battle.Units[i], file.StartCells[i]);
+        }
+        var events = new ScenarioEvents(battle, file);
+        var flow = new TurnFlow(battle, events);
+        ScenarioStart.Begin(events).Concat(flow.BeginTurn()).Run(Answer);
+        for (int turn = 0; turn < savedAfter; turn++)
+            Turn(flow);
+
+        var time = new DateTime(2026, 12, 24, 1, 2, 3);
+        var bytes = SavedGame.Of(battle, events, ScenarioStart.NewGame(GameData.Tables), time).Write();
+        var saved = SavedGame.Read(bytes);
+        Assert.NotNull(saved);
+        Assert.Equal(time, saved.Time);
+        Assert.Equal(ScenarioStart.NewGame(GameData.Tables).Bytes, saved.FromTheStart.Save.Bytes);
+        var (again, moreEvents) = saved.Resume(GameData.Tables, file, new Rng(battle.Rng.Value), fixes);
+        var more = new TurnFlow(again, moreEvents);
+        more.BeginTurn(loaded: true).Run(Answer);
+        for (int turn = 0; turn < 3; turn++)
+        {
+            Turn(flow);
+            Turn(more);
+            Assert.Equal(battle.Save.Bytes, again.Save.Bytes);
+            Assert.Equal(battle.Units.SelectMany(u => u.Bytes), again.Units.SelectMany(u => u.Bytes));
+            Assert.Equal(battle.Rng.Value, again.Rng.Value);
+            Assert.Equal(events.Outcome, moreEvents.Outcome);
+        }
+
+        bytes[100] ^= 1;
+        Assert.Null(SavedGame.Read(bytes));
+        Assert.Null(SavedGame.Read(bytes[..50]));
+    }
+
+    static void Turn(TurnFlow flow)
+    {
+        foreach (var m in flow.Battle.Units.SelectMany(u => u.All.Reverse()).ToList())
+            if (!flow.Over && TurnFlow.CanAct(m))
+                Lead(flow, m);
+        if (!flow.Over)
+            flow.EndTurn().Run(Answer);
+    }
+
     static void Lead(TurnFlow flow, Member m)
     {
         var battle = flow.Battle;

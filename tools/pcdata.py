@@ -4,8 +4,9 @@
 Usage: pcdata.py FILES_DIR OUT_DIR [ART_DIR]
 FILES_DIR is the output of `disc.py extract`. ART_DIR is the folder with the remastered pictures and the
 translation and the sounds (portraits-lang2, menu-magic-art, other-art, translation-ko, audio-lang2); without it only the disc's data is written.
-The HD-2D stage of scenario 1 (OUT_DIR/stage01) comes from elsewhere and is left alone.
+The HD-2D stages (OUT_DIR/stages/mapNN) come from elsewhere and are left alone.
 """
+import glob
 import json
 import os
 import shutil
@@ -99,10 +100,13 @@ def art(files, out, source):
     for folder, target in ((f"{dots}/png", "portraits"), (f"{dots}/movement", "portraits/movement"),
                            (f"{dots}/small_faces", "portraits/small"), ("menu-magic-art/dot-set/icons", "icons"),
                            ("menu-magic-art/dot-set/window", "window"), ("menu-magic-art/dot-set/font", "font"),
-                           ("menu-magic-art/magic-dots/png", "magic"), ("other-art/terrain", "terrain"),
+                           ("menu-magic-art/magic-dots/png", "magic"), ("unit-sprites/pc-saturn-feel/terrain", "terrain"),
+                           ("other-art/goddess-dots", "goddess"),
                            ("translation-ko/csv", "text")):
         copy(folder, target)
     shutil.copyfile(f"{source}/translation-ko/common.csv", f"{out}/text/common.csv")
+    for path in glob.glob(f"{source}/translation-ko/extra/csv/*.csv"):       # 99_title.csv: the scenes outside the scenarios
+        shutil.copyfile(path, f"{out}/text/scenario{os.path.basename(path).split('_')[0]}.csv")
     shutil.copyfile(f"{source}/other-art/pictures/{TITLE_PICTURE}.png", f"{out}/title.png")
     names = portrait_names(files, f"{source}/{dots}/png")
     with open(f"{out}/portraits/scenarios.json", "w") as f:

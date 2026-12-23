@@ -1,12 +1,13 @@
 using Godot;
+using Langrisser.Rules;
 
 namespace Langrisser.Game;
 
 /// <summary>The title picture with its menu.</summary>
 public sealed class Title(Control screen, Texts texts)
 {
-    /// <summary>False: leave the game.</summary>
-    public async Task<bool> Show()
+    /// <summary>Whether to play at all, and if so from which saved game; none is a new one.</summary>
+    public async Task<(bool Play, SavedGame? From)> Show(GameTables tables)
     {
         Sounds.Music(Sounds.MusicTitle);
         var back = new ColorRect { Color = Colors.Black };
@@ -23,12 +24,17 @@ public sealed class Title(Control screen, Texts texts)
         back.AddChild(windows);
         await Pace.Frame(windows);
         var size = screen.GetViewportRect().Size;
+        SavedGame? from = null;
         int answer;
         do
-            answer = await windows.Ask($"시험판 3   시나리오 1 「{texts.Title(1)}」", [new("시작"), new("끝내기")], mayCancel: false,
+        {
+            answer = await windows.Ask("", [new("처음부터"), new("불러오기", Saves.Any), new("끝내기")], mayCancel: false,
                 near: new Vector2(size.X * .62f, size.Y * .55f));
-        while (answer < 0);
+            if (answer == 1)
+                from = await Saves.AskLoad(windows, texts, tables);
+        }
+        while (answer < 0 || answer == 1 && from == null);
         back.QueueFree();
-        return answer == 0;
+        return (answer != 2, from);
     }
 }
