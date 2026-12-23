@@ -99,7 +99,11 @@ public sealed partial class Fight
         if (!GetsReady(m, 2))
             return;
         m.Step = 0;
-        ShootAtChosen(m, (m, enemy, hit) => Add(new HomingBolt(this, m, enemy, hit)));
+        ShootAtChosen(m, (m, enemy, hit) =>
+        {
+            Add(new HomingBolt(this, m, enemy, hit));
+            Hear(enemy != null ? FightSound.FireAtPoint : FightSound.FireAtFighter);    // the other way round than fireballs
+        });
     }
 
     /// <summary>0x0603149C: every ninth step</summary>
@@ -148,12 +152,17 @@ public sealed partial class Fight
         return enemy != null;
     }
 
-    void ShootArrow(Soldier m, Soldier? enemy, bool hit) => Add(new Projectile(this, EffectKind.Arrow, m, enemy, hit));
+    void ShootArrow(Soldier m, Soldier? enemy, bool hit)
+    {
+        Add(new Projectile(this, EffectKind.Arrow, m, enemy, hit));
+        Hear(FightSound.Shot);
+    }
 
     void ShootBolt(Soldier m, Soldier? enemy, bool hit)
     {
         Add(new MuzzleLight(this, m));
         Add(new Projectile(this, EffectKind.Bolt, m, enemy, hit));
+        Hear(FightSound.Shot);
     }
 
     /// <summary>0x06033570, 0x06033658: two at a time, only the first counts</summary>
@@ -163,6 +172,7 @@ public sealed partial class Fight
         var second = new Fireball(this, m, enemy, false, delay: enemy != null ? 0 : 15, high: enemy != null);
         Add(first);
         Add(second);
+        Hear(enemy != null ? FightSound.FireAtFighter : FightSound.FireAtPoint);
     }
 
     // ------------------------------------------------------------ casters
@@ -170,7 +180,11 @@ public sealed partial class Fight
     void CastSpell(Soldier m)
     {
         if (m.JustEntered)
+        {
             m.StartMotion(Motion.Stand);
+            if (m.Style is AttackStyle.Wave or AttackStyle.Laser or AttackStyle.Column)
+                Hear(FightSound.Windup);
+        }
         if (m.Strikes == 0)
         {
             m.SetState(SoldierState.Done);
@@ -194,6 +208,7 @@ public sealed partial class Fight
                 if (Prepare(m, 5))
                 {
                     Add(new SkyBlast(this, m));
+                    Hear(FightSound.Windup);
                     m.HasCast = true;
                 }
                 break;
@@ -225,6 +240,7 @@ public sealed partial class Fight
             int x = Random(48) * 4 + 32, z = Random(47) + 1;
             Add(new Lightning(this, m, x, z, delay: 6 + 5 * i, strikes: i % 2 == 1));
         }
+        Hear(FightSound.Thunder);
         m.HasCast = true;
         m.Enter(SoldierState.Attack2, Motion.Attack);
     }
@@ -235,6 +251,7 @@ public sealed partial class Fight
         {
             Add(new LaserGlow(this, m, last: 24, becomesLaser: false));
             Add(new LaserGlow(this, m, last: 16, becomesLaser: true));
+            Hear(FightSound.Laser);
         }
         Prepare(m, 3);
     }
@@ -276,6 +293,7 @@ public sealed partial class Fight
         if (m.Strikes != 0 && !m.HasCast)
         {
             Add(new Swarm(this, m));
+            Hear(FightSound.Swarm);
             m.HasCast = true;
             m.SetState(SoldierState.Attack2);
         }

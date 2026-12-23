@@ -13,15 +13,19 @@ public partial class Director(Theatre stage) : Node
     public Director() : this(null!) { }
 
     /// <summary>
-    /// 0x0601A3A4: in events and the computer's turns a cell takes 8 steps of 3 frames. The player's own figures walked
-    /// it in 8 frames (0.13 s); here a little slower, so that the feet can be seen.
+    /// 0x0601A3A4, measured in the running original: a cell takes 4 pictures of 6 dots, only in the story 16 pictures of
+    /// 1.5 dots. The feet change every twelve dots, in the story every six.
     /// </summary>
-    const double CellTime = 24 / 60.0;
-    public const double PlayerCellTime = .24;
-    /// <summary>The feet change every six dots there and every twelve here, as in the original.</summary>
-    const int StridesPerCell = 4, PlayerStridesPerCell = 2, DotsPerCell = 24;
+    const double CellTime = 4 / 60.0, StoryCellTime = 16 / 60.0;
+    const int Strides = 2, StoryStrides = 4;
+    const float DotsPerCell = 24;
+    /// <summary>After a walk, and more between soldiers who follow their commander one after the other.</summary>
+    const double WalkRest = 3 / 60.0, FollowerRest = 7 / 60.0;
     const double FallTime = .5;
-    const float ComfortX = 6, ComfortY = 4;
+    /// <summary>How far from the middle of the view somebody may be before the view follows; closer for whoever talks.</summary>
+    static readonly Vector2 Comfort = new(5, 3), TalkComfort = new(2, 1);
+    /// <summary>0x06017514, 0x0601D90C: outside the player's own orders the cursor takes 3 frames for a cell and then rests for 10.</summary>
+    const double CursorTime = 3 / 60.0, CursorRest = 10 / 60.0;
 
     readonly SpellPictures _spells = new(stage);
 
@@ -36,6 +40,7 @@ public partial class Director(Theatre stage) : Node
 
     public async Task Play(IEnumerable<Show> shows)
     {
+        _cursor = null;
         foreach (var show in shows)
         {
             if (show is not (Say or AskOfThree))
@@ -43,6 +48,7 @@ public partial class Director(Theatre stage) : Node
             await Play(show);
         }
         stage.Talk.Close();
+        Scene.Cursor = null;
     }
 
     async Task Play(Show show)
@@ -67,19 +73,34 @@ public partial class Director(Theatre stage) : Node
             case Fall f:
                 Sounds.Effect(Sounds.Fallen);
                 foreach (var m in f.Members.Where(m => m.IsCommander))
-                    Sounds.Scream(m.Unit, Battle.Tables);
+                    Sounds.Scream(m, Battle.Tables);
                 await Vanish(f.Members);
                 break;
-            case Walk w: await Walk(w.Member, w.From, WayOf(w)); break;
-            case Marched m: await Walk(m.Member, m.From, m.Way); break;
+            case Walk w:
+                await LookAt(w.To);
+                await Walk(w.Member, w.From, WayOf(w), story: true);
+                break;
+            case Marched m:
+                if (!m.Follows)                             // 0x06028670: the cursor goes ahead to where he will stand
+                {
+                    Scene.Poses[m.Member] = new Pose { Cell = new(m.From.X, m.From.Y) };
+                    await GoTo(m.Way[^1], Comfort, rest: m.Member.IsCommander ? 6 / 60.0 : 3 / 60.0);
+                }
+                await Walk(m.Member, m.From, m.Way);
+                if (m.Follows)
+                    await Pace.Seconds(this, FollowerRest);
+                break;
             case Teleport { Kind: not TeleportKind.Vanish } t: await Appear([t.Target[0]]); break;
             case RiseAsVampire r: await Message($"{NameOf(r.Unit)}{Particle(r.Unit, "이", "가")} 뱀파이어로 되살아났다!", r.Unit[0], WindowColour.Enemy); break;
             case Recovered r: await Recover(r.Members); break;
-            case LookAt l: await LookAt(new Cell(l.Unit[0].X, l.Unit[0].Y)); break;
+            case LookAt l:
+                await GoTo(new Cell(l.Unit[0].X, l.Unit[0].Y), Comfort);
+                break;
 
             // fights and spells
             case FightScene f:
-                await LookAt(new Cell(f.Defender.X, f.Defender.Y));
+                var goal = new Cell(f.Defender.X, f.Defender.Y);
+                await (_cursor == null ? LookAt(goal) : GoTo(goal, Comfort));
                 _before = (f.Attacker.Hp, f.Defender.Hp);
                 if (FightScenes)
                     await stage.Fights.Play(f, Battle);
@@ -97,18 +118,17 @@ public partial class Director(Theatre stage) : Node
             case PhaseBanner p:
                 stage.Hud.ShowTurn();
                 Sounds.Music(p.Phase == Phase.Player ? Battle.Save.PlayerMusic : Battle.Save.EnemyMusic);
-                await stage.Hud.Banner(p.Phase == Phase.Player ? $"{p.Turn}턴  아군 차례" : "적군 차례", p.Phase == Phase.Player ? Skin.Yellow : Skin.Red, 1);
+                await stage.Hud.Banner(p.Phase == Phase.Player ? $"{p.Turn}턴  아군 차례" : "적군 차례", p.Phase == Phase.Player ? Skin.Yellow : Skin.Red, 126 / 60.0);
                 break;
             case Camera c: await LookAt(c.To, always: true); break;
             case MoveCursor c:
-                Scene.Cursor = c.To;
-                await LookAt(c.To);
+                await GoTo(c.To, Comfort);
                 break;
             case HideCursor h:
                 if (h.Hidden)
                     Scene.Cursor = null;
                 break;
-            case Fade f: await Fade(f.ToBlack, 32.0 / f.Speed / 60); break;
+            case Fade f: await Fade(f.ToBlack, f.Speed * 8 / 60.0); break;
             case WhiteScreen w: await White(w.On, w.Frames / 60.0); break;
             case ShakeScreen: Sounds.Effect(SpellPictures.SoundOf(Spells.Earthquake)); await Shake(); break;
             case Wait w: await Pace.Seconds(this, w.Frames / 60.0); break;
@@ -160,12 +180,18 @@ public partial class Director(Theatre stage) : Node
 
     // ------------------------------------------------------------ talking
 
-    /// <summary>As many rows as the window at the bottom covers: the speaker should stand above it.</summary>
-    const int TalkWindowRows = 3;
-
+    /// <summary>
+    /// 0x060247E4: before the window opens the cursor walks to whoever speaks and the view goes with it. The original keeps
+    /// him inside the middle of its small screen; here he comes close to the middle of what the window leaves free.
+    /// </summary>
     async Task Talk(Speaker who, int text, IReadOnlyList<int>? voices = null)
     {
-        await LookAt(who.At is { } at ? at with { Y = at.Y + TalkWindowRows } : null);
+        if (who.At is { } at)
+        {
+            if (at != _cursor)
+                stage.Talk.Close();
+            await GoTo(at, TalkComfort, TalkWindow.Covered / 2);
+        }
         Scene.Selected = who.At != null && who.Unit != null ? who.Unit[0] : null;
         int n = 0;
         foreach (var page in Texts.Pages("dialogue", text))
@@ -176,10 +202,37 @@ public partial class Director(Theatre stage) : Node
             await stage.Talk.Page(Battle.Save.Scenario, who, Texts.Name(who.Id), page);
             Sounds.Hush();
         }
-        Scene.Selected = null;
+        (Scene.Selected, Scene.Cursor) = (null, null);
     }
 
     // ------------------------------------------------------------ the view
+
+    Cell? _cursor;
+
+    /// <summary>The cursor walks to a cell; the view goes along so that the cell ends near its middle, or as much higher as `up` says.</summary>
+    async Task GoTo(Cell to, Vector2 comfort, float up = 0, double rest = CursorRest)
+    {
+        var view = stage.View();
+        var from = view.Center;
+        float row = (view.PointOf(from) - view.PointOf(from - new Vector2(0, 2))).Y / 2;
+        var goal = new Vector2(to.X + .5f, to.Y + .5f + up / row);
+        var off = goal - from;
+        if (Math.Abs(off.X) <= comfort.X && Math.Abs(off.Y) <= comfort.Y)
+            goal = from;
+        var start = _cursor ?? new Cell((int)from.X, (int)from.Y);
+        int cells = Math.Max(Math.Abs(to.X - start.X), Math.Abs(to.Y - start.Y));
+        double time = Math.Max(cells * CursorTime, goal == from ? 0 : (goal - from).Length() * .025);
+        await Animate(time, t =>
+        {
+            int done = (int)(t * cells);
+            Scene.Cursor = new Cell(start.X + Math.Clamp(to.X - start.X, -done, done), start.Y + Math.Clamp(to.Y - start.Y, -done, done));
+            if (goal != from)
+                view.Focus(from.Lerp(goal, Mathf.SmoothStep(0, 1, t)));
+        });
+        (_cursor, Scene.Cursor) = (to, to);
+        if (cells > 0)
+            await Pace.Seconds(this, rest);
+    }
 
     public async Task LookAt(Cell? to, bool always = false)
     {
@@ -187,7 +240,7 @@ public partial class Director(Theatre stage) : Node
             return;
         var (from, goal) = (stage.View().Center, new Vector2(c.X + .5f, c.Y + .5f));
         var off = goal - from;
-        if (!always && Math.Abs(off.X) < ComfortX && off.Y is > -ComfortY and < ComfortY - 1)
+        if (!always && Math.Abs(off.X) <= Comfort.X && Math.Abs(off.Y) <= Comfort.Y)
             return;
         double time = Math.Clamp(off.Length() * .025, .12, .5);
         await Animate(time, t => stage.View().Focus(from.Lerp(goal, Mathf.SmoothStep(0, 1, t))));
@@ -281,18 +334,17 @@ public partial class Director(Theatre stage) : Node
         return way;
     }
 
-    public async Task Walk(Member m, Cell from, IReadOnlyList<Cell> way, bool ordered = false)
+    public async Task Walk(Member m, Cell from, IReadOnlyList<Cell> way, bool story = false)
     {
         var points = way.Prepend(from).Where((c, i) => i == 0 || i > 0).ToList();
         if (points.Count > 1 && points[0] == points[1])
             points.RemoveAt(0);
         if (points.Count < 2)
             return;
-        await LookAt(way[^1]);
         var pose = Scene.Poses[m] = new Pose();
         int steps = points.Count - 1;
-        int strides = ordered ? PlayerStridesPerCell : StridesPerCell;
-        await Animate(steps * (ordered ? PlayerCellTime : CellTime), t =>
+        int strides = story ? StoryStrides : Strides;
+        await Animate(steps * (story ? StoryCellTime : CellTime), t =>
         {
             float at = Math.Min(t * steps, steps - .0001f);
             int i = (int)at;
@@ -302,6 +354,7 @@ public partial class Director(Theatre stage) : Node
             (pose.Cell, pose.Facing, pose.Foot) = (a.Lerp(b, part), Direction(b - a), (int)(at * strides) % 2);
         });
         Scene.Poses.Remove(m);
+        await Pace.Seconds(this, WalkRest);
     }
 
     static Facing Direction(Vector2 d) => Math.Abs(d.X) > Math.Abs(d.Y) ? d.X < 0 ? Facing.Left : Facing.Right : d.Y < 0 ? Facing.Up : Facing.Down;
@@ -329,7 +382,7 @@ public partial class Director(Theatre stage) : Node
     {
         var fight = Combat.Begin(Battle, f.Attacker, f.Defender, animation: true);
         if (FightScenes)
-            await stage.Fights.Play(new FightScene(f.Attacker, f.Defender, fight), Battle);
+            await stage.Fights.Play(new FightScene(f.Attacker, f.Defender, fight), Battle, story: true);
         var result = fight.Play();
         f.HpAfter = (Math.Max(0, f.Attacker.Hp - result.AttackerLost), Math.Max(0, f.Defender.Hp - result.DefenderLost));
     }

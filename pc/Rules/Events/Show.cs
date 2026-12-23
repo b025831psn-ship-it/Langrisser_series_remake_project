@@ -94,7 +94,7 @@ public sealed record MoveCursor(Cell To) : Show;
 public sealed record HideCursor(bool Hidden) : Show;
 /// <summary>Whether the view follows later cursor moves (command 3D). If not, moves to cells outside it are not shown.</summary>
 public sealed record CursorFollow(bool Follows) : Show;
-/// <summary>To or from black in steps of 8 x Speed per frame. Going dark also closes the story window.</summary>
+/// <summary>To or from black within 8 x Speed frames (0x06012CC0, 0x06012D70). Going dark also closes the story window.</summary>
 public sealed record Fade(bool ToBlack, int Speed) : Show;
 /// <summary>The screen turns white for some frames, or back to its colours.</summary>
 public sealed record WhiteScreen(bool On, int Frames) : Show;

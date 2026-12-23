@@ -258,12 +258,14 @@ public partial class Main : Node
         GetViewport().Disable3D = t.Fights.Visible;         // the map is covered, so the graphics card may rest
         if (!WaitsForInput)
         {
-            if (t.Talk.Visible || Autopilot == null)
-                t.Scene.Cursor = null;
+            if (_pointing && Autopilot == null)
+                t.Scene.Cursor = null;              // from now on it is the story's
+            _pointing = false;
             t.Hud.ShowUnit(t.Scene.Selected);
             t.Hud.ShowGround(null, "");
             return;
         }
+        _pointing = true;
         var cell = CellUnderMouse;
         t.Scene.Cursor = cell;
         var who = cell is { } c ? t.Scene.Battle.At(c) : null;
@@ -278,6 +280,7 @@ public partial class Main : Node
     }
 
     Cell? _areaShown;
+    bool _pointing;
 
     public override void _UnhandledInput(InputEvent e)
     {

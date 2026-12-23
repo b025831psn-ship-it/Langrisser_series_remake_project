@@ -31,7 +31,10 @@ public sealed partial class Fight
         m.Hp = m.Hp - 1 & 255;
         m.Party.Damage++;
         if (m.Hp == 0)
+        {
             m.SetState(SoldierState.Falling);
+            _noises.Add(new(FightSound.Scream, m));         // 0x06038A14
+        }
         else if (!m.Charging)
             m.SetState(SoldierState.Struck);
     }
@@ -45,6 +48,8 @@ public sealed partial class Fight
         m.Strikes--;
         if (hit)
             LoseHp(enemy);
+        if (!hit || enemy.Hp != 0)
+            Hear(FightSound.Clash);
     }
 
     /// <summary>

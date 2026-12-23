@@ -9,7 +9,8 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     public FightScreen() : this(null!, null!, null!) { }
 
     const int StageHeight = 136, GroundShift = 10;
-    const double StepTime = 1 / 30.0, After = .7;
+    /// <summary>Measured in the running original: a step for every picture of the screen, half a second of rest at the end.</summary>
+    const double StepTime = 1 / 60.0, After = 30 / 60.0, FadeTime = 8 / 60.0, DarkTime = 15 / 60.0;
 
     /// <summary>Which picture of its movement a soldier is at.</summary>
     sealed class Playing
@@ -40,20 +41,30 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         Visible = false;
     }
 
-    public async Task Play(FightScene scene, Battle battle)
+    /// <param name="story">Fights of the story begin without a battle cry.</param>
+    public async Task Play(FightScene scene, Battle battle, bool story = false)
     {
+        _panel.Visible = false;
+        Visible = true;
+        await Dark(true);
         _fight = scene.Fight;
         _members = [scene.Attacker, scene.Defender];
         _playing.Clear();
-        _heard.Clear();
-        _lost = 0;
         _skip = false;
         var stage = _fight.Stage;
         (_left, _right) = (Background(stage.LeftBackground), Background(stage.RightBackground));
         MakePanel(battle);
-        Visible = true;
+        _panel.Visible = true;
+        void Cry(Member m)
+        {
+            if (!story && HasCry(m.Unit))
+                Sounds.Effect((int)FightSound.Cry);
+        }
+        if (!stage.Split)
+            Cry(scene.Attacker);
+        await Pace.Seconds(this, DarkTime);
         await Dark(false);
-        Sounds.Effect(Sounds.Shout);
+        Cry(scene.Defender);
         while (!_skip && _fight.MarchIn())
             await Step();
         while (!_skip && !_fight.Over)
@@ -63,48 +74,43 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         }
         if (_skip)
             _fight.Play();
-        foreach (var p in _playing.Values)
-            p.Left = 0;
+        while (!_skip && _fight.WalkHome())
+            await Step();
         ShowHp();
         QueueRedraw();
         await Pace.Seconds(this, After);
         await Dark(true);
-        Visible = false;
+        _panel.Visible = false;
         _fight = null;
+        QueueRedraw();
+        await Dark(false);
+        Visible = false;
     }
 
     static Texture2D Background(int n) => Assets.Texture($"terrain/{n:D2}.png");
 
     async Task Dark(bool on)
     {
-        for (int i = 1; i <= 6 && !Pace.Skipping; i++)
+        for (double t = 0; t < FadeTime && !Pace.Skipping; t += GetProcessDeltaTime())
         {
-            _black.Color = Colors.Black with { A = on ? i / 6f : 1 - i / 6f };
-            await Pace.Seconds(this, .025);
+            _black.Color = Colors.Black with { A = (float)(on ? t / FadeTime : 1 - t / FadeTime) };
+            await Pace.Frame(this);
         }
         _black.Color = Colors.Black with { A = on ? 1 : 0 };
     }
 
-    readonly HashSet<Effect> _heard = [];
-    int _lost;
-
-    /// <summary>One noise for each new thing in the air and for blows that hit; the original's exact moments were not taken over.</summary>
     void MakeNoise()
     {
-        int lost = _fight!.Attacker.Lost + _fight.Defender.Lost;
-        if (lost > _lost)
-            Sounds.Effect(Sounds.Blade);
-        _lost = lost;
-        foreach (var e in _fight.Effects)
-            if (_heard.Add(e) && NoiseOf(e) is { } number)
-                Sounds.Effect(number);
+        foreach (var noise in _fight!.Noises.Distinct())
+            if (noise is { Sound: FightSound.Scream, By: { } fallen })
+                Sounds.Scream(_members[fallen.Side], tables);
+            else
+                Sounds.Effect((int)noise.Sound);
     }
 
-    static int? NoiseOf(Effect e) => e switch
-    {
-        Projectile => Sounds.Arrow, Fireball or HomingBolt => 8, SkyBlast => 20, Lightning or LightColumn => 23, Laser => 24, Swarm => 25,
-        Film => 18, _ => null,
-    };
+    /// <summary>0x06036EB8: townspeople and other quiet ones.</summary>
+    static bool HasCry(Unit u) => u.Id is not (17 or 18 or >= 57 and <= 108 or >= 120 and <= 126 or >= 140 and <= 148
+        or >= 151 and <= 155 or 166 or 212 or 217 or 218);
 
     double _owed;
 
@@ -160,9 +166,9 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
 
     public override void _Draw()
     {
-        DrawRect(new Rect2(Vector2.Zero, Size), Colors.Black);
-        if (_fight is not { } fight)
+        if (_fight is not { } fight)                         // only the map growing dark or light again
             return;
+        DrawRect(new Rect2(Vector2.Zero, Size), Colors.Black);
         DrawStage(fight.Stage);
         var things = fight.Soldiers.Where(s => s.OnStage && _playing.ContainsKey(s)).Select(s => (s.Z, (Action)(() => DrawSoldier(s))))
             .Concat(fight.Effects.Where(e => e.Drawn).Select(e => (e.Z, (Action)(() => DrawEffect(e)))));
@@ -291,38 +297,69 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
 
     // ------------------------------------------------------------ the panel below
 
+    /// <summary>As in the original: a face at either end, the HP and VS in the middle, the values of both sides below.</summary>
     void MakePanel(Battle battle)
     {
         foreach (var child in _panel.GetChildren())
             child.QueueFree();
         float top = StageHeight * Size.X / Stage.Width;
-        var (from, to) = (new Cell(_members[0].X, _members[0].Y), new Cell(_members[1].X, _members[1].Y));
+        var box = Skin.Panel(WindowColour.Player);
+        _panel.AddChild(box);
+        box.Position = new Vector2(0, top);
+        box.Size = new Vector2(Size.X, Size.Y - top);
         for (int side = 0; side < 2; side++)
         {
-            var (m, stands) = (_members[side], side == 0 ? from : to);
-            var box = Skin.Panel(MapScene.SideOf(m.Unit));
-            _panel.AddChild(box);
-            box.Position = new Vector2(side == 0 ? 12 : Size.X / 2 + 6, top + 10);
-            box.Size = new Vector2(Size.X / 2 - 18, Size.Y - top - 20);
-            var row = new HBoxContainer();
-            row.AddThemeConstantOverride("separation", 24);
-            box.AddChild(row);
-            row.AddChild(Skin.Picture(figures.Icon(m), new Vector2(120, 120)));
-            var lines = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            row.AddChild(lines);
-            lines.AddChild(Skin.Label(m.IsCommander ? texts.Name(m.Unit.Id) : texts.Class(m.Class), Skin.Yellow));
-            lines.AddChild(Skin.Label(m.IsCommander ? $"{texts.Class(m.Class)}  레벨 {m.Unit.Level}" : $"{texts.Name(m.Unit.Id)} 부대"));
-            var v = Combat.Values(battle, m, stands);
-            int cover = battle.Tables.TerrainDefence(battle.TroopType(m), battle.Ground.TerrainAt(stands));
-            lines.AddChild(Skin.Label($"AT {v.At}{Bonus(v.A)}  DF {v.Df}{Bonus(v.D)}  지형 {cover}%", Skin.Green));
-            _hp[side] = Skin.Label("", null, 96);
-            _hp[side].SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            row.AddChild(_hp[side]);
+            var (m, other) = (_members[side], _members[1 - side]);
+            float X(float x, float width) => side == 0 ? x : Size.X - x - width;
+            Face(m.Unit, battle.Save.Scenario, new Rect2(X(FaceEdge, FaceSize), top + (box.Size.Y - FaceSize) / 2, FaceSize, FaceSize));
+            var align = side == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            Text(texts.Class(m.Class), X(NameAt, 440), top + 28, 440, align);
+            _hp[side] = Text("", X(NameAt, 440), top + 76, 440, align, null, 96);
+            var v = Combat.Values(battle, m, new Cell(m.X, m.Y));
+            int terrain = battle.Ground.TerrainAt(new Cell(m.X, m.Y));
+            int cover = battle.Tables.TerrainDefence(battle.TroopType(m), terrain);
+            Text($"{v.At,2}+{v.A,2}", X(ValuesAt, 140), top + 82, 140, align);
+            Text($"{v.Df,2}+{v.D,2}", X(ValuesAt, 140), top + 118, 140, align);
+            Text($"{cover,2}%", X(ValuesAt, 140), top + 154, 140, align);
         }
+        const float width = 200;
+        float middle = (Size.X - width) / 2;
+        Text("VS", middle, top + 18, width, HorizontalAlignment.Center, null, 64);
+        foreach (var (text, y) in new[] { ("AT", 82), ("DF", 118), ("지형", 154) })
+            Text(text, middle, top + y, width, HorizontalAlignment.Center, Skin.Yellow);
         ShowHp();
     }
 
-    static string Bonus(int v) => v == 0 ? "" : $"+{v}";
+    const float FaceSize = 200, FaceEdge = 14, NameAt = 240, ValuesAt = 540;
+
+    Label Text(string text, float x, float y, float width, HorizontalAlignment align, Color? colour = null, int size = Skin.TextSize)
+    {
+        var l = Skin.Label(text, colour, size);
+        l.HorizontalAlignment = align;
+        (l.Position, l.Size) = (new Vector2(x, y), new Vector2(width, size));
+        _panel.AddChild(l);
+        return l;
+    }
+
+    /// <summary>The middle of the portrait in a silver frame.</summary>
+    void Face(Unit u, int scenario, Rect2 place)
+    {
+        const int part = 176;
+        if (TalkWindow.PictureOf(scenario, u.Face << 8 | u.SmallFace) is not { } name)
+            return;
+        var picture = Assets.Texture($"portraits/{name}.png");
+        var region = new Rect2((picture.GetWidth() - part) / 2, 40, part, part);
+        _panel.AddChild(new TextureRect
+        {
+            Texture = new AtlasTexture { Atlas = picture, Region = region }, Position = place.Position + new Vector2(12, 12),
+            Size = new Vector2(part, part), MouseFilter = MouseFilterEnum.Ignore,
+        });
+        var frame = new Panel { Position = place.Position, Size = place.Size, MouseFilter = MouseFilterEnum.Ignore };
+        var line = (StyleBoxTexture)Skin.Window(WindowColour.Dark).Duplicate();
+        line.DrawCenter = false;
+        frame.AddThemeStyleboxOverride("panel", line);
+        _panel.AddChild(frame);
+    }
 
     void ShowHp()
     {

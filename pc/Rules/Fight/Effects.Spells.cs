@@ -20,6 +20,7 @@ public sealed class Wave : Effect
         _nextIn = ofBeam ? 1 : 3;
         Sequence = 0x1D;
         _strip = new FilmStrip(fight.Data.PictureTimes(Sequence), -1);
+        fight.Hear(FightSound.AirBlast);
     }
 
     private protected override void Update()
@@ -93,6 +94,7 @@ public sealed class Beam : Effect
         if (_blasted)
             return;
         _blasted = true;
+        Fight.Hear(FightSound.Thunder);                     // the original starts it anew in every step
         Fight.Add(new Wave(Fight, By!, X, ofBeam: true));
     }
 
@@ -306,6 +308,8 @@ public sealed class LightColumn : Effect
             LayPieces(m);
             return;
         }
+        if (Age == 9)
+            Fight.Hear(FightSound.Thunder);                 // the original starts it anew in every step
         int enemyGround = Fight.Stage.GroundAt(m.Side == 0 ? Stage.Width - 1 : 0);
         int last = 9 + Math.Sign(enemyGround - m.Y);        // longer the further down the enemy stands
         if (_left == 0)

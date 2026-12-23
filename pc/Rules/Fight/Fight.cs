@@ -1,5 +1,15 @@
 namespace Langrisser.Rules;
 
+/// <summary>The effects of fights, by the original's numbers. A scream belongs to the side of who falls.</summary>
+public enum FightSound
+{
+    Windup = 7, FireAtFighter = 8, FireAtPoint = 9, Clash = 12, Shot = 13, FastHooves = 14, Hooves = 15, Wings = 16, Cry = 17,
+    GroundBlast = 18, AirBlast = 20, Thunder = 23, Laser = 24, Swarm = 25, Scream = 100,
+}
+
+/// <param name="By">Who falls, for a scream.</param>
+public readonly record struct Noise(FightSound Sound, Soldier? By = null);
+
 /// <summary>
 /// One fight (0x060381D0), step for step as the original plays it. Checked against tools/fight_model.py, which has been
 /// compared with the original program itself; docs/program/06.md and 07.md describe the rules.
@@ -15,7 +25,7 @@ namespace Langrisser.Rules;
 /// </para>
 /// <code>
 /// rules:   var result = new Fight(tables, attacker, defender, distance, (terrainA, terrainD), rng, animation, fixes).Play();
-/// screen:  while (fight.MarchIn()) draw();   while (!fight.Over) { fight.Step(); draw(); }   one step = 1/30 second
+/// screen:  while (fight.MarchIn()) draw();   while (!fight.Over) { fight.Step(); draw(); }   one step = 1/60 second
 /// </code>
 /// </summary>
 public sealed partial class Fight
@@ -80,6 +90,7 @@ public sealed partial class Fight
     /// </summary>
     public bool MarchIn()
     {
+        _noises.Clear();
         if (!Animation || HasMarchedIn)
             return false;
         if (!_sceneReady)
@@ -101,6 +112,7 @@ public sealed partial class Fight
     public void Step()
     {
         while (MarchIn()) { }
+        _noises.Clear();
         foreach (var m in Soldiers)
             if (m.Hp > 0 || m.State == SoldierState.Falling)
                 Act(m);
@@ -113,14 +125,77 @@ public sealed partial class Fight
         Time++;
     }
 
+    bool _leaving;
+
+    /// <summary>
+    /// 0x060381D0 after the fight: one step of everybody's way back to his place; true while somebody walks or falls. Only a
+    /// picture. The fallen have to be gone before it ends.
+    /// </summary>
+    public bool WalkHome()
+    {
+        _noises.Clear();
+        if (!_leaving)
+            foreach (var m in Soldiers.Where(m => m.Hp > 0))
+            {
+                m.HeadHome();
+                m.State = SoldierState.WalkingHome;
+                m.StartMotion(Motion.Walk);
+            }
+        _leaving = true;
+        foreach (var m in Soldiers)
+            if (m.State == SoldierState.Falling)
+                Act(m);
+            else if (m.State == SoldierState.WalkingHome)
+                WalkHomeForGood(m);
+        _sprites = 0;
+        for (int i = 0; i < EffectSlots; i++)
+            _effects[i]?.Advance();
+        FollowMounts();
+        Time++;
+        return Soldiers.Any(m => m.Hp > 0 ? m.State != SoldierState.Gone : m.State == SoldierState.Falling && m.Mount == null);
+    }
+
+    /// <summary>0x0602F380, 0x0602F428</summary>
+    void WalkHomeForGood(Soldier m)
+    {
+        if (m.Flies)
+            Flap();
+        m.Speed = 3;
+        m.Charging = true;                                  // turned the way he goes
+        if (MoveOn(m))
+            return;
+        m.Charging = false;
+        m.FaceHome();
+        m.Enter(SoldierState.Gone, Motion.Stand);
+    }
+
     /// <summary>0x060375C4</summary>
-    public bool Over => Time > 0 && Array.TrueForAll(_effects, e => e == null) && Soldiers.All(m => m.Hp == 0 ||
+    public bool Over => _leaving || Time > 0 && Array.TrueForAll(_effects, e => e == null) && Soldiers.All(m => m.Hp == 0 ||
         m.State is SoldierState.Done or SoldierState.Falling or SoldierState.Gone);
 
     /// <summary>0x0601E874 turns the generator once each call.</summary>
     void WaitForScreen() => _rng.Next();
     internal int Random(int n) => _rng.Next(n);
     internal bool Fixed(int fix) => _fixes[fix];
+
+    // ------------------------------------------------------------ sounds
+
+    readonly List<Noise> _noises = [];
+    bool _flapped;
+
+    /// <summary>What is to be heard in this step.</summary>
+    public IReadOnlyList<Noise> Noises => _noises;
+
+    internal void Hear(FightSound sound) => _noises.Add(new(sound));
+
+    /// <summary>0x0602F3DC: all wings of both sides beat together, once in 32 steps.</summary>
+    void Flap()
+    {
+        bool beat = (Time & 16) == 0;
+        if (beat && !_flapped)
+            Hear(FightSound.Wings);
+        _flapped = beat;
+    }
 
     // ------------------------------------------------------------ preparation
 
@@ -256,8 +331,11 @@ public sealed partial class Fight
     internal void GiveSpriteBack() => _sprites--;
 
     /// <summary>An explosion that hurts nobody: 0x06031E04 in the air, 0x06031DA8 on the ground.</summary>
-    internal void Blast(bool inAir, Soldier? by, int x, int y, int z) =>
+    internal void Blast(bool inAir, Soldier? by, int x, int y, int z)
+    {
         Add(new Film(this, inAir ? EffectKind.AirBlast : EffectKind.GroundBlast, by, x, y, z));
+        Hear(inAir ? FightSound.AirBlast : FightSound.GroundBlast);
+    }
 
     internal Soldier[] EnemiesOf(Soldier m) => m.Side == 0 ? DefendersMen : AttackersMen;
     internal Soldier? FirstEnemyOf(Soldier m) => Array.Find(EnemiesOf(m), e => e.Hp > 0);

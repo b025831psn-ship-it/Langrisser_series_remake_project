@@ -376,7 +376,7 @@ public sealed partial class Ai
     {
         if (to == Of(m))
             yield break;
-        yield return new MoveOrder(m, to);
+        yield return new MoveOrder(m, to, Follows: !m.IsCommander);
         if (!m.Unit.OnMap || !m.Alive)
             yield break;
         var prey = (_unit.AiBits & Hunt) != 0 && _battle.Find(_unit.AiTarget) is { OnMap: true } p ? p : null;

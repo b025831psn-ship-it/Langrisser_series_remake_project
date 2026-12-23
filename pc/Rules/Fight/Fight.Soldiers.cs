@@ -233,7 +233,10 @@ public sealed partial class Fight
         if (m.JustEntered)
             StartCharge(m);
         Accelerate(m);
-        if (!Gallop(m))
+        bool walks = Gallop(m);
+        if (m.Step % 12 == 0)
+            Hear(FightSound.Hooves);
+        if (!walks)
         {
             if (m.AtHome)
             {
@@ -256,7 +259,10 @@ public sealed partial class Fight
             StartCharge(m);
         if (m.Speed < 5)
             m.Speed++;
-        if (!Gallop(m))
+        bool walks = Gallop(m);
+        if (m.Step % 4 == 0)
+            Hear(FightSound.FastHooves);
+        if (!walks)
         {
             if (m.AtHome)
             {
@@ -296,6 +302,7 @@ public sealed partial class Fight
     /// <summary>0x0602FB08: out and back at the height of the lowest enemy; stays on an enemy until he falls</summary>
     void FlyOutAndBack(Soldier m, SoldierState then)
     {
+        Flap();
         if (m.JustEntered)
         {
             StartCharge(m);

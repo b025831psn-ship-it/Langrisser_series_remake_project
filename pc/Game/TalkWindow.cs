@@ -7,10 +7,15 @@ namespace Langrisser.Game;
 /// <summary>The window in which people talk: portrait with moving eyes and mouth, name and text.</summary>
 public partial class TalkWindow : Control
 {
-    const int TextSize = 48, FaceScale = 2;
-    const double LettersPerSecond = 40;
-    /// <summary>The original's speed of blinking and speaking was not measured.</summary>
-    const double MouthTime = .11, BlinkEvery = 3.4, BlinkTime = .07;
+    const int TextSize = 48, FaceScale = 2, BoxHeight = 288, Below = 24, Rim = 10;
+    /// <summary>So much of the screen's height lies behind the window.</summary>
+    public const int Covered = BoxHeight + Below;
+    /// <summary>The window begins and ends as far from the edges as in the original, the portrait stands on its left end.</summary>
+    const float BoxLeft = .106f, BoxRight = .922f, FaceLeft = .15f;
+    /// <summary>0x060247E4: a letter every five pictures of the screen.</summary>
+    const double LettersPerSecond = 60 / 5.0;
+    /// <summary>Eyes and mouth go on every third picture.</summary>
+    const double FaceTime = 3 / 60.0;
 
     static readonly Dictionary<string, string?[]> Faces = Json<Dictionary<string, string?[]>>("portraits/scenarios.json");
     static readonly Dictionary<string, Movement> Movements = Json<Dictionary<string, Movement>>("portraits/movement/pieces.json");
@@ -26,7 +31,10 @@ public partial class TalkWindow : Control
     readonly Label _name = Skin.Label("", Skin.Yellow, TextSize), _text = Skin.Label("", null, TextSize);
     readonly TextureRect _next = Skin.Picture(Skin.Mark(pointer: false), new Vector2(40, 20));
     string? _picture;
-    double _time, _letters;
+    double _time, _letters, _faceTime;
+    /// <summary>0 at rest, then 1 to 5: open, half, shut, half, open (the mouth the other way round).</summary>
+    int _eyes, _mouth, _eyesHeld;
+    bool _mouthHeld;
     TaskCompletionSource? _read;
 
     public override void _Ready()
@@ -46,7 +54,7 @@ public partial class TalkWindow : Control
         Visible = false;
     }
 
-    static string? PictureOf(int scenario, int face) =>
+    internal static string? PictureOf(int scenario, int face) =>
         face > 0 && Faces.TryGetValue(scenario.ToString(), out var list) && face <= list.Length ? list[face - 1] : null;
 
     public bool IsReading => _read != null;
@@ -63,6 +71,7 @@ public partial class TalkWindow : Control
         _text.Text = text;
         _text.VisibleCharacters = 0;
         _letters = _time = 0;
+        (_eyes, _mouth) = (0, 0);
         Place();
         Visible = true;
         _read = new TaskCompletionSource();
@@ -74,18 +83,16 @@ public partial class TalkWindow : Control
     void Place()
     {
         var screen = GetViewportRect().Size;
-        float left = 60;
         _face.Texture = null;
         if (_picture != null)
         {
             _face.Texture = Assets.Dots($"portraits/{_picture}.png", FaceScale);
             var size = _face.Texture.GetSize();
             _face.Size = size;
-            _face.Position = new Vector2(24, screen.Y - size.Y);
-            left = 24 + size.X - 24;
+            _face.Position = new Vector2(MathF.Round(screen.X * FaceLeft), screen.Y - Covered + Rim - size.Y);
         }
-        _box.Size = new Vector2(screen.X - left - 40, 288);
-        _box.Position = new Vector2(left, screen.Y - 288 - 24);
+        _box.Size = new Vector2(screen.X * (BoxRight - BoxLeft), BoxHeight);
+        _box.Position = new Vector2(screen.X * BoxLeft, screen.Y - Covered);
     }
 
     public override void _Process(double delta)
@@ -93,25 +100,46 @@ public partial class TalkWindow : Control
         if (!Visible || _read == null)
             return;
         _time += delta;
-        _letters += delta * LettersPerSecond;
+        _letters = Pace.Skipping ? int.MaxValue : _letters + delta * LettersPerSecond;
         int all = _text.GetTotalCharacterCount();
         bool speaking = _letters < all;
         _text.VisibleCharacters = speaking ? (int)_letters : -1;
         _next.Modulate = new Color(1, 1, 1, !speaking && _time % .55 < .3 ? 1 : 0);
-        Move(speaking);
+        for (_faceTime += delta; _faceTime >= FaceTime; _faceTime -= FaceTime)
+            Move(speaking);
+        ShowFace();
         if (!speaking && (Pace.Skipping || Pace.Shown && !Sounds.Speaking && _letters > all + LettersPerSecond * .9))
             GoOn();
     }
 
+    /// <summary>One step of the eyes (0x060155E4) and the mouth (0x060156D8).</summary>
     void Move(bool speaking)
+    {
+        const int shut = 3, last = 5;
+        if (_eyes == 0)
+            _eyes = Random.Shared.Next(20) == 0 ? 1 : 0;
+        else if (_eyes != shut || --_eyesHeld <= 0)
+            _eyes = _eyes == last ? 0 : _eyes + 1;
+        if (_eyes == shut && _eyesHeld <= 0)
+            _eyesHeld = Random.Shared.Next(4) + 4;
+
+        if (!speaking)
+            _mouth = 0;
+        else if (_mouth == 0)
+            (_mouth, _mouthHeld) = (Random.Shared.Next(3) == 0 ? 1 : 0, true);
+        else if (_mouthHeld)
+            _mouthHeld = false;
+        else
+            (_mouth, _mouthHeld) = (_mouth == last ? 0 : _mouth + 1, true);
+    }
+
+    void ShowFace()
     {
         if (_picture == null || !Movements.TryGetValue(_picture, out var m))
             return;
-        // mouth: shut, half open, open, half open
-        int beat = (int)(_time / MouthTime) % 4;
-        double blink = _time % BlinkEvery - 1;
-        int eye = blink < 0 || blink > 3 * BlinkTime ? -1 : blink < BlinkTime || blink > 2 * BlinkTime ? 0 : 1;
-        var over = new[] { PieceAt(m.Eyes, eye), PieceAt(m.Mouth, !speaking || beat == 0 ? -1 : beat == 2 ? 1 : 0) }.OfType<Piece>();
+        // what is laid over the resting face: nothing, half, fully moved, half, nothing
+        static int Over(int stage) => stage switch { 2 or 4 => 0, 3 => 1, _ => -1 };
+        var over = new[] { PieceAt(m.Eyes, Over(_eyes)), PieceAt(m.Mouth, Over(_mouth)) }.OfType<Piece>();
         _face.Texture = Assets.Dots($"portraits/{_picture}.png", FaceScale,
             [.. over.Select(p => ($"portraits/movement/{p.File}", new Vector2I(p.X, p.Y)))]);
     }

@@ -401,7 +401,7 @@ public partial class StageView : Node3D, IMapView
 
     public void Focus(Vector2 cell)
     {
-        _center = cell.Clamp(new Vector2(6, 7), new Vector2(_scene.Battle.Ground.Width - 6, _scene.Battle.Ground.Height - 4));
+        _center = cell.Clamp(new Vector2(6, 7), new Vector2(_scene.Battle.Ground.Width - 6, _scene.Battle.Ground.Height - 2));
         float a = Mathf.DegToRad(Pitch);
         var target = new Vector3(_center.X, 0, _center.Y * Stretch);
         _camera.LookAtFromPosition(target + new Vector3(0, Mathf.Sin(a), Mathf.Cos(a)) * _distance, target);

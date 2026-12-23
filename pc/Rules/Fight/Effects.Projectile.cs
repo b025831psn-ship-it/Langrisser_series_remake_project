@@ -169,7 +169,10 @@ public sealed class Projectile : Effect
         _count = 0;
         _phase = _hits ? Phase.Stuck : Phase.Deflected;
         if (!_hits)
+        {
+            Fight.Hear(FightSound.Clash);
             return;
+        }
         target.Incoming--;
         Fight.LoseHp(target);
     }

@@ -90,21 +90,24 @@ public partial class Sounds : Node
 
     static void Play(string file)
     {
-        if (Pace.Automatic || _here is not { _table: not null } here || here._effects.FirstOrDefault(e => !e.Playing) is not { } free
-            || here.Load(file) is not { } stream)
+        if (Pace.Automatic || _here is not { _table: not null } here || here.Load(file) is not { } stream)
+            return;
+        // the same effect starts anew instead of sounding twice
+        var free = here._effects.FirstOrDefault(e => e.Playing && e.Stream == stream) ?? here._effects.FirstOrDefault(e => !e.Playing);
+        if (free == null)
             return;
         free.Stream = stream;
         free.Play();
     }
 
-    /// <summary>The cry of a commander who falls (0x06073600 for those without a voice of their own).</summary>
-    public static void Scream(Unit unit, GameTables tables)
+    /// <summary>The cry of who falls: commanders with a voice of their own, everybody else by the class (0x06073600).</summary>
+    public static void Scream(Member m, GameTables tables)
     {
         const int byteOfVoice = 17, second = 200, voices = 20, none = 19;
         if (_here?._table is not { } table)
             return;
-        int id = unit.Id >= second ? unit.Id - second : unit.Id;
-        int type = tables.Class(unit[0].Class, byteOfVoice);
+        int id = !m.IsCommander ? 0 : m.Unit.Id >= second ? m.Unit.Id - second : m.Unit.Id;
+        int type = tables.Class(m.Class, byteOfVoice);
         int number = id is >= 1 and <= voices && id != none ? id - 1 : type < table.ScreamOfClassType.Length ? table.ScreamOfClassType[type] : -1;
         if (number >= 0)
             Play($"sfx/scream_{number:D2}.wav");

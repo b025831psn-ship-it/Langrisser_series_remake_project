@@ -7,7 +7,8 @@ public sealed record Recovered(IReadOnlyList<Member> Members) : Show;
 /// <summary>The view goes to a unit of the computer's that begins to act.</summary>
 public sealed record LookAt(Unit Unit) : Show;
 /// <summary>A figure walked along a way; the last cell is where it stands now.</summary>
-public sealed record Marched(Member Member, Cell From, IReadOnlyList<Cell> Way) : Show;
+/// <param name="Follows">A soldier following his commander: the original's cursor and view do not go with him.</param>
+public sealed record Marched(Member Member, Cell From, IReadOnlyList<Cell> Way, bool Follows = false) : Show;
 /// <summary>A monster was called.</summary>
 public sealed record Summoned(Member Monster) : Show;
 /// <summary>
@@ -218,7 +219,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
                 var from = Combat.Of(move.Member);
                 var way = Movement.Path(battle, move.Member, move.To);
                 Put(move.Member, move.To);
-                yield return new Marched(move.Member, from, way.Count > 0 ? way : [move.To]);
+                yield return new Marched(move.Member, from, way.Count > 0 ? way : [move.To], move.Follows);
                 foreach (var show in events.AfterMove())
                     yield return show;
                 break;
