@@ -16,6 +16,7 @@ public sealed class Ground(int width, int height, byte[] tile, byte[] terrain)
     public bool Inside(Cell c) => c.X >= 0 && c.Y >= 0 && c.X < Width && c.Y < Height;
     public int Index(Cell c) => c.Y * Width + c.X;
     public int TerrainAt(Cell c) => Terrain[Index(c)];
+    public int TileAt(Cell c) => Tile[Index(c)];
 }
 
 /// <summary>The original's random numbers (0x06012F18). One generator for everything.</summary>
@@ -37,6 +38,10 @@ public sealed class Battle(GameTables tables, SaveData save, Unit[] units, Groun
     public Ground Ground { get; set; } = ground;
     public Rng Rng { get; } = rng;
     public Fixes Fixes { get; } = fixes ?? Fixes.None;
+
+    Occupancy? _cells;
+    /// <summary>The original's own tables of the cells. Only events need them; see <see cref="Occupancy"/>.</summary>
+    public Occupancy Cells => _cells ??= new Occupancy(this);
 
     /// <summary>The figure on a cell, or null. Fallen and hidden ones do not count.</summary>
     public Member? At(Cell c)
