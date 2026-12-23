@@ -143,16 +143,26 @@ public static class Skin
         return p;
     }
 
-    /// <summary>The middle of a portrait in a silver frame.</summary>
+    static readonly Dictionary<string, string> SmallFaces =
+        System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Assets.File("portraits/small/small_faces.json")))!;
+
+    /// <summary>The small face that belongs to a portrait, in a silver frame; for the few without one the middle of the portrait.</summary>
     public static void AddPortrait(Control to, string? name, Rect2 place)
     {
         const int part = 176, above = 40, edge = 12;
         if (name == null)
             return;
-        var picture = Assets.Texture($"portraits/{name}.png");
+        Texture2D picture;
+        if (SmallFaces.TryGetValue(name, out var small))
+            picture = Assets.Texture($"portraits/small/{small}");
+        else
+        {
+            var whole = Assets.Texture($"portraits/{name}.png");
+            picture = new AtlasTexture { Atlas = whole, Region = new Rect2((whole.GetWidth() - part) / 2, above, part, part) };
+        }
         to.AddChild(new TextureRect
         {
-            Texture = new AtlasTexture { Atlas = picture, Region = new Rect2((picture.GetWidth() - part) / 2, above, part, part) },
+            Texture = picture, TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
             Position = place.Position + new Vector2(edge, edge), Size = place.Size - 2 * new Vector2(edge, edge),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = Control.MouseFilterEnum.Ignore,
         });
