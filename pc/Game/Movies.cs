@@ -1,0 +1,97 @@
+using Godot;
+
+namespace Langrisser.Game;
+
+/// <summary>
+/// The movies, by the original's numbers: 0 the opening, 1 before scenario 1, 2 to 16 and 26 in the story (0x060125BC).
+/// They lie in data/movies, made by tools/pcmovies.py; one that is not there is silently left out.
+/// </summary>
+public partial class Movies : CanvasLayer
+{
+    public const int Opening = 0, NewGame = 1;
+
+    /// <summary>Above everything else, also above the black of the story's fades.</summary>
+    const int Top = 20;
+    /// <summary>The original shows its movies on the whole television picture.</summary>
+    const float Shape = 4 / 3f;
+    /// <summary>0x060125BC: after the last picture the screen stays black for 21 pictures.</summary>
+    const double BlackAfter = 21 / 60.0;
+    /// <summary>0x0601004C fade_out(2) and fade_in(2), used around the title and the opening questions.</summary>
+    const double FadeTime = 2 * 8 / 60.0;
+
+    /// <summary>For checks: movies are also shown when nobody plays, with `--movies` after the script.</summary>
+    static readonly bool EvenAlone = OS.GetCmdlineUserArgs().Contains("--movies");
+
+    readonly TaskCompletionSource<bool> _done = new();
+    readonly bool _anyButton;
+
+    public Movies() : this(false) { }
+    Movies(bool anyButton) => (_anyButton, Layer) = (anyButton, Top);
+
+    static string PathOf(int number) => Assets.File($"movies/{number:D2}.ogv");
+
+    /// <summary>Shows a movie over everything and returns whether the player broke it off. The music ends with its beginning.</summary>
+    /// <param name="anyButton">The opening ends with any button, all others only with the start button: Enter or Escape.</param>
+    public static async Task<bool> Play(Node over, int number, bool anyButton = false)
+    {
+        Sounds.Hush();
+        Sounds.Music(-1);
+        if (Pace.Automatic && !EvenAlone || !File.Exists(PathOf(number)))
+            return false;
+        var screen = new Movies(anyButton);
+        over.AddChild(screen);
+        var player = screen.Fill(number);
+        player.Play();
+        bool broken = await screen._done.Task;
+        player.Stop();
+        player.Visible = false;
+        await Pace.Seconds(screen, BlackAfter);
+        screen.QueueFree();
+        return broken;
+    }
+
+    /// <summary>The picture goes dark, or comes back from it; the black goes away with what it covers.</summary>
+    public static async Task Fade(Control over, bool toBlack)
+    {
+        var curtain = Black();
+        over.AddChild(curtain);
+        var tween = curtain.CreateTween();
+        var (from, to) = toBlack ? (0f, 1f) : (1f, 0f);
+        curtain.Color = Colors.Black with { A = from };
+        tween.TweenProperty(curtain, "color:a", to, FadeTime);
+        await curtain.ToSignal(tween, Tween.SignalName.Finished);
+        if (!toBlack)
+            curtain.QueueFree();
+    }
+
+    static ColorRect Black()
+    {
+        var black = new ColorRect { Color = Colors.Black };
+        black.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        return black;
+    }
+
+    VideoStreamPlayer Fill(int number)
+    {
+        var back = Black();
+        AddChild(back);
+        var middle = new AspectRatioContainer { Ratio = Shape };
+        middle.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        back.AddChild(middle);
+        var player = new VideoStreamPlayer { Stream = new VideoStreamTheora { File = PathOf(number) }, Expand = true };
+        player.Finished += () => _done.TrySetResult(false);
+        middle.AddChild(player);
+        return player;
+    }
+
+    public override void _Input(InputEvent e)
+    {
+        if (e is not (InputEventKey { Keycode: not Key.F11 } or InputEventMouseButton))
+            return;
+        GetViewport().SetInputAsHandled();
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Enter or Key.KpEnter or Key.Escape }
+            || _anyButton && (Pace.IsConfirm(e) || e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.X }
+                or InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right }))
+            _done.TrySetResult(true);
+    }
+}

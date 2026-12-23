@@ -165,7 +165,8 @@ public partial class Director(Theatre stage) : Node
                 break;
             case Sound s: Sounds.Effect(s.Number); break;
             case Voice v: Sounds.Voice(v.Number); break;
-            default:                                    // movies and scenes of later scenarios
+            case Movie m: await Movies.Play(this, m.Number); break;
+            default:                                    // scenes of later scenarios
                 Missing.Add(show.GetType().Name);
                 break;
         }
