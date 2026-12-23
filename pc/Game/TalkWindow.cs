@@ -41,6 +41,10 @@ public partial class TalkWindow : Control
     /// <summary>Messages of the game show a portrait that does not speak.</summary>
     bool _still;
     double _silence;
+    /// <summary>At the fast text setting the lines come whole; so many are to be seen, and so long until the next.</summary>
+    int _lines;
+    double _lineWaits;
+    const double LineTime = 0x16 / 60.0;
     /// <summary>0x06013504: so long after letters and voice.</summary>
     const double AfterVoice = 0x16 / 60.0;
 
@@ -64,9 +68,24 @@ public partial class TalkWindow : Control
     internal static string? PictureOf(int scenario, int face) =>
         face > 0 && Faces.TryGetValue(scenario.ToString(), out var list) && face <= list.Length ? list[face - 1] : null;
 
+    string _whole = "";
+
+    /// <summary>Fast text: another line when its time has come. Whether some are still missing.</summary>
+    void NextLine(double delta)
+    {
+        var lines = _whole.Split('\n');
+        if (_letters >= int.MaxValue || (_lineWaits -= delta) > 0 && !Pace.Hurries)
+            return;
+        _lineWaits = LineTime;
+        if (++_lines >= lines.Length)
+            _letters = _text.GetTotalCharacterCount();
+        _text.Text = string.Join("\n", lines.Take(_lines));
+    }
+
     public bool IsReading => _read != null;
     /// <summary>Letters are still appearing.</summary>
-    public bool Speaking => Visible && _read != null && _letters < _text.GetTotalCharacterCount();
+    public bool Speaking => Visible && _read != null && !AllThere;
+    bool AllThere => Settings.Now.FastText ? _lines >= _whole.Split('\n').Length || _letters >= int.MaxValue : _letters >= _text.GetTotalCharacterCount();
 
     /// <summary>Shows one page and returns when the reader goes on.</summary>
     /// <param name="voiced">A voice goes with it (<see cref="Sounds.Voice"/> has been called).</param>
@@ -80,9 +99,10 @@ public partial class TalkWindow : Control
         _box.AddThemeStyleboxOverride("panel", Skin.Window((WindowColour)who.Colour));
         _name.Text = name;
         _name.Visible = name != "";
-        _text.Text = text;
+        _text.Text = _whole = text;
         _text.VisibleCharacters = 0;
-        _letters = _time = 0;
+        _letters = _time = _lineWaits = 0;
+        _lines = 0;
         (_eyes, _mouth) = (0, 0);
         Place();
         Visible = true;
@@ -112,10 +132,18 @@ public partial class TalkWindow : Control
         if (!Visible || _read == null)
             return;
         _time += delta;
-        _letters = Pace.Skipping ? int.MaxValue : _letters + delta * LettersPerSecond;
+        bool byLines = Settings.Now.FastText && _lines < _whole.Split('\n').Length && _letters < int.MaxValue && !Pace.Skipping;
+        if (byLines)
+            NextLine(delta);
+        else
+        {
+            _letters = Pace.Skipping ? int.MaxValue : _letters + delta * LettersPerSecond;
+            if (Settings.Now.FastText)
+                _text.Text = _whole;
+        }
         int all = _text.GetTotalCharacterCount();
-        bool speaking = _letters < all;
-        _text.VisibleCharacters = speaking ? (int)_letters : -1;
+        bool speaking = byLines && _lines < _whole.Split('\n').Length || !Settings.Now.FastText && _letters < all;
+        _text.VisibleCharacters = speaking && !byLines ? (int)_letters : -1;
         _next.Modulate = new Color(1, 1, 1, !speaking && !_voiced && _time % .55 < .3 ? 1 : 0);
         for (_faceTime += delta; _faceTime >= FaceTime; _faceTime -= FaceTime)
             Move(speaking && !_still);
@@ -171,7 +199,7 @@ public partial class TalkWindow : Control
         if (_read == null || !Pace.IsConfirm(e))
             return;
         GetViewport().SetInputAsHandled();
-        if (_letters < _text.GetTotalCharacterCount())
+        if (!AllThere)
             _letters = int.MaxValue;
         else if (!_voiced)
         {
@@ -203,6 +231,9 @@ public static class Pace
 
     public static bool IsCancel(InputEvent e) => e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true }
         or InputEventKey { Keycode: Key.Escape or Key.X, Pressed: true, Echo: false };
+
+    /// <summary>The button that takes back is held: walks and pauses of the text are shorter (0x0601A3A4, 0x0602CDCC).</summary>
+    public static bool Hurries => Input.IsKeyPressed(Key.X) || Input.IsMouseButtonPressed(MouseButton.Right);
 
     public static async Task Seconds(Node node, double seconds)
     {

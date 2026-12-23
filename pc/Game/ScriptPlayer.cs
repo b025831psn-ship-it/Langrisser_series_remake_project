@@ -37,7 +37,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -75,6 +75,11 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                     await Line((int)n[0]);
                     break;
                 case "read": await Read(); break;
+                case "put":             // stands somebody elsewhere: member by the numbers of "units", then the cell
+                    await Settle();
+                    var moved = game.Flow!.Battle.Units[(int)n[0] / 10][(int)n[0] % 10];
+                    (moved.X, moved.Y) = ((byte)n[1], (byte)n[2]);
+                    break;
                 case "units": ListUnits(); break;
                 case "spell": await ShowSpell((int)n[0], (int)n[1], (int)n[2], n.Length > 3); break;
                 case "strike": await Strike(rest); break;

@@ -14,12 +14,16 @@ public partial class Director(Theatre stage) : Node
 
     /// <summary>
     /// 0x0601A3A4, measured in the running original: a cell takes 4 pictures of 6 dots, only in the story 16 pictures of
-    /// 1.5 dots. The feet change every twelve dots, in the story every six.
+    /// 1.5 dots. The feet change every twelve dots, in the story every six. 0x06070F6C: faster at the fast game speed, and on the map while the button that takes back is held.
     /// </summary>
-    const double CellTime = 4 / 60.0, StoryCellTime = 16 / 60.0;
+    static double CellTime => (Settings.Now.FastWalk, Pace.Hurries) switch { (true, false) => 4, (true, true) => 2, (false, false) => 6, _ => 3 } / 60.0;
+    static double StoryCellTime => (Settings.Now.FastWalk ? 16 : 24) / 60.0;
     const int Strides = 2, StoryStrides = 4;
     const float DotsPerCell = 24;
     /// <summary>After a walk, and more between soldiers who follow their commander one after the other.</summary>
+    /// <summary>0x06028420, 0x0602857C: texts and time of the notices at the slow game speed.</summary>
+    const int Waiting = 132, Resting = 133;
+    const double NoticeTime = 0x16 / 60.0;
     const double WalkRest = 3 / 60.0, FollowerRest = 7 / 60.0;
     const double BannerTime = 0x7A / 60.0;
     /// <summary>How far from the middle of the view somebody may be before the view follows; closer for whoever talks.</summary>
@@ -57,7 +61,7 @@ public partial class Director(Theatre stage) : Node
     static bool? IsStory(Show show) => show switch
     {
         Say or AskYesNo or AskOfThree or Rules.Walk or EventFight or EventSpell or Camera or MoveCursor or Rules.Appear or Rules.Vanish or HideCursor or Rules.Fade => true,
-        PhaseBanner or Marched or FightScene or SpellCast or Recovered or Rules.LookAt or Summoned => false,
+        PhaseBanner or Marched or FightScene or SpellCast or Recovered or Waited or Rules.LookAt or Summoned => false,
         _ => (bool?)null,
     };
 
@@ -87,7 +91,7 @@ public partial class Director(Theatre stage) : Node
                     await Walk(w.Member, w.From, w.Way, story: true);
                 break;
             case Marched m:
-                if (!m.Follows)                             // 0x06028670: the cursor goes ahead to where he will stand
+                if (!m.Follows || !Settings.Now.FastWalk && Battle.Units.Any(u => u.Side != 1 && u.All.Contains(m.Member)))                             // 0x06028670: the cursor goes ahead to where he will stand
                 {
                     Scene.Poses[m.Member] = new Pose { Cell = new(m.From.X, m.From.Y) };
                     await GoTo(m.Way[^1], Comfort, rest: m.Member.IsCommander ? 6 / 60.0 : 3 / 60.0);
@@ -98,7 +102,16 @@ public partial class Director(Theatre stage) : Node
                 break;
             case Teleport { Kind: not TeleportKind.Vanish } t: await Flash([t.Target[0]]); break;
             case RiseAsVampire r: await Message($"{NameOf(r.Unit)}{Particle(r.Unit, "이", "가")}\n뱀파이어로 되살아났다!", r.Unit); break;
+            case Recovered { Rested: true, Members: [{ Unit.Side: not 1 } m] } r when !Settings.Now.FastWalk:
+                await stage.Hud.Notice(Texts.System(Resting), () => Recover(r));
+                break;
             case Recovered r: await Recover(r); break;
+            case Waited w:
+                if (Settings.Now.FastWalk)
+                    break;
+                await GoTo(new Cell(w.Unit[0].X, w.Unit[0].Y), Comfort);
+                await stage.Hud.Notice(Texts.System(Waiting), () => Pace.Seconds(this, NoticeTime));
+                break;
             case LookAt l:
                 await GoTo(new Cell(l.Unit[0].X, l.Unit[0].Y), Comfort);
                 break;

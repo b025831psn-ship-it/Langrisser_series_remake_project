@@ -29,7 +29,7 @@ public sealed class SpellPictures(Theatre stage)
             return;
         }
         var battle = stage.Scene.Battle;
-        if (Scenes ?? Settings.Load().FightScenes)
+        if (Scenes ?? Settings.Now.FightScenes)
         {
             if (_scene == null)
             {

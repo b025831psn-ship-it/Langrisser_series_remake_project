@@ -7,12 +7,15 @@ namespace Langrisser.Game;
 /// A window of the original's preparations, filled tile by tile like there: places are tiles of 8 dots counted from the
 /// window's own corner. What it shows is drawn anew by `draw` whenever <see cref="Fresh"/> asks for it.
 /// </summary>
-public partial class Sheet(int column, int row, int across, int down, Action<Sheet> draw, bool solid = false) : Control
+public partial class Sheet(float column, float row, int across, int down, Action<Sheet> draw, bool solid = false) : Control
 {
     public Sheet() : this(0, 0, 1, 1, _ => { }) { }
 
     public const int Dot = 4, Tile = Letters.Dots * Dot, Large = 16 * Dot, Small = 8 * Dot;
     static readonly Color Pale = new(1, 1, 1, .45f);
+
+    /// <summary>A tile's side on the screen: over a map windows are as large as those of the battle.</summary>
+    public int Side { get; init; } = Tile;
 
     readonly PanelContainer _box = Skin.Panel(WindowColour.Player);
     readonly Control _signs = new() { MouseFilter = MouseFilterEnum.Ignore, TextureFilter = TextureFilterEnum.Nearest };
@@ -25,13 +28,13 @@ public partial class Sheet(int column, int row, int across, int down, Action<She
         set
         {
             _column = value;
-            Position = new Vector2(value, row) * Tile;
+            Position = new Vector2(value, row) * Side;
         }
     }
 
     public override void _Ready()
     {
-        (Column, Size) = (_column, new Vector2(across, down) * Tile);
+        (Column, Size) = (_column, new Vector2(across, down) * Side);
         MouseFilter = MouseFilterEnum.Ignore;
         // the original has one layer for all windows: under this one only the map is seen
         AddChild(new ColorRect
@@ -52,7 +55,7 @@ public partial class Sheet(int column, int row, int across, int down, Action<She
         {
             draw(this);
             if (Pointer is { } at)
-                _signs.DrawTextureRect(Mark, new Rect2(at * Tile, new Vector2(Tile, 2 * Tile)), false);
+                _signs.DrawTextureRect(Mark, new Rect2(at * Side, new Vector2(Side, 2 * Side)), false);
         };
         AddChild(_signs);
     }
@@ -76,17 +79,17 @@ public partial class Sheet(int column, int row, int across, int down, Action<She
 
     // ------------------------------------------------------------ what stands in it
 
-    public void Write(string text, float x, float y, int size = Large, bool pale = false, bool right = false)
+    public void Write(string text, float x, float y, int size = Large, bool pale = false, bool right = false, Color? colour = null)
     {
-        var at = new Vector2(x, y) * Tile + new Vector2(0, size * .84f + 2);
+        var at = new Vector2(x, y) * Side + new Vector2(0, size * .84f + 2);
         if (right)
             at.X -= Skin.Font.GetStringSize(text, fontSize: size).X;
         _signs.DrawString(Skin.Font, at + new Vector2(2, 2), text, fontSize: size, modulate: pale ? Colors.Transparent : Colors.Black);
-        _signs.DrawString(Skin.Font, at, text, fontSize: size, modulate: pale ? Pale : Colors.White);
+        _signs.DrawString(Skin.Font, at, text, fontSize: size, modulate: pale ? Pale : colour ?? Colors.White);
     }
 
     public void Sign(int tile, float x, float y, Letters.Ink ink = Letters.Ink.Green) =>
-        Letters.Draw(_signs, tile, new Vector2(x, y) * Tile, Tile, ink);
+        Letters.Draw(_signs, tile, new Vector2(x, y) * Side, Side, ink);
 
     public void Signs(float x, float y, Letters.Ink ink, params int[] tiles)
     {
@@ -125,7 +128,7 @@ public partial class Sheet(int column, int row, int across, int down, Action<She
 
     /// <summary>24 x 24 dots.</summary>
     public void Figure(Texture2D picture, float x, float y) =>
-        _signs.DrawTextureRect(picture, new Rect2(new Vector2(x, y) * Tile, new Vector2(3, 3) * Tile), false);
+        _signs.DrawTextureRect(picture, new Rect2(new Vector2(x, y) * Side, new Vector2(3, 3) * Side), false);
 
     static readonly Dictionary<int, Texture2D> Things = [];
 
@@ -136,23 +139,23 @@ public partial class Sheet(int column, int row, int across, int down, Action<She
             return;
         if (!Things.TryGetValue(item, out var picture))
             Things[item] = picture = Assets.Texture($"icons/{(item < 14 ? item - 1 : item == 18 ? 16 : item - 2):D2}.png");
-        _signs.DrawTextureRect(picture, new Rect2(new Vector2(x, y) * Tile, new Vector2(2, 2) * Tile), false);
+        _signs.DrawTextureRect(picture, new Rect2(new Vector2(x, y) * Side, new Vector2(2, 2) * Side), false);
     }
 
     static Texture2D? _cells;
 
     public void Gauge(Unit u, int needed, float x, float y) =>
-        StatusBar.DrawGauge(_signs, _cells ??= Assets.Texture("screen/cells.png"), u, needed, new Vector2(x, y) * Tile, Tile);
+        StatusBar.DrawGauge(_signs, _cells ??= Assets.Texture("screen/cells.png"), u, needed, new Vector2(x, y) * Side, Side);
 
     public void Shade(float x, float y, float wide, float high) =>
-        _signs.DrawRect(new Rect2(new Vector2(x, y) * Tile, new Vector2(wide, high) * Tile), new Color(.03f, 0, .2f, .6f));
+        _signs.DrawRect(new Rect2(new Vector2(x, y) * Side, new Vector2(wide, high) * Side), new Color(.03f, 0, .2f, .6f));
 
     // ------------------------------------------------------------ choosing a line
 
     public const int Cancelled = -1, Next = -2;
 
     /// <summary>What can be chosen: `Rows` lines on a page from `Row` on, `Step` tiles apart, the pointer in tile `Column`.</summary>
-    public sealed record Lines(int Column, int Row, int Count, int Step = 2, int PerPage = 99)
+    public sealed record Lines(int Column, int Row, int Count, float Step = 2, int PerPage = 99)
     {
         public int Pages => Math.Max(1, (Count + PerPage - 1) / PerPage);
         public int On(int page) => Math.Min(PerPage, Count - page * PerPage);
@@ -203,7 +206,7 @@ public partial class Sheet(int column, int row, int across, int down, Action<She
 
     int? LineAt(Vector2 point)
     {
-        var at = (point - GlobalPosition) / Tile;
+        var at = (point - GlobalPosition) / Side;
         if (_lines == null || at.X < 0 || at.X > across || at.Y < _lines.Row)
             return null;
         int i = (int)((at.Y - _lines.Row) / _lines.Step);

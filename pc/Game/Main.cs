@@ -44,9 +44,9 @@ public partial class Main : Node
         if (Script.FromCommandLine() is { } script)
             AddChild(new ScriptPlayer(this, script));
         AddChild(new Sounds());
-        var settings = Settings.Load();
+        var settings = Settings.Now;
         (Sounds.Volume, StageView.Rich) = (settings.Volume, settings.Rich && StageView.Rich);
-        Sounds.Choice = settings.Sound ?? new();
+        Sounds.Choice = settings.Sound;
         Run();
     }
 
@@ -221,7 +221,7 @@ public partial class Main : Node
             nodes.TreeExiting += part.QueueFree;
         }
         _theatre = new Theatre(scene, _texts, overlay, hud, talk, fights, windows, curtain, () => _view);
-        var director = new Director(_theatre) { FightScenes = Settings.Load().FightScenes };
+        var director = new Director(_theatre) { FightScenes = Settings.Now.FightScenes };
         nodes.AddChild(director);
         var hero = battle.Units[0][0];
         _view.Focus(new Vector2(hero.X + .5f, hero.Y - 2));

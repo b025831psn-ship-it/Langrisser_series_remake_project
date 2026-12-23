@@ -3,7 +3,10 @@ namespace Langrisser.Rules;
 /// <summary>"Turn n", or that the enemy's phase begins.</summary>
 public sealed record PhaseBanner(Phase Phase, int Turn) : Show;
 /// <summary>Soldiers who recovered beside their commander, or a commander who rested.</summary>
-public sealed record Recovered(IReadOnlyList<Member> Members, IReadOnlyList<int> HpBefore) : Show;
+/// <param name="Rested">By an order, not at the beginning of a phase.</param>
+public sealed record Recovered(IReadOnlyList<Member> Members, IReadOnlyList<int> HpBefore, bool Rested = false) : Show;
+/// <summary>A unit of the computer's did nothing; the original only tells so at the slow game speed.</summary>
+public sealed record Waited(Unit Unit) : Show;
 /// <summary>The view goes to a unit of the computer's that begins to act.</summary>
 public sealed record LookAt(Unit Unit) : Show;
 /// <summary>A figure walked along a way; the last cell is where it stands now.</summary>
@@ -162,7 +165,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     {
         int before = u[0].Hp;
         Turns.Rest(u);
-        yield return new Recovered([u[0]], [before]);
+        yield return new Recovered([u[0]], [before], Rested: true);
     }
 
     /// <summary>What happens between two actions: the defeated leave the map and levels rise.</summary>
@@ -249,13 +252,17 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
                 continue;
             foreach (var show in Settle())
                 yield return show;
+            bool waits = true;
             foreach (var order in Ai.Act(battle, unit, troopsOnly: side == 1))
             {
+                waits &= order is BeginOrder;
                 foreach (var show in CarryOut(order).Concat(Settle()))
                     yield return show;
                 if (Over)
                     yield break;
             }
+            if (waits)
+                yield return new Waited(unit);
         }
         if (!Over)
             Turns.MakeReady(battle);

@@ -94,79 +94,16 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
     /// <summary>The player chose to go on from here instead; the running battle is to be left.</summary>
     public SavedGame? Loaded { get; private set; }
 
-    /// <summary>0x0603C624. True if the turn is to end.</summary>
+    /// <summary>True if the turn is to end.</summary>
     Task<bool> OpenMenu() => InWindows(async () =>
     {
-        const int column = 5, row = 4, across = 16;
-        int line = 0;
-        while (true)
-            switch (line = await OrderWindows.Ask(stage.Windows, ["저장", "불러오기", "승리 조건", "게임 설정", "페이즈 종료"], column, row, across, line))
-            {
-                case 0: await Saves.Report(stage.Windows, Saves.Write(Saves.InBattle, now())); break;
-                case 1:
-                    Loaded = await Saves.AskLoad(stage.Windows, stage.Texts, Battle.Tables);
-                    if (Loaded != null)
-                        return true;
-                    break;
-                case 2: await stage.Windows.Tell(Objectives(stage.Texts), seconds: 0); break;
-                case 3: await ChangeSettings(); break;
-                case 4: return true;
-                default: return false;
-            }
+        var menu = new MapMenu(stage, Battle, flow, director, now);
+        stage.Windows.AddChild(menu);
+        bool ends = await menu.Run();
+        Loaded = menu.Loaded;
+        menu.QueueFree();
+        return ends;
     });
-
-    async Task ChangeSettings()
-    {
-        int line = 0;
-        while (true)
-        {
-            line = await stage.Windows.Ask("게임 설정", [new($"전투 장면: {(director.FightScenes ? "보기" : "끄기")}"),
-                new($"소리 크기: {(Sounds.Volume == 0 ? "끔" : Sounds.Volume + "%")}"), new($"화질: {(StageView.Rich ? "높음" : "보통")}"),
-                new("음악과 음성", Enabled: Sounds.HasFx), new("게임 끝내기")], start: line);
-            switch (line)
-            {
-                case 0: flow.FightScenes = director.FightScenes = !director.FightScenes; break;
-                case 1: Sounds.Volume = Sounds.Volume == 0 ? 100 : Sounds.Volume - 25; break;
-                case 2: StageView.Rich = !StageView.Rich; break;
-                case 3: await ChangeSounds(); break;
-                case 4 when await stage.Windows.Ask("정말 끝내시겠습니까?\n이번 턴의 처음은 자동으로 저장되어 있습니다.", "끝내기", "계속하기") == 0:
-                    Main.Leave(stage.Hud.GetTree());
-                    break;
-                case Menu.Cancelled: return;
-            }
-            new Settings(director.FightScenes, Sounds.Volume, StageView.Rich, Sounds.Choice).Save();
-        }
-    }
-
-    /// <summary>The recordings of both releases are there to choose (the user's wish, 2026-12-24).</summary>
-    async Task ChangeSounds()
-    {
-        int line = 0;
-        while (true)
-        {
-            var now = Sounds.Choice;
-            line = await stage.Windows.Ask("음악과 음성", [new($"음악: {Release(now.FxMusic)}"), new($"대화 음성: {Release(now.FxVoices)}"),
-                new($"마법 외치기: {(now.SpellCalls ? "PC-FX판" : "없음(원작)")}")], start: line);
-            switch (line)
-            {
-                case 0: Sounds.Choice = now with { FxMusic = !now.FxMusic }; break;
-                case 1: Sounds.Choice = now with { FxVoices = !now.FxVoices }; break;
-                case 2: Sounds.Choice = now with { SpellCalls = !now.SpellCalls }; break;
-                case Menu.Cancelled: return;
-            }
-        }
-
-        static string Release(bool fx) => fx ? "PC-FX판" : "새턴판";
-    }
-
-    /// <summary>The lines of the goals; empty places in the original's table are skipped.</summary>
-    public static string Objectives(Texts texts)
-    {
-        const int won = 1, lost = 2, hero = 3, first = 4, last = 8;
-        string Lines(params int[] n) => string.Join("\n", n.Select(i => texts.Line("objectives", i)).Where(l => l.Trim() != ""));
-        // 0x0603BDE8: 1, a, a+1, a+2, 2, 3, a+3, a+4 with a = 4
-        return Lines(won, first, first + 1, first + 2) + "\n\n" + Lines(lost, hero, last - 1, last);
-    }
 
     // ------------------------------------------------------------ one figure
 

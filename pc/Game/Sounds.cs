@@ -186,7 +186,7 @@ public partial class Sounds : Node
     public static void Scream(Member m, GameTables tables)
     {
         const int byteOfVoice = 17, second = 200, voices = 20, none = 19;
-        if (_here?._table is not { } table)
+        if (_here?._table is not { } table || Settings.Now.FastFights)
             return;
         int id = !m.IsCommander ? 0 : m.Unit.Id >= second ? m.Unit.Id - second : m.Unit.Id;
         int type = tables.Class(m.Class, byteOfVoice);
@@ -202,7 +202,7 @@ public partial class Sounds : Node
         if (_here is not { } here)
             return;
         here._voice.Stop();
-        if (number == NoVoice || Pace.Skipping)
+        if (number == NoVoice || Pace.Skipping || !Settings.Now.Voices)
             return;
         string file = $"voice/v{number:D4}.ogg";
         if (((Choice.FxVoices ? here.Load(Fx + file) : null) ?? here.Load(file)) is not { } stream)

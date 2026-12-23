@@ -3,42 +3,57 @@ using Langrisser.Rules;
 
 namespace Langrisser.Game;
 
-/// <summary>0x0603D534: between two scenarios; three places to save in, as often as one likes, and the way on.</summary>
-public partial class SaveScreen(SaveData save, Texts texts, GameTables tables) : WholeScreen(BackdropOf(save?.Scenario ?? 1))
+/// <summary>Three numbered places and one more line on a picture: what the screens for saving and loading have in common.</summary>
+public abstract partial class SlotScreen(int scenario, Texts texts, GameTables tables) : WholeScreen(BackdropOf(scenario))
 {
-    public SaveScreen() : this(null!, null!, null!) { }
+    protected const int RowsApart = 3, Numbers = 6, Titles = 10;
 
-    const int Places = 3, First = 12, RowsApart = 3;
+    /// <summary>What stands in a line of the screen: a saved game's place with its number, or only words.</summary>
+    protected readonly record struct Slot(int Place, int Number, float Row, string? Words = null);
 
-    readonly TextureRect _pointer = Skin.Picture(Skin.Mark(pointer: true, large: true), new Vector2(40, 80));
+    readonly TextureRect _pointer = Skin.Picture(Skin.Mark(pointer: true, large: true), new Vector2(Tile, 2 * Tile));
     readonly List<Control> _lines = [];
-    int _at;
     TaskCompletionSource<int>? _chosen;
+    protected int At { get; private set; }
+    protected Texts Texts => texts;
 
     /// <summary>0x0603D4C8: the picture goes with the scenario.</summary>
-    static string BackdropOf(int scenario) => scenario switch
+    protected static string BackdropOf(int scenario) => scenario switch
     {
         < 0x25 => "02", < 0x38 => "03", < 0x42 => "01", < 0x47 => "04", < 0x49 => "02", < 0x4F => "03", < 0x5D => "00", _ => "05",
+    };
+
+    protected abstract IReadOnlyList<Slot> Slots { get; }
+    /// <summary>The word above, in the original's own letters.</summary>
+    protected abstract int Heading { get; }
+
+    /// <summary>One of the serif letters of 0x0603E308.</summary>
+    static TextureRect Letters(int x, int y, int wide) => new()
+    {
+        Texture = new AtlasTexture { Atlas = Assets.Texture("screen/save_letters.png"), Region = new Rect2(x, y, wide, 16) },
+        Size = new Vector2(wide, 16) * Dot, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, TextureFilter = TextureFilterEnum.Nearest,
+        MouseFilter = MouseFilterEnum.Ignore,
     };
 
     public override void _Ready()
     {
         base._Ready();
-        var title = Write(Page, "SAVE", 0, 5, LargeText);
-        title.Size = new Vector2(Page.Size.X, title.Size.Y);
-        title.HorizontalAlignment = HorizontalAlignment.Center;
+        var heading = Letters(0, 16 * Heading, 64);
+        heading.Position = new Vector2(16, 5) * Tile;
+        Page.AddChild(heading);
         Page.AddChild(_pointer);
+        At = Math.Max(0, Slots.ToList().FindIndex(s => s.Place == Saves.InBattle && Saves.Read(s.Place) != null));
         Fill();
     }
 
-    void Fill()
+    protected void Fill()
     {
         _lines.ForEach(l => l.QueueFree());
         _lines.Clear();
-        for (int i = 0; i <= Places; i++)
+        foreach (var slot in Slots)
         {
-            int n = i;
-            var line = new Control { Position = new Vector2(4, First + RowsApart * i - .4f) * Tile, Size = new Vector2(32, RowsApart) * Tile };
+            int n = _lines.Count;
+            var line = new Control { Position = new Vector2(4, slot.Row - .5f) * Tile, Size = new Vector2(32, RowsApart) * Tile };
             line.MouseEntered += () => MoveTo(n);
             line.GuiInput += e =>
             {
@@ -47,29 +62,33 @@ public partial class SaveScreen(SaveData save, Texts texts, GameTables tables) :
             };
             Page.AddChild(line);
             _lines.Add(line);
-            if (i == Places)
+            const float inset = .5f;
+            if (slot.Words != null)
             {
-                Write(line, "다음 시나리오로", 2, .4f, LargeText);
+                Write(line, slot.Words, Numbers - 4, inset, LargeText);
                 continue;
             }
-            Write(line, $"{i + 1}", 2, .4f, LargeText);
-            if (Saves.Read(Saves.FirstBetween + i) is not { } game)
-                Write(line, "데이터가 없습니다", 6, .4f, LargeText);
-            else
+            if (slot.Number > 0)
             {
-                string chapter = $"{tables.Chapter(game.Save.Scenario)}장 ";
-                Write(line, chapter, 6, .4f, LargeText);
-                Write(line, $"『{texts.Title(game.Save.Scenario)}』", 6 + Skin.Font.GetStringSize(chapter, fontSize: LargeText).X / Tile, .4f,
-                    LargeText, Skin.Yellow);
+                var number = Letters(16 * (slot.Number - 1), 32, 16);
+                number.Position = new Vector2(Numbers - 4, inset) * Tile;
+                line.AddChild(number);
+            }
+            var game = Saves.Read(slot.Place);
+            float x = (slot.Number > 0 || game == null ? Titles : Numbers) - 4;
+            foreach (var (text, colour) in Saves.Describe(slot.Place, game, texts, tables))
+            {
+                Write(line, text, x, inset, LargeText, colour);
+                x += Skin.Font.GetStringSize(text, fontSize: LargeText).X / Tile;
             }
         }
-        MoveTo(_at);
+        MoveTo(At);
     }
 
-    void MoveTo(int i)
+    protected virtual void MoveTo(int i)
     {
-        _at = i;
-        _pointer.Position = _lines[i].Position + new Vector2(Tile * .7f, 0);
+        At = i;
+        _pointer.Position = _lines[i].Position + new Vector2(1, .5f) * Tile;
         _pointer.Size = _pointer.CustomMinimumSize;
     }
 
@@ -82,38 +101,70 @@ public partial class SaveScreen(SaveData save, Texts texts, GameTables tables) :
 
     public override void _Input(InputEvent e)
     {
-        if (_chosen == null || e is not InputEventKey { Pressed: true } key)
+        if (_chosen is not { Task.IsCompleted: false })
             return;
-        int by = key.Keycode switch { Key.Up or Key.W => -1, Key.Down or Key.S => 1, _ => 0 };
-        if (by != 0)
+        if (MayCancel && Pace.IsCancel(e))
+        {
+            Sounds.Effect(Sounds.Cancel);
+            _chosen.TrySetResult(-1);
+        }
+        else if (e is not InputEventKey { Pressed: true } key)
+            return;
+        else if (key.Keycode switch { Key.Up or Key.W => -1, Key.Down or Key.S => 1, _ => 0 } is not 0 and var by)
         {
             Sounds.Effect(Sounds.Choose);
-            MoveTo((_at + by + _lines.Count) % _lines.Count);
+            MoveTo((At + by + _lines.Count) % _lines.Count);
         }
         else if (Pace.IsConfirm(e))
-            Decide(_at);
+            Decide(At);
         else
             return;
         GetViewport().SetInputAsHandled();
     }
 
+    protected virtual bool MayCancel => false;
+
+    /// <summary>The line; -1 for going back.</summary>
+    protected async Task<int> Choose()
+    {
+        _chosen = new();
+        int answer = await _chosen.Task;
+        _chosen = null;
+        return answer;
+    }
+
+    protected (PanelContainer Box, Label Text) Notice(int row, string text)
+    {
+        var box = Window(11, row, 18, 4);
+        var label = Skin.Label(text, null, 48);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        box.AddChild(label);
+        return (box, label);
+    }
+}
+
+/// <summary>0x0603D534: between two scenarios; three places to save in, as often as one likes, and the way on.</summary>
+public partial class SaveScreen(SaveData save, Texts texts, GameTables tables) : SlotScreen(save?.Scenario ?? 1, texts, tables)
+{
+    public SaveScreen() : this(null!, null!, null!) { }
+
+    protected override int Heading => 0;
+    protected override IReadOnlyList<Slot> Slots { get; } =
+        [.. Enumerable.Range(0, Saves.Between).Select(i => new Slot(Saves.FirstBetween + i, i + 1, 12 + RowsApart * i)), new(0, 0, 21, "다음 시나리오로")];
+
     public async Task Run()
     {
+        const int saving = 137, saved = 88;
         Sounds.Music(Sounds.MusicSettled);
         await Lighten(2);
         while (true)
         {
-            _chosen = new();
-            int answer = Pace.Skipping ? Places : await _chosen.Task;
-            _chosen = null;
-            if (answer == Places)
+            int answer = Pace.Skipping ? Saves.Between : await Choose();
+            if (answer == Saves.Between)
                 break;
-            var box = Window(11, 20, 18, 4);
-            var label = Skin.Label(texts.System(137), null, 48);
-            label.VerticalAlignment = VerticalAlignment.Center;
-            box.AddChild(label);
+            var (box, label) = Notice(20, Texts.System(saving));
             await Pictures(2);
-            label.Text = Saves.Write(Saves.FirstBetween + answer, SavedGame.Of(save, DateTime.Now)) ? texts.System(88) : "저장하지 못했습니다.";
+            label.Text = Saves.Write(Saves.FirstBetween + answer, SavedGame.Of(save, DateTime.Now)) ? Texts.System(saved) : "저장하지 못했습니다.";
             var reader = new Reader { AlsoCancel = true };
             AddChild(reader);
             await reader.Done;
@@ -123,5 +174,48 @@ public partial class SaveScreen(SaveData save, Texts texts, GameTables tables) :
             Fill();
         }
         await Darken(2);
+    }
+}
+
+/// <summary>
+/// 0x0603D9B4: from the title; first the game that was left in a battle, then the three places. Above them is the turn's
+/// beginning, which only this version saves by itself.
+/// </summary>
+public partial class LoadScreen(Texts texts, GameTables tables) : SlotScreen(1, texts, tables)
+{
+    public LoadScreen() : this(null!, null!) { }
+
+    protected override int Heading => 1;
+    protected override bool MayCancel => true;
+    protected override IReadOnlyList<Slot> Slots { get; } =
+    [
+        .. Saves.Read(Saves.Automatic) != null ? new Slot[] { new(Saves.Automatic, 0, 9) } : [],
+        new(Saves.InBattle, 0, 12),
+        .. Enumerable.Range(0, Saves.Between).Select(i => new Slot(Saves.FirstBetween + i, i + 1, 15 + RowsApart * i)),
+    ];
+
+    protected override void MoveTo(int i)
+    {
+        base.MoveTo(i);
+        if (Saves.Read(Slots[i].Place) is { } game)
+            Backdrop = BackdropOf(game.Save.Scenario);
+    }
+
+    /// <summary>Null if the player goes back to the title.</summary>
+    public async Task<SavedGame?> Run()
+    {
+        const int loading = 138;
+        await Lighten(2);
+        SavedGame? game = null;
+        while (game == null && await Choose() is >= 0 and var answer)
+            if (Saves.Read(Slots[answer].Place) is { } there && Main.Playable(there.Save.Scenario))
+                game = there;
+        if (game != null)
+        {
+            Notice(23, Texts.System(loading));
+            await Pictures(18);
+        }
+        await Darken(2);
+        return game;
     }
 }

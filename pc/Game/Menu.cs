@@ -76,9 +76,35 @@ public partial class Menu : PanelContainer
 
     public override void _Ready()
     {
-        _pointer.Position = _large ? new Vector2(-6, 0) : new Vector2(6, -2);
+        _pointer.Position = _large ? new Vector2(-6, 0) : new Vector2(6, HasThemeStyleboxOverride("panel") && CustomMinimumSize.X > 0 ? 2 : -2);
         _pointer.SetSize(_large ? 2 * PointerSize : PointerSize);
         MoveTo(Math.Clamp(_at, 0, Math.Max(0, _choices.Count - 1)));
+    }
+
+    /// <summary>The small green window on the title picture (0x06010690), in dots of that picture.</summary>
+    public Menu DressForTitle()
+    {
+        const int dot = 4, across = 75, row = 42, text = 8 * dot, left = 18 * dot;
+        AddThemeStyleboxOverride("panel", Skin.TitleWindow(dot));
+        CustomMinimumSize = new Vector2(across * dot, 0);
+        ((VBoxContainer)GetChild(0)).AddThemeConstantOverride("separation", 0);
+        var empty = new StyleBoxEmpty { ContentMarginLeft = left - 5 * dot };
+        foreach (var b in _buttons)
+        {
+            foreach (var state in new[] { "normal", "disabled", "focus", "hover", "pressed", "hover_pressed" })
+                b.AddThemeStyleboxOverride(state, empty);
+            b.AddThemeFontSizeOverride("font_size", text);
+            b.CustomMinimumSize = new Vector2(0, row);
+            var shadow = Skin.Label(b.Text, new Color(.1f, 0, .12f), text);
+            (shadow.ShowBehindParent, shadow.VerticalAlignment) = (true, VerticalAlignment.Center);
+            shadow.Position = new Vector2(left - 5 * dot + dot, dot);
+            shadow.CustomMinimumSize = new Vector2(0, row);
+            b.AddChild(shadow);
+            if (!b.Disabled)
+                b.Material = new ShaderMaterial { Shader = Skin.TitleLetters };
+        }
+        _pointer.SelfModulate = new Color(1, .25f, .3f);
+        return this;
     }
 
     void MoveTo(int i)

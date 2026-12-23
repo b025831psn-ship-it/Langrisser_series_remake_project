@@ -65,7 +65,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         _panel.Visible = true;
         void Cry(Member m)
         {
-            if (!story && HasCry(m.Unit))
+            if (!story && !Settings.Now.FastFights && HasCry(m.Unit))
                 Sounds.Effect((int)FightSound.Cry);
         }
         if (!stage.Split)

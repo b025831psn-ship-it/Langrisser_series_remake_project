@@ -21,7 +21,12 @@ public partial class WholeScreen : ColorRect
     protected WholeScreen(string backdrop)
     {
         Color = Colors.Black;
-        _picture.Texture = Assets.Texture($"backdrops/{backdrop}.png");
+        Backdrop = backdrop;
+    }
+
+    protected string Backdrop
+    {
+        set => _picture.Texture = Assets.Texture($"backdrops/{value}.png");
     }
 
     public WholeScreen() : this("13") { }

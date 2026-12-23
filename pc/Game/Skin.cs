@@ -68,6 +68,40 @@ public static class Skin
         return ImageTexture.CreateFromImage(mark);
     }
 
+    /// <summary>White above, green below.</summary>
+    public static Shader TitleLetters { get; } = new()
+    {
+        Code = """
+            shader_type canvas_item;
+            varying float y;
+            void vertex() { y = VERTEX.y; }
+            void fragment() { COLOR.rgb = y < 16.0 ? vec3(.85, .92, .88) : y < 24.0 ? vec3(.53, .94, .53) : vec3(.35, .75, .38); }
+            """,
+    };
+
+    /// <summary>The window of the title's menu: a green line of one dot, a darker one inside it, small stars at the corners.</summary>
+    public static StyleBoxTexture TitleWindow(int dot)
+    {
+        const int side = 16, corner = 5;
+        Color light = new(.53f, .94f, .53f), dark = new(.16f, .35f, .19f), white = new(.85f, .92f, .88f), blue = new(0, .2f, .31f);
+        var image = Image.CreateEmpty(side, side, false, Image.Format.Rgba8);
+        for (int y = 0; y < side; y++)
+            for (int x = 0; x < side; x++)
+            {
+                int a = Math.Min(x, side - 1 - x), b = Math.Min(y, side - 1 - y), edge = Math.Min(a, b), other = Math.Max(a, b);
+                image.SetPixel(x, y, (edge, other) switch
+                {
+                    (0, 0) => Colors.Transparent, (0, 2) => dark, (2, 2) => blue, (_, 2) when other == 2 => white,
+                    (0, _) => light, (1, 1) => dark, (1, 3) or (2, 3) => dark, (1, _) => dark, _ => blue,
+                });
+            }
+        image.Resize(side * dot, side * dot, Image.Interpolation.Nearest);
+        var box = new StyleBoxTexture { Texture = ImageTexture.CreateFromImage(image) };
+        box.SetTextureMarginAll(corner * dot);
+        box.SetContentMarginAll(corner * dot - dot);
+        return box;
+    }
+
     static bool Inside(int x, int y) => x is > 6 and < 17 && y is > 6 and < 17;
 
     public static Theme MakeTheme()

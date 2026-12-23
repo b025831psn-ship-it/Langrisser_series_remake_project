@@ -114,7 +114,32 @@ def screen(files, out):
             part.putdata([inks[d] + (255,) if d else (0, 0, 0, 0) for d in dots[i * width * height:(i + 1) * width * height]])
             image.paste(part, (i * width, 0))
         image.save(f"{folder}/{name}.png")
+    save_letters(game, entries, common).save(f"{folder}/save_letters.png")
     return "letters, status bar, cursor, pictures over the map"
+
+
+def save_letters(game, entries, common):
+    """The serif letters of the save screens (0x0603E308): SAVE, below it LOAD, below that 1 2 3, each figure 16 x 16 dots."""
+    cells = b"".join(d[4 + 32 * struct.unpack_from(">H", d)[0]:].ljust(0x2000, b"\0") for d in (decompress(entries[n])[0] for n in (1, 0x1B, 0x1C)))
+    pack = lg.archive(game.file("MAP.DAT"))
+    sheet = Image.new("RGBA", (64, 48))
+
+    def put(entry, left, top, across, x, y):
+        places = decompress(pack[entry])[0]
+        wide = places[0]
+        for i in range(2 * across):
+            column, row = i % across, i // across
+            cell = struct.unpack_from(">H", places, 2 + 2 * ((top + row) * wide + left + column))[0] & 0x3FF
+            for k, b in enumerate(cells[32 * cell:32 * cell + 32]):
+                for half, ink in enumerate((b >> 4, b & 15)):
+                    if ink:
+                        sheet.putpixel((x + 8 * column + 2 * (k % 4) + half, y + 8 * row + k // 4), common[ink] + (255,))
+
+    put(1, 0, 0, 8, 0, 0)
+    put(3, 0, 0, 8, 0, 16)
+    for n in range(3):
+        put(2, 0, 3 * n, 2, 16 * n, 32)
+    return sheet
 
 
 def saturn_map(files, out, number):

@@ -16,9 +16,11 @@ public partial class Windows : Control
 
     /// <param name="near">Where the window should open; without it, in the middle.</param>
     public async Task<int> Ask(string title, IReadOnlyList<Choice> choices, bool mayCancel = true, Vector2? near = null,
-        WindowColour colour = WindowColour.Player, int start = 0, Action<int>? moved = null, bool quiet = false)
+        WindowColour colour = WindowColour.Player, int start = 0, Action<int>? moved = null, bool quiet = false, bool onTitle = false)
     {
         var menu = new Menu(choices, title, mayCancel, colour, start);
+        if (onTitle)
+            menu.DressForTitle();
         if (moved != null)
             menu.Moved += moved;
         await Open(menu, near, quiet);

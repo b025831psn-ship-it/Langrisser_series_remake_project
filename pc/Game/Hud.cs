@@ -29,6 +29,19 @@ public partial class Hud(MapScene scene, Texts texts) : Control
 
     public void Point(Cell cell) => _bar.Point(cell);
 
+    /// <summary>0x0602857C: a small window for as long as something takes.</summary>
+    public async Task Notice(string text, Func<Task> meanwhile)
+    {
+        var box = Skin.Panel(WindowColour.Player);
+        var label = Skin.Label(text, null, OrderWindows.LargeText * 3 / 4);
+        (label.HorizontalAlignment, label.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
+        box.AddChild(label);
+        AddChild(box);
+        OrderWindows.Place(box, 14, 6, 12, 4);
+        await meanwhile();
+        box.QueueFree();
+    }
+
     /// <summary>0x0603C864, 0x0603C9A8: a window of 4 tiles' height in the middle.</summary>
     /// <param name="across">Its width in tiles.</param>
     public async Task Banner(string text, int across, double seconds)
