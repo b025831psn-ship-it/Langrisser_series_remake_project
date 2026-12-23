@@ -150,7 +150,8 @@ public partial class Director(Theatre stage) : Node
             case WhiteScreen w: await White(w.On, w.Frames / 60.0); break;
             case ShakeScreen: Sounds.Effect(SpellPictures.SoundOf(Spells.Earthquake)); await Shake(); break;
             case Wait w: await Pace.Seconds(this, w.Frames / 60.0); break;
-            case CursorFollow or RedrawUnits or Turn: break;
+            case CursorFollow f: _follows = f.Follows; break;
+            case RedrawUnits or Turn: break;
 
             // what was gained
             case ItemGained i:
@@ -222,15 +223,18 @@ public partial class Director(Theatre stage) : Node
         {
             if (at != Scene.Cursor)
                 stage.Talk.Close();
+            bool follows = _follows;
+            _follows = true;            // the speaker is always seen above the window
             await GoTo(at, TalkComfort, (TalkWindow.Covered - StatusBar.Height) / 2);
+            _follows = follows;
         }
         int n = 0;
         foreach (var page in Texts.Pages("dialogue", text))
         {
             if (voices != null && n < voices.Count)
                 Sounds.Voice(voices[n]);
-            n++;
-            await stage.Talk.Page(Battle.Save.Scenario, who, Texts.Name(who.Id), page, voiced: Sounds.Speaking);
+            // only the first page begins with the name
+            await stage.Talk.Page(Battle.Save.Scenario, who, n++ == 0 ? Texts.Name(who.Id) : "", page, voiced: Sounds.Speaking);
             Sounds.Hush();
         }
     }
@@ -240,6 +244,11 @@ public partial class Director(Theatre stage) : Node
     /// <summary>The cursor walks to a cell; the view goes along so that the cell ends near its middle, or as much higher as `up` says.</summary>
     async Task GoTo(Cell to, Vector2 comfort, float up = 0, double rest = CursorRest)
     {
+        if (!_follows)
+        {
+            Scene.Cursor = to;          // 0x0601D90C: at once, and the view stays
+            return;
+        }
         var view = stage.View();
         var from = view.Center;
         float row = (view.PointOf(from) - view.PointOf(from - new Vector2(0, 2))).Y / 2;
@@ -262,6 +271,11 @@ public partial class Director(Theatre stage) : Node
             await Pace.Seconds(this, rest);
     }
 
+    /// <summary>Command 3D: whether the view goes along with the cursor.</summary>
+    bool _follows = true;
+    /// <summary>Nobody sees anything: what is prepared behind it takes no time.</summary>
+    bool Dark => stage.Curtain.Visible && stage.Curtain.Color == Colors.Black;
+
     /// <summary>The player's cursor jumps to somebody.</summary>
     public Task CursorTo(Cell to) => GoTo(to, Comfort, rest: 0);
 
@@ -273,7 +287,7 @@ public partial class Director(Theatre stage) : Node
         var off = goal - from;
         if (!always && Math.Abs(off.X) <= Comfort.X && Math.Abs(off.Y) <= Comfort.Y)
             return;
-        double time = Math.Clamp(off.Length() * .025, .12, .5);
+        double time = Dark ? 0 : Math.Clamp(off.Length() * .025, .12, .5);
         await Animate(time, t => stage.View().Focus(from.Lerp(goal, Mathf.SmoothStep(0, 1, t))));
     }
 
