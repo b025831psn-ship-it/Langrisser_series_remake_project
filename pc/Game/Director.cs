@@ -186,6 +186,8 @@ public partial class Director(Theatre stage) : Node
     async Task Message(string text, Unit? about)
     {
         const int linesPerPage = 4;
+        if (about is { OnMap: true })
+            await GoTo(new Cell(about[0].X, about[0].Y), Comfort, rest: 0);
         var who = new Speaker(about, 0, about == null ? 0 : about.Face << 8 | about.SmallFace, SpeakerColour.Player, null);
         foreach (var page in text.Split('\n').Chunk(linesPerPage))
             await stage.Talk.Page(Battle.Save.Scenario, who, "", string.Join("\n", page), still: true);

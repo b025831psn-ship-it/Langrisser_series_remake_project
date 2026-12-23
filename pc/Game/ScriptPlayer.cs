@@ -10,6 +10,7 @@ namespace Langrisser.Game;
 /// cell x,y (as if that cell were clicked), over x,y (mouse over that cell), line n (of the open menu),
 /// units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot),
 /// spell n,a,b (only the pictures of spell n, cast by member a at where member b stands; with a fourth number every picture is kept), strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
+/// play NAME (one of the records of <see cref="RecordsOf"/>, while the script goes on), ending (settlement and what follows),
 /// auto SEED FOLDER [strong] [quick] (plays the scenario to its end and takes pictures; strong: with heroes who win; quick: without fight scenes), wait seconds, shot file, quit.
 /// </summary>
 public static class Script
@@ -65,6 +66,8 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "spell": await ShowSpell((int)n[0], (int)n[1], (int)n[2], n.Length > 3); break;
                 case "strike": await Strike(rest); break;
                 case "fight": ShowFight((int)n[0], (int)n[1]); break;
+                case "play": PlayRecords(rest); break;
+                case "ending": ShowEnding(); break;
                 case "magic": await Magic(rest); break;
                 case "view": game.SwitchView(); break;
                 case "turn": game.Give(new Act.EndTurn()); break;
@@ -124,6 +127,43 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         for (int i = 0; film && !show.IsCompleted; i++)
             await Shot($"spell{spell:D2}_{i:D3}.png");
         await show;
+    }
+
+    async void PlayRecords(string name)
+    {
+        await Settle();
+        var director = new Director(game.Theatre!);
+        AddChild(director);
+        await director.Play(RecordsOf(name, game.Flow!.Battle));
+        director.QueueFree();
+    }
+
+    static Show[] RecordsOf(string name, Battle battle)
+    {
+        var (hero, enemy) = (battle.Units[0], battle.Units[10]);
+        Member[] soldiers = [.. enemy.All.Where(m => m.Alive)];
+        return name switch
+        {
+            "turn" => [new PhaseBanner(Phase.Player, 12)],
+            "enemy" => [new PhaseBanner(Phase.Enemy, 1)],
+            "level" => [new LevelUp(hero, 1, 0, 1, [Spells.Fireball])],
+            "item" => [new ItemGained(1, enemy)],
+            "fall" => [new Fall(soldiers)],
+            "enter" => [new Appear(hero, [.. hero.All.Skip(1).Where(m => m.Alive)])],
+            "heal" => [new Recovered([.. hero.All.Where(m => m.Alive)], [.. hero.All.Where(m => m.Alive).Select(_ => 7)])],
+            "clear" => [new ClearBanner()],
+            "over" => [new GameOver()],
+            _ => [],
+        };
+    }
+
+    async void ShowEnding()
+    {
+        await Settle();
+        var flow = game.Flow!;
+        foreach (var m in flow.Battle.Units[10].All.Where(m => m.Alive))
+            (m.Hp, m.State) = (0, m.State | MemberState.Fallen);
+        await game.ShowEnding();
     }
 
     async void ShowFight(int attacker, int defender)

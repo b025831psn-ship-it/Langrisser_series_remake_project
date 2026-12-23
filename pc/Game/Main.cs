@@ -21,6 +21,7 @@ public partial class Main : Node
     Theatre? _theatre;
     Node? _battleNodes;
     PlayerTurn? _turn;
+    ScenarioEvents? _events;
     IMapView _view = null!, _stage = null!, _saturn = null!;
     TaskCompletionSource<Act>? _input;
     double _time;
@@ -122,6 +123,7 @@ public partial class Main : Node
         }
 
         SavedGame Now() => SavedGame.Of(battle, events, from.FromTheStart.Save, DateTime.Now);
+        _events = events;
         var director = Build(battle);
         var theatre = _theatre!;
         var flow = Flow = new TurnFlow(battle, events);
@@ -152,6 +154,13 @@ public partial class Main : Node
         var next = await new Ending(_screen, theatre, _texts).Show(events, Playable);
         TakeDown();
         return next;
+    }
+
+    /// <summary>For checks: as if the scenario had just been won.</summary>
+    internal Task ShowEnding()
+    {
+        typeof(ScenarioEvents).GetProperty(nameof(ScenarioEvents.Outcome))!.SetValue(_events, new Outcome(EndKind.Cleared, 2));
+        return new Ending(_screen, _theatre!, _texts).Show(_events!, Playable);
     }
 
     /// <summary>For checks: the start of the random numbers, and somebody who gives the orders instead of the player.</summary>
