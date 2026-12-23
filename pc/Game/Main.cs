@@ -252,7 +252,7 @@ public partial class Main : Node
         t.Hud.Visible = t.Overlay.Visible = !t.Fights.Visible;
         GetViewport().Disable3D = t.Fights.Visible;         // the map is covered, so the graphics card may rest
         if (WaitsForInput && _mouseLeads && _mouse.Y < _screen.Size.Y - StatusBar.Height && _view.CellAt(_mouse, figures: false) is { } cell)
-            t.Scene.Cursor = cell;
+            PlayersCursor(t.Scene, cell);
         if (t.Scene.Cursor is not { } at)
             return;
         t.Hud.Point(at);
@@ -262,6 +262,16 @@ public partial class Main : Node
 
     double _untilStep;
     bool _stepping;
+
+    /// <summary>The rules keep the original's cursor as well: the computer looks at the command range that it showed last.</summary>
+    static void PlayersCursor(MapScene scene, Cell to)
+    {
+        if (scene.Cursor == to)
+            return;
+        scene.Cursor = to;
+        if (scene.Battle.Ground.Inside(to))
+            scene.Battle.Cursor.MoveTo(to);
+    }
 
     /// <summary>The arrow keys move the cursor, a cell every three pictures while they are held.</summary>
     void StepCursor(MapScene scene, double delta)
@@ -283,7 +293,7 @@ public partial class Main : Node
         var at = scene.Cursor ?? new Cell((int)_view.Center.X, (int)_view.Center.Y);
         var ground = scene.Battle.Ground;
         var to = new Cell(Math.Clamp(at.X + dir.X, 1, ground.Width - 2), Math.Clamp(at.Y + dir.Y, 1, ground.Height - 2));
-        scene.Cursor = to;
+        PlayersCursor(scene, to);
         var off = new Vector2(to.X + .5f, to.Y + .5f) - _view.Center;
         var beyond = off - off.Clamp(new Vector2(-far, -high), new Vector2(far, high));
         if (beyond != Vector2.Zero)
@@ -337,7 +347,7 @@ public partial class Main : Node
 
     internal void PickCell(Cell cell)
     {
-        _theatre!.Scene.Cursor = cell;
+        PlayersCursor(_theatre!.Scene, cell);
         Give(new Act.Pick(cell));
     }
 

@@ -43,9 +43,10 @@ public sealed partial class ScenarioEvents
 
     /// <summary>
     /// Whether the player can see a cell. The original turns a speaker around only then, or when the script moves the view to
-    /// him anyway. It changes nothing but the direction he looks in.
+    /// him anyway. That view is the small one of the original (<see cref="MapCursor.View"/>), also if the screen shows more.
+    /// Replaced only by tests.
     /// </summary>
-    public Func<Cell, bool> IsVisible { get; set; } = _ => true;
+    internal Func<Cell, bool>? IsVisible { get; set; }
 
     // --- when to look
 
@@ -121,6 +122,7 @@ public sealed partial class ScenarioEvents
         Battle.Cells.Follow();
         State.Calls.Clear();
         State.InOpening &= requests.HasFlag(EventRequests.Opening);
+        Battle.Cursor.InEvent = true;
         foreach (var (request, table) in Order)
         {
             if (!requests.HasFlag(request))
@@ -133,11 +135,15 @@ public sealed partial class ScenarioEvents
                 _ => RunConditions(table!.Value, fallenOnly: request == EventRequests.Fallen),
             };
             foreach (var show in work)
+            {
+                Battle.Cursor.See(show);
                 yield return show;
+            }
             if (Ended)
                 break;
         }
         Battle.Cells.Remember();
+        Battle.Cursor.EventsDone();
     }
 
     IEnumerable<Show> RunOpening()
@@ -162,6 +168,8 @@ public sealed partial class ScenarioEvents
             if (row.Table != table || flags[row.Flag] || fallenOnly && row.Values[1] == Anybody || !Matches(row))
                 continue;
             State.Fired.Add(row);
+            if (table == ConditionTable.UnitActs && State.Acting is { } acting)
+                Battle.Cursor.MoveTo(acting.Unit[0]);
             foreach (var show in Run(row.Script))
                 yield return show;
             if (Ended)

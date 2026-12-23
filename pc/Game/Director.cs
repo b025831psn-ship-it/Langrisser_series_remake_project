@@ -83,7 +83,8 @@ public partial class Director(Theatre stage) : Node
             case Fall f: await Explode(f.Members); break;
             case Walk w:
                 await LookAt(w.To);
-                await Walk(w.Member, w.From, WayOf(w), story: true);
+                if (w.Way.Count > 0)
+                    await Walk(w.Member, w.From, w.Way, story: true);
                 break;
             case Marched m:
                 if (!m.Follows)                             // 0x06028670: the cursor goes ahead to where he will stand
@@ -397,25 +398,6 @@ public partial class Director(Theatre stage) : Node
         int side = sheet.GetHeight();
         Texture2D picture = number < 0 ? sheet : new AtlasTexture { Atlas = sheet, Region = new Rect2(number * side, 0, side, side) };
         return new Overlay.Sprite(picture, Scene.PlaceOf(at), corner);
-    }
-
-    /// <summary>The way of somebody who is already at its end: the shortest over ground he can walk, else straight.</summary>
-    List<Cell> WayOf(Walk w)
-    {
-        int type = Battle.TroopType(w.Member);
-        var before = new Dictionary<Cell, Cell> { [w.From] = w.From };
-        var queue = new Queue<Cell>([w.From]);
-        while (queue.TryDequeue(out var c) && c != w.To)
-            foreach (var n in new[] { c with { X = c.X - 1 }, c with { X = c.X + 1 }, c with { Y = c.Y - 1 }, c with { Y = c.Y + 1 } })
-                if (Movement.Playable(Battle, n) && Battle.Tables.MoveCost(type, Battle.Ground.TerrainAt(n)) > 0 && before.TryAdd(n, c))
-                    queue.Enqueue(n);
-        var way = new List<Cell>();
-        if (!before.ContainsKey(w.To))
-            return [w.To];
-        for (var c = w.To; c != w.From; c = before[c])
-            way.Add(c);
-        way.Reverse();
-        return way;
     }
 
     public async Task Walk(Member m, Cell from, IReadOnlyList<Cell> way, bool story = false)

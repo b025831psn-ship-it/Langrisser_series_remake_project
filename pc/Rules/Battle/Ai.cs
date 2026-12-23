@@ -16,12 +16,29 @@ public sealed partial class Ai
     readonly Battle _battle;
     readonly Unit _unit;
     /// <summary>
-    /// Marked cells of the last search for a way or of the command range (bit 0x20 of the original's cells). A soldier looks
-    /// for a target from where he stands only if his cell is marked.
+    /// 0x0602B09C: some of the bits and the mood of the troops are read only when the commander begins and when his troops
+    /// do, so that what an event changes in between counts later.
     /// </summary>
-    HashSet<Cell> _marks = [];
+    int _bits, _mood;
+    bool _mayNotAttack;
 
-    /// <summary>The game always shows the range of the unit that acts. Off only for comparing with a test that does not.</summary>
+    void ReadFlags()
+    {
+        (_bits, _mood) = (_unit.AiBits, Mood(_unit));
+        _mayNotAttack = (_bits & NoAttack) != 0 || _mood == Defend;
+    }
+    /// <summary>
+    /// Marked cells of the last search for a way or of the command range (bit 0x20 of the original's cells). A soldier looks
+    /// for a target from where he stands only if his cell is marked. The marks stay when a unit is done, so that what the
+    /// unit before did can decide what the next one does.
+    /// </summary>
+    HashSet<Cell> Marks
+    {
+        get => _battle.Cells.WayMarks;
+        set => _battle.Cells.WayMarks = value;
+    }
+
+    /// <summary>Off only for comparing with a recording made without any range on the screen.</summary>
     readonly bool _showsCommandRange;
 
     Ai(Battle battle, Unit unit, bool showsCommandRange) =>
@@ -44,6 +61,14 @@ public sealed partial class Ai
     /// </summary>
     public static IEnumerable<Order> Act(Battle battle, Unit leader, bool troopsOnly = false, bool showsCommandRange = true)
     {
+        MarkEscorted(battle);
+        foreach (var order in WholeTurn(battle, leader, troopsOnly, showsCommandRange))
+            yield return order;
+        battle.Cells.UnmarkEscorted();
+    }
+
+    static IEnumerable<Order> WholeTurn(Battle battle, Unit leader, bool troopsOnly, bool showsCommandRange)
+    {
         var first = new Ai(battle, leader, showsCommandRange);
         Ai? second = null;
         if (!troopsOnly)
@@ -54,22 +79,18 @@ public sealed partial class Ai
         if (Mood(leader) != Manual && Array.Find(battle.Units, u => u.OnMap && Follows(battle, u, leader)) is { } led && led != leader)
         {
             // original: of several followers only the first one ever moves (does not happen in the game's own scenarios)
-            second = new Ai(battle, led, showsCommandRange) { _marks = first._marks };
+            second = new Ai(battle, led, showsCommandRange);
             if (!troopsOnly)
                 foreach (var order in second.CommanderAndRest())
                     yield return order;
             if (led[0].Has(MemberState.Fallen) || leader[0].Has(MemberState.Fallen))
                 yield break;
-            first._marks = second._marks;
         }
         foreach (var order in first.Troops())
             yield return order;
         if (second != null)
-        {
-            second._marks = first._marks;
             foreach (var order in second.Troops())
                 yield return order;
-        }
     }
 
     // ------------------------------------------------------------ who is who
@@ -92,17 +113,17 @@ public sealed partial class Ai
         && (leader.Id < 128 || battle.Fixes[Fixes.PartnerNumbers]);
 
     /// <summary>
-    /// 0x06028368: units with the bit "led" are friends of everybody. Original bug, put right by
-    /// <see cref="Fixes.PartnerNumbers"/>: also when they have no partner.
+    /// 0x06028368: units with the bit "led" are friends of everybody while a unit of the computer acts. Original bug, put
+    /// right by <see cref="Fixes.PartnerNumbers"/>: also when they have no partner.
     /// </summary>
-    internal static bool TreatedAsFriend(Battle battle, Unit u, int side)
-    {
-        bool led = (u.AiBits & Led) != 0 && (!battle.Fixes[Fixes.PartnerNumbers] || Leader(battle, u) != null);
-        return led || (u.Side & side) != 0;
-    }
+    internal static void MarkEscorted(Battle battle) => battle.Cells.MarkEscorted(battle.Units.Where(u => u.OnMap && IsLed(battle, u)));
+
+    static bool IsLed(Battle battle, Unit u) =>
+        (u.AiBits & Led) != 0 && (!battle.Fixes[Fixes.PartnerNumbers] || Leader(battle, u) != null);
+
+    internal static bool TreatedAsFriend(Battle battle, Unit u, int side) => battle.Cells.Escorted.Contains(u) || (u.Side & side) != 0;
 
     static int Mood(Unit u) => u.CharmedFrom != 0 ? Charge : u.Order;
-    bool MayNotAttack => (_unit.AiBits & NoAttack) != 0 || Mood(_unit) == Defend;
     static Cell Of(Member m) => Combat.Of(m);
 
     HashSet<Cell> CommandCells(Unit u)
@@ -120,6 +141,7 @@ public sealed partial class Ai
 
     IEnumerable<Order> CommanderAndRest()
     {
+        ReadFlags();
         var me = _unit[0];
         if (!me.Has(MemberState.Sleep | MemberState.Acted))
         {
@@ -147,7 +169,7 @@ public sealed partial class Ai
             yield return Spells.ChooseHealing(_battle, _unit) is { } heal ? new SpellOrder(_unit, heal.Spell, heal.At) : new RestOrder(_unit);
             yield break;
         }
-        bool stays = false, peaceful = MayNotAttack;
+        bool stays = false, peaceful = _mayNotAttack;
 
         if ((_unit.AiBits & GoToCell) != 0)
         {
@@ -227,16 +249,16 @@ public sealed partial class Ai
             yield break;
         }
         bool forgetsToWalk = t.From.X == me.X && t.From.Y == me.X && !_battle.Fixes[Fixes.AttackWithoutWalking];
-        foreach (var order in Strike(me, forgetsToWalk ? Of(me) : t.From, t.Target))
+        foreach (var order in Strike(me, t.From, t.Target, forgetsToWalk))
             yield return order;
     }
 
-    IEnumerable<Order> Strike(Member m, Cell from, Member target)
+    IEnumerable<Order> Strike(Member m, Cell from, Member target, bool forgetsToWalk = false)
     {
-        if (from != Of(m))
+        if (from != Of(m) && !forgetsToWalk)
             yield return new MoveOrder(m, from);
         if (m.Unit.OnMap && m.Alive && target.Unit.OnMap && target.Alive)
-            yield return new AttackOrder(m, target);
+            yield return new AttackOrder(m, target, forgetsToWalk ? from : null);
         m.Set(MemberState.Acted);
     }
 
@@ -292,6 +314,10 @@ public sealed partial class Ai
     {
         if (!_unit.OnMap || Mood(_unit) == Manual)
             yield break;
+        ReadFlags();
+        if (HasTroops(_unit))
+            yield return new TroopsOrder(_unit);
+        _mood = Mood(_unit);
         const MemberState cannot = MemberState.Acted | MemberState.Sleep | MemberState.Fallen;
         var skipped = _unit.All.Where(m => m.Has(cannot)).ToHashSet();
         foreach (bool firstRound in new[] { true, false })
@@ -311,7 +337,7 @@ public sealed partial class Ai
     {
         if (m.Hp > WoundedHp)
         {
-            if (Mood(_unit) == Charge && !MayNotAttack && SoldierTarget(m) is { } t)
+            if (_mood == Charge && !_mayNotAttack && SoldierTarget(m) is { } t)
                 return Strike(m, t.From, t.Target);
             if (firstRound && !RoomBesideCommander(m, done))
                 return ToGoodLand(m);
@@ -321,9 +347,9 @@ public sealed partial class Ai
 
     Aim? SoldierTarget(Member m)
     {
-        _marks = CommandCells(_unit);
+        Marks = CommandCells(_unit);
         var cells = Stops(m, Movement.Spread(_battle, m, Movement.StartValue(_battle, m)));
-        cells.IntersectWith(_marks);
+        cells.IntersectWith(Marks);
         var prey = (_unit.AiBits & Hunt) != 0 && _battle.Find(_unit.AiTarget) is { OnMap: true } p ? p : null;
         return cells.Count > 0 ? FindTarget(m, prey, cells) : null;
     }
@@ -354,10 +380,10 @@ public sealed partial class Ai
     IEnumerable<Order> ToGoodLand(Member m)
     {
         var steps = Movement.Spread(_battle, m, Movement.StartValue(_battle, m));
-        _marks = CommandCells(_unit);
+        Marks = CommandCells(_unit);
         var cells = Stops(m, steps);
-        cells.IntersectWith(_marks);
-        if (Mood(_unit) == Defend || cells.Count == 0)
+        cells.IntersectWith(Marks);
+        if (_mood == Defend || cells.Count == 0)
             return Settle(m, Towards(m, Of(_unit[0]), new Approaching(BesideTheWay: false, FreeGoal: true)));
         cells.ExceptWith(Movement.Around(Of(_unit[0])));
         Cell? best = null;
@@ -380,7 +406,7 @@ public sealed partial class Ai
         if (!m.Unit.OnMap || !m.Alive)
             yield break;
         var prey = (_unit.AiBits & Hunt) != 0 && _battle.Find(_unit.AiTarget) is { OnMap: true } p ? p : null;
-        if (!MayNotAttack && FindTarget(m, prey, []) is { } t)
+        if (!_mayNotAttack && FindTarget(m, prey, []) is { } t)
             yield return new AttackOrder(m, t.Target);
         m.Set(MemberState.Acted);
     }

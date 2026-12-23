@@ -20,13 +20,13 @@ public sealed partial class Ai
         if (m.Hp <= 5)
             return null;
         var (u, here) = (m.Unit, Of(m));
-        bool prefers = (u.AiBits & PrefersTarget) != 0;
+        bool prefers = (_bits & PrefersTarget) != 0;
         int reach = _battle.TroopType(m) switch { 15 => 3, 16 => 6, _ => 1 };
         Aim? best = null, bestPreferred = null;
         (int, int, int) bestKey = default, preferredKey = default;
 
         var places = new List<Cell>();
-        if (m.IsCommander || _marks.Contains(here))
+        if (m.IsCommander || Marks.Contains(here))
             places.Add(here);
         places.AddRange(InReadingOrder(cells.Where(c => c != here)));
         foreach (var from in places)
@@ -34,9 +34,10 @@ public sealed partial class Ai
                 for (int dx = Math.Abs(dy) - reach; dx <= reach - Math.Abs(dy); dx++)
                 {
                     var at = new Cell(from.X + dx, from.Y + dy);
-                    if (_battle.At(at) is not { } enemy || TreatedAsFriend(_battle, enemy.Unit, u.Side))
+                    if (_battle.At(at) is not { } enemy || TreatedAsFriend(_battle, enemy.Unit, u.Side)
+                        || Leader(_battle, enemy.Unit) != null)
                         continue;
-                    if ((u.AiBits & IgnoresNonAttackers) != 0 && (enemy.Unit.AiBits & NoAttack) != 0)
+                    if ((_bits & IgnoresNonAttackers) != 0 && (enemy.Unit.AiBits & NoAttack) != 0)
                         continue;
                     int distance = from.Distance(at);
                     bool answers = Combat.CanAnswerAsForecast(_battle, enemy, distance);
@@ -78,7 +79,7 @@ public sealed partial class Ai
         var me = _unit[0];
         int type = _battle.TroopType(me);
         bool led = Leader(_battle, _unit) != null;
-        bool skipsPeaceful = (_unit.AiBits & IgnoresNonAttackers) != 0 && _battle.Fixes[Fixes.NonAttackerBit];
+        bool skipsPeaceful = (_bits & IgnoresNonAttackers) != 0 && _battle.Fixes[Fixes.NonAttackerBit];
         var steps = new Steps(_battle.Ground.Width, _battle.Ground.Height) { [Of(me)] = 255 };
         var queue = new Queue<Cell>([Of(me)]);
         while (queue.TryDequeue(out var c))
@@ -102,7 +103,7 @@ public sealed partial class Ai
 
     /// <summary>
     /// 0x06019D0C and 0x0602ADCC: the cell in reach that is farthest along a shortest way to the goal. Leaves the way in
-    /// <see cref="_marks"/>.
+    /// <see cref="Marks"/>.
     /// </summary>
     Cell Towards(Member m, Cell goal, Approaching how)
     {
@@ -110,14 +111,13 @@ public sealed partial class Ai
         if (arrived is { } there)
             return there;
         var me = Of(m);
-        // cells of the command range shown on the screen are marked too, which the comparison below notices
-        var lit = CommandCells(Leader(_battle, _unit) ?? _unit);
         Cell? best = null;
         (int, bool, int) bestKey = default;
         foreach (var c in InReadingOrder(cells))
         {
-            var key = (steps[c], !_marks.Contains(c), -Cover(m, c));
-            bool bestIsUnmarked = bestKey.Item2 && best != me && best is { } b && !(_showsCommandRange && lit.Contains(b));
+            var key = (steps[c], !Marks.Contains(c), -Cover(m, c));
+            // the command range shown on the screen is marked in the same table, which this comparison notices
+            bool bestIsUnmarked = bestKey.Item2 && best != me && best is { } b && !(_showsCommandRange && _battle.Cursor.Range.Contains(b));
             if (best == null || bestIsUnmarked || key.CompareTo(bestKey) <= 0)
                 (best, bestKey) = (c, key);
         }
@@ -140,13 +140,13 @@ public sealed partial class Ai
         var all = Movement.Spread(_battle, m, 255, ghost: true, how.ShortestOnly ? (goal, distance) : null);
         var end = First(goal, distance, c => all.Contains(c)
             && (!how.FreeGoal || _battle.At(c) is not { } other || other == m)) ?? goal;
-        _marks = TraceBack(m, all, end);
+        Marks = TraceBack(m, all, end);
 
         var range = Movement.Spread(_battle, m, m.IsCommander ? CommanderPoints() : Movement.StartValue(_battle, m));
         if (First(goal, distance, range.Contains) is { } there && _battle.At(there) == null)
             return ([], range, there);
         var cells = Stops(m, range);
-        cells.RemoveWhere(c => !_marks.Contains(c) && !(how.BesideTheWay && Movement.Around(c).Any(_marks.Contains)));
+        cells.RemoveWhere(c => !Marks.Contains(c) && !(how.BesideTheWay && Movement.Around(c).Any(Marks.Contains)));
         cells.Add(me);
         return (cells, range, null);
     }

@@ -19,6 +19,9 @@ public sealed partial class ScenarioEvents
     /// <summary>The next command, unless the present one jumps.</summary>
     int _next;
 
+    /// <summary>For the tests that compare whole games with the original: the address of each command before it runs.</summary>
+    internal Action<int>? CommandStarts { get; set; }
+
     /// <summary>Runs a script to its end or to the end of the scenario.</summary>
     internal IEnumerable<Show> Run(int address)
     {
@@ -27,6 +30,7 @@ public sealed partial class ScenarioEvents
             int length = _script.CommandLength(_next);
             if (length == 0)
                 yield break;        // no such command: the original would crash
+            CommandStarts?.Invoke(_next);
             var command = new Command(_script, _next);
             _next += length;
             foreach (var show in Execute(command))
@@ -230,7 +234,7 @@ public sealed partial class ScenarioEvents
         };
         Cell? at = null;
         if (u is { OnMap: true } && SignedCell(u[0]) is (> 0, > 0) p && p.X < Battle.Ground.Width && p.Y < Battle.Ground.Height
-            && (c[4] != 0 || IsVisible(new Cell(p.X, p.Y))))
+            && (c[4] != 0 || (IsVisible ?? Battle.Cursor.Sees)(new Cell(p.X, p.Y))))
         {
             at = new Cell(p.X, p.Y);
             Face(u, c[2]);

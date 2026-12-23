@@ -48,8 +48,8 @@ public partial class SettlementScreen(Battle battle, Settlement settlement, Figu
         base._Ready();
         Window(Left, 1, 28, 4);
         Window(Left, EnemiesTop, 28, 5);
-        Write(Page, "전과 보고", Left + 2, 1.9f, LargeText);
-        Write(Page, texts.System(78), Left + 13, 1.9f, LargeText);
+        Write(Page, "전과보고", Left + 2, 2, LargeText);
+        Write(Page, texts.System(78), Left + 13, 2, LargeText);
         _fallen = new Control { MouseFilter = MouseFilterEnum.Ignore };
         Page.AddChild(_fallen);
         _signs = new Signs(DrawSigns) { MouseFilter = MouseFilterEnum.Ignore, TextureFilter = TextureFilterEnum.Nearest };

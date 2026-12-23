@@ -54,8 +54,12 @@ public sealed record AskOfThree(Speaker Speaker, IReadOnlyList<int> Texts) : Que
 public sealed record Appear(Unit Unit, IReadOnlyList<Member> Members) : Show;
 /// <summary>A unit leaves the map. Fell is true when it was defeated and false when it may come back.</summary>
 public sealed record Vanish(Unit Unit, bool Fell) : Show;
-/// <summary>The commander walks (command 3F). He ends on To even if there is no way; then he is simply set down.</summary>
-public sealed record Walk(Member Member, Cell From, Cell To) : Show;
+/// <summary>The commander walks (command 3F).</summary>
+/// <param name="Way">
+/// The cells he steps on, To included. Empty if To is more than one step beyond what he can walk in one turn: then the
+/// original simply sets him down there.
+/// </param>
+public sealed record Walk(Member Member, Cell From, Cell To, IReadOnlyList<Cell> Way) : Show;
 public sealed record Turn(Unit Unit, Facing Facing) : Show;
 /// <summary>Magic that carries somebody away, or only looks like it (command 26).</summary>
 public sealed record Teleport(Unit Caster, Unit Target, TeleportKind Kind) : Show;
