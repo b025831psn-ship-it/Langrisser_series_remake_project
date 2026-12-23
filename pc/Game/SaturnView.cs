@@ -82,7 +82,7 @@ public partial class SaturnView : Node2D, IMapView
                 DrawRect(box.Grow(-.5f), Colors.White, false, 1);
             if (facing == Facing.Left)
                 box.Size = new Vector2(-Dots, Dots);   // a negative width mirrors the picture in place
-            DrawTextureRectRegion(_scene.Figures.Strip(m), box, new Rect2(Figures.Frame(facing, _step) * Dots, 0, Dots, Dots),
+            DrawTextureRectRegion(_scene.Figures.Strip(m), box, new Rect2(Figures.Frame(facing, _scene.PoseOf(m).Foot ?? _step) * Dots, 0, Dots, Dots),
                 _scene.IsDone(m) ? new Color(.55f, .55f, .6f) : Colors.White + new Color(3, 3, 3, 0) * _scene.PoseOf(m).Flash);
         }
         if (_scene.Cursor is { } k)

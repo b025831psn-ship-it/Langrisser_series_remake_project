@@ -219,7 +219,7 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
             return;
         var way = Movement.Path(Battle, m, to);
         TurnFlow.Put(m, to);
-        await director.Walk(m, from, way);
+        await director.Walk(m, from, way, ordered: true);
     }
 
     /// <summary>Standing on the new cell: attack, stay, or go back.</summary>

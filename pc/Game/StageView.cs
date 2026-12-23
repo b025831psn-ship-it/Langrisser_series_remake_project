@@ -321,7 +321,7 @@ public partial class StageView : Node3D, IMapView
             var facing = _scene.FacingOf(m);
             var look = (ShaderMaterial)s.MaterialOverride;
             look.SetShaderParameter("picture", _scene.Figures.Strip(m));
-            look.SetShaderParameter("frame", Figures.Frame(facing, step));
+            look.SetShaderParameter("frame", Figures.Frame(facing, _scene.PoseOf(m).Foot ?? step));
             look.SetShaderParameter("mirror", facing == Facing.Left ? 1 : 0);
             look.SetShaderParameter("tint", _scene.IsDone(m) ? new Vector3(.45f, .45f, .5f) : Vector3.One);
             look.SetShaderParameter("flash", _scene.PoseOf(m).Flash);

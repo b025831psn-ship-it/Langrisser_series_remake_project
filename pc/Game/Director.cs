@@ -12,7 +12,15 @@ public partial class Director(Theatre stage) : Node
 {
     public Director() : this(null!) { }
 
-    const double CellTime = .11, FallTime = .5;
+    /// <summary>
+    /// 0x0601A3A4: in events and the computer's turns a cell takes 8 steps of 3 frames. The player's own figures walked
+    /// it in 8 frames (0.13 s); here a little slower, so that the feet can be seen.
+    /// </summary>
+    const double CellTime = 24 / 60.0;
+    public const double PlayerCellTime = .24;
+    /// <summary>The feet change every six dots there and every twelve here, as in the original.</summary>
+    const int StridesPerCell = 4, PlayerStridesPerCell = 2, DotsPerCell = 24;
+    const double FallTime = .5;
     const float ComfortX = 6, ComfortY = 4;
 
     readonly SpellPictures _spells = new(stage);
@@ -273,7 +281,7 @@ public partial class Director(Theatre stage) : Node
         return way;
     }
 
-    public async Task Walk(Member m, Cell from, IReadOnlyList<Cell> way)
+    public async Task Walk(Member m, Cell from, IReadOnlyList<Cell> way, bool ordered = false)
     {
         var points = way.Prepend(from).Where((c, i) => i == 0 || i > 0).ToList();
         if (points.Count > 1 && points[0] == points[1])
@@ -283,12 +291,15 @@ public partial class Director(Theatre stage) : Node
         await LookAt(way[^1]);
         var pose = Scene.Poses[m] = new Pose();
         int steps = points.Count - 1;
-        await Animate(steps * CellTime, t =>
+        int strides = ordered ? PlayerStridesPerCell : StridesPerCell;
+        await Animate(steps * (ordered ? PlayerCellTime : CellTime), t =>
         {
             float at = Math.Min(t * steps, steps - .0001f);
             int i = (int)at;
             Vector2 a = new(points[i].X, points[i].Y), b = new(points[i + 1].X, points[i + 1].Y);
-            (pose.Cell, pose.Facing) = (a.Lerp(b, at - i), Direction(b - a));
+            // from dot to dot, not between them
+            float part = MathF.Floor((at - i) * DotsPerCell) / DotsPerCell;
+            (pose.Cell, pose.Facing, pose.Foot) = (a.Lerp(b, part), Direction(b - a), (int)(at * strides) % 2);
         });
         Scene.Poses.Remove(m);
     }

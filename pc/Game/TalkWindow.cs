@@ -21,7 +21,7 @@ public partial class TalkWindow : Control
     static T Json<T>(string file) =>
         JsonSerializer.Deserialize<T>(File.ReadAllText(Assets.File(file)), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
 
-    readonly TextureRect _face = Layer(), _eyes = Layer(), _mouth = Layer();
+    readonly TextureRect _face = new() { MouseFilter = MouseFilterEnum.Ignore };
     readonly PanelContainer _box = new();
     readonly Label _name = Skin.Label("", Skin.Yellow, TextSize), _text = Skin.Label("", null, TextSize);
     readonly TextureRect _next = Skin.Picture(Assets.Dots("window/next_mark.png", 3), new Vector2(48, 24));
@@ -29,14 +29,11 @@ public partial class TalkWindow : Control
     double _time, _letters;
     TaskCompletionSource? _read;
 
-    static TextureRect Layer() => new() { MouseFilter = MouseFilterEnum.Ignore };
-
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
-        foreach (var layer in new[] { _face, _eyes, _mouth })
-            AddChild(layer);
+        AddChild(_face);
         AddChild(_box);
         var rows = new VBoxContainer();
         rows.AddThemeConstantOverride("separation", 0);
@@ -76,8 +73,7 @@ public partial class TalkWindow : Control
     {
         var screen = GetViewportRect().Size;
         float left = 60;
-        foreach (var layer in new[] { _face, _eyes, _mouth })
-            layer.Texture = null;
+        _face.Texture = null;
         if (_picture != null)
         {
             _face.Texture = Assets.Dots($"portraits/{_picture}.png", FaceScale);
@@ -111,21 +107,14 @@ public partial class TalkWindow : Control
             return;
         // mouth: shut, half open, open, half open
         int beat = (int)(_time / MouthTime) % 4;
-        Set(_mouth, m.Mouth, !speaking || beat == 0 ? -1 : beat == 2 ? 1 : 0);
         double blink = _time % BlinkEvery - 1;
         int eye = blink < 0 || blink > 3 * BlinkTime ? -1 : blink < BlinkTime || blink > 2 * BlinkTime ? 0 : 1;
-        Set(_eyes, m.Eyes, eye);
+        var over = new[] { PieceAt(m.Eyes, eye), PieceAt(m.Mouth, !speaking || beat == 0 ? -1 : beat == 2 ? 1 : 0) }.OfType<Piece>();
+        _face.Texture = Assets.Dots($"portraits/{_picture}.png", FaceScale,
+            [.. over.Select(p => ($"portraits/movement/{p.File}", new Vector2I(p.X, p.Y)))]);
     }
 
-    void Set(TextureRect layer, Piece?[]? pieces, int n)
-    {
-        layer.Texture = null;
-        if (pieces == null || n < 0 || n >= pieces.Length || pieces[n] is not { } p)
-            return;
-        layer.Texture = Assets.Dots($"portraits/movement/{p.File}", FaceScale);
-        layer.Size = layer.Texture.GetSize();
-        layer.Position = _face.Position + new Vector2(p.X, p.Y) * FaceScale;
-    }
+    static Piece? PieceAt(Piece?[]? pieces, int n) => pieces != null && n >= 0 && n < pieces.Length ? pieces[n] : null;
 
     public override void _Input(InputEvent e)
     {

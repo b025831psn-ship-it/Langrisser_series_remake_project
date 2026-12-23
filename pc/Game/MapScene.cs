@@ -11,6 +11,8 @@ public sealed class Pose
 {
     public Vector2? Cell { get; set; }
     public Facing? Facing { get; set; }
+    /// <summary>Which of the two walking pictures; without it everybody steps on the spot together.</summary>
+    public int? Foot { get; set; }
     public bool Hidden { get; set; }
     /// <summary>Drawn although it is not on the map any more.</summary>
     public bool StillThere { get; set; }
