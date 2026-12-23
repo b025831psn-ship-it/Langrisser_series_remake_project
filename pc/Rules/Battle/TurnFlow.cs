@@ -25,10 +25,11 @@ public sealed record FightResultShown(Member Attacker, Member Defender, FightRes
 /// </summary>
 public sealed class TurnFlow(Battle battle, ScenarioEvents events)
 {
-    const int PlayersSides = 3, EnemySides = 12;
+    const int PlayersSides = 3, EnemySides = 12, Leader = 1;
 
     public Battle Battle => battle;
     public ScenarioEvents Events => events;
+    MapCursor Cursor => battle.Cursor;
     public bool Over => events.Outcome.Kind != EndKind.GoesOn;
     /// <summary>Whether fights are played with the scene: it lets a few things happen in another order, as in the original.</summary>
     public bool FightScenes { get; set; } = true;
@@ -38,11 +39,19 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     /// <summary>The player's phase begins. `loaded`: right after loading a battle, when all this has already happened.</summary>
     public IEnumerable<Show> BeginTurn(bool loaded = false)
     {
+        Cursor.Hide();
         yield return new PhaseBanner(Phase.Player, battle.Save.Turn);
+        Cursor.Show();
+        if (!loaded)
+            foreach (var show in events.PhaseStarts(Phase.Player))
+                yield return show;
+        if (battle.Find(Leader) is { OnMap: true } hero)
+        {
+            Cursor.MoveTo(hero[0]);
+            Cursor.Look();
+        }
         if (loaded)
             yield break;
-        foreach (var show in events.PhaseStarts(Phase.Player))
-            yield return show;
         foreach (var show in StartOfPhase(PlayersSides))
             yield return show;
     }
@@ -64,11 +73,16 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     /// </summary>
     public IEnumerable<Show> EndTurn()
     {
+        Cursor.Hide();              // the menu
+        Cursor.Choose(null);
+        Cursor.Show();
         foreach (var show in ComputerSide(1).Concat(ComputerSide(3)))
             yield return show;
         if (Over)
             yield break;
+        Cursor.Hide();
         yield return new PhaseBanner(Phase.Enemy, battle.Save.Turn);
+        Cursor.Show();
         foreach (var show in events.PhaseStarts(Phase.Enemy).Concat(StartOfPhase(EnemySides))
                      .Concat(ComputerSide(4)).Concat(ComputerSide(8)))
             yield return show;
@@ -86,8 +100,16 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
         && (m.Unit.Status & UnitStatus.Vampire) == 0 && !m.Has(MemberState.Acted | MemberState.Sleep);
 
     /// <summary>The player picks a figure. Commanders may set off an event, also if they have acted.</summary>
-    public IEnumerable<Show> Select(Member m) =>
-        m.IsCommander && m.Unit.Side == 1 ? events.UnitActs(m.Unit).Concat(Settle()) : [];
+    public IEnumerable<Show> Select(Member m)
+    {
+        Cursor.MoveTo(m);
+        Cursor.Choose(m.Unit);
+        if (m.IsCommander && m.Unit.Side == 1)
+            foreach (var show in events.UnitActs(m.Unit).Concat(Settle()))
+                yield return show;
+        Cursor.Hide();              // the menu of the unit
+        Cursor.Show();
+    }
 
     /// <summary>
     /// Sets a figure on a cell of its range without any consequence, so that the player can still take it back.
@@ -99,6 +121,8 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     public IEnumerable<Show> Stay(Member m)
     {
         m.Set(MemberState.Acted);
+        Cursor.MoveTo(m);
+        Cursor.ShowRange(m.Unit);
         return events.AfterMove().Concat(Settle());
     }
 
@@ -114,6 +138,8 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
         Placement.Enter(battle, sent);
         caster.Unit.Mp = Math.Max(0, caster.Unit.Mp - battle.Tables.Spell(Spells.Teleport).Mp);
         caster.Set(MemberState.Acted);
+        Cursor.MoveTo(sent[0]);
+        Cursor.HideAnew();
         yield return new RedrawUnits();
         foreach (var show in events.AfterSpell().Concat(Settle()))
             yield return show;
@@ -138,29 +164,49 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
         if (Over)
             yield break;
         foreach (var show in Aftermath.ClearFallen(battle).Concat(Growth.LevelUps(battle)))
+        {
+            Cursor.SeeGrowth(show);
             yield return show;
+        }
     }
 
     // ------------------------------------------------------------ fights and spells
 
-    IEnumerable<Show> Fight(Member attacker, Member defender, bool byPlayer)
+    IEnumerable<Show> Fight(Member attacker, Member defender, bool byPlayer, Cell? meantFrom = null)
     {
+        if (byPlayer)
+            AimAt(attacker, defender);
         foreach (var show in events.BeforeFight(attacker, defender))
             yield return show;
+        if (!byPlayer)
+            AimAt(attacker, defender);
         if (Over)
             yield break;
         if (attacker.Unit.OnMap && defender.Unit.OnMap && attacker.Alive && defender.Alive)
         {
-            var fight = Combat.Begin(battle, attacker, defender, FightScenes);
+            var fight = Combat.Begin(battle, attacker, defender, FightScenes, meantFrom);
             yield return new FightScene(attacker, defender, fight);
             var result = fight.Play();
             Combat.Finish(attacker, defender, result);
             yield return new FightResultShown(attacker, defender, result);
             Aftermath.AfterFight(battle, attacker, defender);
+            Cursor.ShowRangeHere();
         }
         attacker.Set(MemberState.Acted);
         foreach (var show in events.AfterFight(attacker, defender, byPlayer))
             yield return show;
+    }
+
+    void AimAt(Member attacker, Member defender)
+    {
+        Go(attacker);
+        Go(defender);
+    }
+
+    void Go(Member m)
+    {
+        Cursor.MoveTo(m);
+        Cursor.Look();
     }
 
     /// <summary>Events treat three spells like an attack on the figure at the chosen place.</summary>
@@ -168,12 +214,14 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
 
     IEnumerable<Show> CastSpell(Member caster, int spell, Cell at, bool byPlayer)
     {
+        Cursor.MoveTo(at);
         var aimedAt = CountsAsAttack(spell) ? battle.At(at) : null;
         if (aimedAt != null)
             foreach (var show in events.BeforeFight(caster, aimedAt))
                 yield return show;
         if (Over || !caster.Unit.OnMap)
             yield break;
+        Cursor.HideAnew();
         yield return Spells.Cast(battle, spell, caster, at, byPlayer);
         if (aimedAt != null)
             foreach (var show in events.AfterFight(caster, aimedAt, byPlayer: false))
@@ -215,23 +263,37 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
                 foreach (var show in events.UnitActs(begin.Unit))
                     yield return show;
                 break;
+            case TroopsOrder troops:
+                Go(troops.Unit[0]);
+                break;
             case MoveOrder move:
                 var from = Combat.Of(move.Member);
                 var way = Movement.Path(battle, move.Member, move.To);
+                if (!move.Follows)
+                {
+                    Go(move.Member);
+                    Cursor.MoveTo(move.To);
+                    Cursor.Look();
+                }
                 Put(move.Member, move.To);
+                Cursor.ShowRange(move.Member.Unit);
+                Cursor.Look();
                 yield return new Marched(move.Member, from, way.Count > 0 ? way : [move.To], move.Follows);
                 foreach (var show in events.AfterMove())
                     yield return show;
                 break;
             case AttackOrder attack:
-                foreach (var show in Fight(attack.Member, attack.Target, byPlayer: false))
+                Go(attack.Member);
+                foreach (var show in Fight(attack.Member, attack.Target, byPlayer: false, attack.MeantFrom))
                     yield return show;
                 break;
             case SpellOrder spell:
+                Go(spell.Unit[0]);
                 foreach (var show in CastSpell(spell.Unit[0], spell.Spell, spell.At, byPlayer: false))
                     yield return show;
                 break;
             case RestOrder rest:
+                Go(rest.Unit[0]);
                 foreach (var show in Rest(rest.Unit))
                     yield return show;
                 break;
