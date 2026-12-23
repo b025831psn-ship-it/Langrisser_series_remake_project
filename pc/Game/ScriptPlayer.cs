@@ -40,7 +40,9 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
             switch (verb)
             {
                 case "start":
+                    RenderingServer.RenderLoopEnabled = false;      // nobody looks: much quicker without a graphics card
                     await Settle();
+                    RenderingServer.RenderLoopEnabled = true;
                     (Pace.Automatic, Windows.Automatic) = (false, null);
                     break;
                 case "open":            // through the preparation, then the opening scene at its own pace
