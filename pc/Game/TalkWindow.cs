@@ -7,7 +7,7 @@ namespace Langrisser.Game;
 /// <summary>The window in which people talk: portrait with moving eyes and mouth, name and text.</summary>
 public partial class TalkWindow : Control
 {
-    const int TextSize = 48, FaceScale = 2, BoxHeight = 288, Below = 24, Rim = 10;
+    const int TextSize = 48, FaceScale = 2, BoxHeight = 288, Below = StatusBar.Height + 8, Rim = 10;
     /// <summary>So much of the screen's height lies behind the window.</summary>
     public const int Covered = BoxHeight + Below;
     /// <summary>The window begins and ends as far from the edges as in the original, the portrait stands on its left end.</summary>
@@ -177,6 +177,9 @@ public static class Pace
 
     public static bool IsConfirm(InputEvent e) => e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }
         or InputEventKey { Keycode: Key.Enter or Key.KpEnter or Key.Space or Key.Z, Pressed: true, Echo: false };
+
+    public static bool IsCancel(InputEvent e) => e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true }
+        or InputEventKey { Keycode: Key.Escape or Key.X, Pressed: true, Echo: false };
 
     public static async Task Seconds(Node node, double seconds)
     {

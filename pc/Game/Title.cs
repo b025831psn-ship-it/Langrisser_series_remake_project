@@ -6,8 +6,15 @@ namespace Langrisser.Game;
 /// <summary>The title picture with its menu.</summary>
 public sealed class Title(Control screen, Texts texts)
 {
+    /// <summary>
+    /// 0x06010AAC: who chooses nothing for 599 pictures sees the opening, and then the title again. That goes on until it is
+    /// broken off or something is chosen; after that the title waits. (The original's fights between two openings are missing.)
+    /// </summary>
+    const double Patience = 599 / 60.0;
+    static bool _seen;
+
     /// <summary>Whether to play at all, and if so from which saved game; none is a new one.</summary>
-    public async Task<(bool Play, SavedGame? From)> Show(GameTables tables)
+    public async Task<(bool Play, SavedGame? From)> Show(GameTables tables, bool fromBlack = false)
     {
         Sounds.Music(Sounds.MusicTitle);
         var back = new ColorRect { Color = Colors.Black };
@@ -22,14 +29,26 @@ public sealed class Title(Control screen, Texts texts)
         back.AddChild(picture);
         var windows = new Windows();
         back.AddChild(windows);
+        if (fromBlack)
+            await Movies.Fade(back, toBlack: false);
         await Pace.Frame(windows);
         var size = screen.GetViewportRect().Size;
         SavedGame? from = null;
         int answer;
         do
         {
-            answer = await windows.Ask("", [new("처음부터"), new("불러오기", Saves.Any), new("끝내기")], mayCancel: false,
+            var choice = windows.Ask("", [new("처음부터"), new("불러오기", Saves.Any), new("끝내기")], mayCancel: false,
                 near: new Vector2(size.X * .62f, size.Y * .55f));
+            if (!_seen && await Task.WhenAny(choice, Pace.Seconds(windows, Patience)) != choice)
+            {
+                windows.QueueFree();                // the menu goes, its answer never comes
+                await Movies.Fade(back, toBlack: true);
+                _seen = await Movies.Play(back, Movies.Opening, anyButton: true);
+                back.QueueFree();
+                return await Show(tables, fromBlack: true);
+            }
+            _seen = true;
+            answer = await choice;
             if (answer == 1)
                 from = await Saves.AskLoad(windows, texts, tables);
         }

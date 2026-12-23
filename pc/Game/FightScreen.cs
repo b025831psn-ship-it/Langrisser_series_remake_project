@@ -130,7 +130,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
 
     public override void _Input(InputEvent e)
     {
-        if (_fight == null || !Visible || !(Pace.IsConfirm(e) || e is InputEventKey { Pressed: true, Keycode: Key.Escape or Key.X }))
+        if (_fight == null || !Visible || !(Pace.IsConfirm(e) || Pace.IsCancel(e)))
             return;
         GetViewport().SetInputAsHandled();
         _skip = true;
@@ -341,25 +341,8 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         return l;
     }
 
-    /// <summary>The middle of the portrait in a silver frame.</summary>
-    void Face(Unit u, int scenario, Rect2 place)
-    {
-        const int part = 176;
-        if (TalkWindow.PictureOf(scenario, u.Face << 8 | u.SmallFace) is not { } name)
-            return;
-        var picture = Assets.Texture($"portraits/{name}.png");
-        var region = new Rect2((picture.GetWidth() - part) / 2, 40, part, part);
-        _panel.AddChild(new TextureRect
-        {
-            Texture = new AtlasTexture { Atlas = picture, Region = region }, Position = place.Position + new Vector2(12, 12),
-            Size = new Vector2(part, part), MouseFilter = MouseFilterEnum.Ignore,
-        });
-        var frame = new Panel { Position = place.Position, Size = place.Size, MouseFilter = MouseFilterEnum.Ignore };
-        var line = (StyleBoxTexture)Skin.Window(WindowColour.Dark).Duplicate();
-        line.DrawCenter = false;
-        frame.AddThemeStyleboxOverride("panel", line);
-        _panel.AddChild(frame);
-    }
+    void Face(Unit u, int scenario, Rect2 place) =>
+        Skin.AddPortrait(_panel, TalkWindow.PictureOf(scenario, u.Face << 8 | u.SmallFace), place);
 
     void ShowHp()
     {
