@@ -37,7 +37,10 @@ public partial class SheetScreen : Control
         var box = Open((Across - across) / 2, row, across, down, s =>
         {
             for (int i = 0; i < lines.Length; i++)          // the Korean words are sometimes longer
-                s.Write(lines[i], 1, 1 + 2 * i, (int)Math.Min(Sheet.Large, Sheet.Large * room / Skin.Font.GetStringSize(lines[i], fontSize: Sheet.Large).X));
+                if (lines.Length == 1)
+                    s.Middle(lines[i], 1);
+                else
+                    s.Write(lines[i], 1, 1 + 2 * i, (int)Math.Min(Sheet.Large, Sheet.Large * room / Skin.Font.GetStringSize(lines[i], fontSize: Sheet.Large).X));
         }, sounds, solid);
         var reader = new Reader { AlsoCancel = true };
         AddChild(reader);

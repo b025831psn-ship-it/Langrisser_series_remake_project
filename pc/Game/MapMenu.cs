@@ -49,9 +49,9 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
             var menu = Open(5, 4, 16, step * lines.Length + 1, s =>
             {
                 for (int i = 0; i < lines.Length; i++)
-                    s.Write(lines[i], 2, 1 + step * i);
+                    s.Write(lines[i], s.ColumnFor(lines), 1 + step * i);
             });
-            while ((line = await menu.Choose(new(1, 1, lines.Length, step), line)) is save or load)
+            while ((line = await menu.Choose(new(menu.ColumnFor(lines) - 1, 1, lines.Length, step), line)) is save or load)
                 if (line == save)
                     await Save();
                 else if (await Load())
@@ -66,7 +66,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
         }
     }
 
-    Sheet Line(string text) => Open(8, 5, 18, 4, s => s.Write(text, 1, 1));
+    Sheet Line(string text) => Open(8, 5, 18, 4, s => s.Middle(text, 1));
 
     async Task Button()
     {
@@ -81,13 +81,14 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
     async Task<bool> Asks(string question, int across = 18)
     {
         const int yes = 2, no = 3;
-        var box = Open(8, 5, across, 4, s => s.Write(question, 1, 1));
+        var box = Open(8, 5, across, 4, s => s.Middle(question, 1));
         var answers = Open(14, 8, 10, 6, s =>
         {
-            s.Write(Texts.System(yes), 2, 1);
-            s.Write(Texts.System(no), 2, 3);
+            float x = s.ColumnFor(Texts.System(yes), Texts.System(no));
+            s.Write(Texts.System(yes), x, 1);
+            s.Write(Texts.System(no), x, 3);
         });
-        int answer = await answers.Choose(new(1, 1, 2), start: 1);
+        int answer = await answers.Choose(new(answers.ColumnFor(Texts.System(yes), Texts.System(no)) - 1, 1, 2), start: 1);
         box.QueueFree();
         answers.QueueFree();
         return answer == 0;
@@ -113,7 +114,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
         var games = places.Select(Saves.Read).ToList();
         var box = Open(7, 6, 30, 17, s =>
         {
-            s.Write(Texts.System(question), 1, 1);
+            s.Middle(Texts.System(question), 1);
             for (int i = 0; i < places.Length; i++)
             {
                 float x = 2;
@@ -145,8 +146,9 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
         int[] lines = [1, first, first + 1, first + 2, 2, 3, first + 3, first + 4];
         var box = Open(4, 2, 32, 18, s =>
         {
+            var texts = lines.Select(l => Texts.Line("objectives", l)).ToList();
             for (int i = 0; i < lines.Length; i++)
-                s.Write(Texts.Line("objectives", lines[i]), 1, 1 + 2 * i);
+                s.Write(texts[i], s.ColumnFor(texts) - 1, 1 + 2 * i);
         });
         await Button();
         box.QueueFree();

@@ -40,7 +40,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         int work = Hiring;
         while (true)
         {
-            work = await _works!.Choose(new(1, 1, Works.Length), Math.Max(work, 0));
+            work = await _works!.Choose(new(_works.ColumnFor(Works) - 1, 1, Works.Length), Math.Max(work, 0));
             if (work == Sheet.Cancelled)
             {
                 // the original has no way back from here
@@ -71,7 +71,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         }
     }
 
-    Sheet.Lines Names => new(1, 3, _party.Count) { Moved = i => { _at = i; _about?.Fresh(); } };
+    Sheet.Lines Names => new(NameColumn(_names!) - 1, 3, _party.Count) { Moved = i => { _at = i; _about?.Fresh(); } };
 
     Task Lighten() => Fade(false, 2);
 
@@ -115,10 +115,13 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
 
     Sheet People(int column, string title) => Open(column, 2, Wide, 2 * _party.Count + 4, s =>
     {
-        s.Write(title, 2, 1);
+        s.Middle(title, 1);
         for (int i = 0; i < _party.Count; i++)
-            s.Write(Texts.Name(_party[i].Id), 2, 3 + 2 * i, pale: _party[i][0].X != 255);
+            s.Write(Texts.Name(_party[i].Id), NameColumn(s), 3 + 2 * i, pale: _party[i][0].X != 255);
     });
+
+    /// <summary>Where the commanders' names begin in their window.</summary>
+    float NameColumn(Sheet s) => s.ColumnFor(_party.Select(u => Texts.Name(u.Id)));
 
     void MainWindows()
     {
@@ -128,7 +131,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         _works = Open(FarLeft, 6, Wide, 10, s =>
         {
             for (int i = 0; i < Works.Length; i++)
-                s.Write(Works[i], 2, 1 + 2 * i);
+                s.Write(Works[i], s.ColumnFor(Works), 1 + 2 * i);
         });
     }
 
@@ -165,8 +168,9 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
     {
         var u = _party[_at];
         var t = Battle.Tables;
-        s.Write(Texts.Name(u.Id), 1, 1);
-        s.Write(Texts.Class(u[0].Class), 1, 3);
+        s.Middle(Texts.Name(u.Id), 1);
+        s.Middle(Texts.Class(u[0].Class), 3);
+        s.Shift(1.5f);
         s.Signs(1, 5, Letters.Ink.Green, 10, 7);
         s.Number(u.Level, 4, 5);
         s.Gauge(u, t.ExpNeeded(u[0].Class), 5, 5);

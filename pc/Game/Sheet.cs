@@ -54,6 +54,7 @@ public partial class Sheet(float column, float row, int across, int down, Action
         _signs.Draw += () =>
         {
             draw(this);
+            Shift(0);
             if (Pointer is { } at)
                 _signs.DrawTextureRect(Mark, new Rect2(at * Side, new Vector2(Side, 2 * Side)), false);
         };
@@ -79,13 +80,32 @@ public partial class Sheet(float column, float row, int across, int down, Action
 
     // ------------------------------------------------------------ what stands in it
 
-    public void Write(string text, float x, float y, int size = Large, bool pale = false, bool right = false, Color? colour = null)
+    public void Write(string text, float x, float y, int size = 0, bool pale = false, bool right = false, Color? colour = null)
     {
+        size = size == 0 ? 2 * Side : size;
         var at = new Vector2(x, y) * Side + new Vector2(0, size * .84f + 2);
         if (right)
             at.X -= Skin.Font.GetStringSize(text, fontSize: size).X;
         _signs.DrawString(Skin.Font, at + new Vector2(2, 2), text, fontSize: size, modulate: pale ? Colors.Transparent : Colors.Black);
         _signs.DrawString(Skin.Font, at, text, fontSize: size, modulate: pale ? Pale : colour ?? Colors.White);
+    }
+
+    /// <summary>What is written from here on stands so many columns further to the right.</summary>
+    public void Shift(float columns) => _signs.DrawSetTransform(new Vector2(columns * Side, 0));
+
+    /// <summary>In the middle between two columns, of the whole window if none are given.</summary>
+    public void Middle(string text, float y, float from = 1, float? to = null, bool pale = false)
+    {
+        float end = to ?? across - 1;
+        int size = Skin.Fitting(text, (end - from) * Side, 2 * Side);
+        Write(text, (from + end - Skin.Font.GetStringSize(text, fontSize: size).X / Side) / 2, y, size, pale);
+    }
+
+    /// <summary>The column where lines to choose from begin so that they and the pointer before them stand in the window's middle.</summary>
+    public float ColumnFor(params IEnumerable<string> lines)
+    {
+        float widest = lines.Max(l => Skin.Font.GetStringSize(l, fontSize: 2 * Side).X) / Side;
+        return MathF.Max(2, MathF.Round((across - widest + 1) / 2 * 2) / 2);
     }
 
     /// <summary>In the original's own large letters.</summary>
@@ -158,7 +178,7 @@ public partial class Sheet(float column, float row, int across, int down, Action
     public const int Cancelled = -1, Next = -2;
 
     /// <summary>What can be chosen: `Rows` lines on a page from `Row` on, `Step` tiles apart, the pointer in tile `Column`.</summary>
-    public sealed record Lines(int Column, int Row, int Count, float Step = 2, int PerPage = 99)
+    public sealed record Lines(float Column, int Row, int Count, float Step = 2, int PerPage = 99)
     {
         public int Pages => Math.Max(1, (Count + PerPage - 1) / PerPage);
         public int On(int page) => Math.Min(PerPage, Count - page * PerPage);

@@ -9,7 +9,7 @@ namespace Langrisser.Game;
 /// </summary>
 public static class OrderWindows
 {
-    public const int Across = 40, LargeText = 64;
+    public const int Across = 40, LargeText = 80;
     const int Dot = 5;
     public const int Tile = Letters.Dots * Dot;
     /// <summary>The rows of tiles that lie above the wide screen.</summary>
@@ -32,6 +32,7 @@ public static class OrderWindows
         var menu = new Menu([.. lines.Select(l => new Choice(l))], "", start: start, large: true);
         windows.AddChild(menu);
         Place(menu, column, row, across, 3 * lines.Count + 1);
+        menu.Center();
         Sounds.Effect(Sounds.Opened);
         int answer = await windows.AnswerOf(menu, lines[0]);
         menu.QueueFree();
@@ -46,6 +47,7 @@ public static class OrderWindows
         var menu = new Menu([new(yes), new(no)], "", mayCancel: false, large: true, tight: true);
         windows.AddChild(menu);
         Place(menu, 27, 9, 9, 6);
+        menu.Center();
         menu.Position = at ?? menu.Position;
         Sounds.Effect(Sounds.Opened);
         int answer = await windows.AnswerOf(menu, "");
@@ -58,11 +60,9 @@ public static class OrderWindows
     {
         var menu = new Menu([.. lines.Select(l => new Choice(l))], "", mayCancel: false, large: true);
         windows.AddChild(menu);
-        var frame = (StyleBox)menu.GetThemeStylebox("panel").Duplicate();
-        frame.ContentMarginLeft += 2 * Tile;            // the pointer in the second column, the answers in the fourth
-        menu.AddThemeStyleboxOverride("panel", frame);
-        Place(menu, 4, 28, 33, 3 * lines.Count + 1);
+        Place(menu, 3, 28, 34, 3 * lines.Count + 1);
         menu.Position = at ?? menu.Position;
+        menu.Center();
         Sounds.Effect(Sounds.Opened);
         int answer = await windows.AnswerOf(menu, lines[0]);
         menu.QueueFree();
@@ -101,6 +101,8 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
     public int? Faces { get; init; }
 
     const int Tile = 40, Across = 24, Down = 13;
+    /// <summary>The values as a whole stand in the middle, a little further in than in the original.</summary>
+    const float Inset = 1;
     readonly Texture2D _cells = Assets.Texture("screen/cells.png");
     readonly PanelContainer _box = Skin.Panel(MapScene.SideOf(unit));
     readonly Control _signs = new() { MouseFilter = MouseFilterEnum.Ignore };
@@ -125,16 +127,22 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
     {
         var t = battle.Tables;
         var leader = unit[0];
-        Write(texts.Name(unit.Id), 7, 1, OrderWindows.LargeText);
-        Write(texts.Class(leader.Class), 7, 3, OrderWindows.LargeText);
-        Write(texts.Troop(t.TroopType(leader.Class)), 8, 5, OrderWindows.LargeText);
-        Item(unit.Item1, 12);
-        Item(unit.Item2, 15);
+        // Korean names are shorter than the original's: they stand in the middle of what the portrait leaves free
+        const float from = 7.5f, to = 23;
+        Middle(texts.Name(unit.Id), from, to, 1);
+        Middle(texts.Class(leader.Class), from, to, 3);
+        string troop = texts.Troop(t.TroopType(leader.Class));
+        int[] items = [.. new[] { unit.Item1, unit.Item2 }.Where(i => i != 0)];
+        const float gap = 1, icon = 2;
+        float word = Skin.Font.GetStringSize(troop, fontSize: OrderWindows.LargeText).X / Tile, x = (from + to - word - items.Length * (gap + icon)) / 2;
+        Write(troop, x, 5, OrderWindows.LargeText);
+        for (int i = 0; i < items.Length; i++)
+            Item(items[i], x + word + gap + i * (gap + icon));
 
         var v = Combat.Values(battle, leader, new Cell(leader.X, leader.Y));
         Signs(3, 7, Letters.Ink.Green, 10, 7);
         Number(unit.Level, 6, 7);
-        StatusBar.DrawGauge(_signs, _cells, unit, t.ExpNeeded(leader.Class), new Vector2(10, 7) * Tile, Tile);
+        StatusBar.DrawGauge(_signs, _cells, unit, t.ExpNeeded(leader.Class), new Vector2(10 + Inset, 7) * Tile, Tile);
         Signs(3, 8, Letters.Ink.Yellow, 1, 2);
         Number(v.At, 6, 8);
         Signs(10, 8, Letters.Ink.Green, 5, 6);
@@ -145,8 +153,8 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
         Number(v.Df, 6, 9);
         Signs(10, 9, Letters.Ink.Green, 5, 7);
         Number(unit.Move + t.ItemEffect(unit, 2) + (unit.Status.HasFlag(UnitStatus.Quick) ? 3 : 0), 13, 9);
-        Write("지휘 범위", 3, 10, Skin.TextSize);
-        Write("수정치", 10, 10, Skin.TextSize);
+        Write("지휘 범위", 3 + Inset, 10, Skin.TextSize);
+        Write("수정치", 10 + Inset, 10, Skin.TextSize);
         int range = (unit.CommandRange != 0 ? unit.CommandRange + 1 : 0) + t.ItemEffect(unit, 3);
         Number(Math.Max(0, range - 1), 6, 11);
         Signs(10, 11, Letters.Ink.Yellow, 1);
@@ -160,7 +168,7 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
     void Signs(int x, int y, Letters.Ink ink, params int[] tiles)
     {
         for (int i = 0; i < tiles.Length; i++)
-            Letters.Draw(_signs, tiles[i], new Vector2(x + i, y) * Tile, Tile, ink);
+            Letters.Draw(_signs, tiles[i], new Vector2(x + i + Inset, y) * Tile, Tile, ink);
     }
 
     void Number(int n, int x, int y, bool zeros = false)
@@ -170,16 +178,19 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
         Signs(x + 1, y, Letters.Ink.Green, Letters.Digits + n % 10);
     }
 
-    void Write(string text, int x, int y, int size)
+    void Middle(string text, float from, float to, int y)
+    {
+        int size = Skin.Fitting(text, (to - from) * Tile, OrderWindows.LargeText);
+        Write(text, (from + to - Skin.Font.GetStringSize(text, fontSize: size).X / Tile) / 2, y, size);
+    }
+
+    void Write(string text, float x, int y, int size)
     {
         var at = new Vector2(x, y) * Tile + new Vector2(0, size * .84f + 2);
         _signs.DrawString(Skin.Font, at + new Vector2(2, 2), text, fontSize: size, modulate: Colors.Black);
         _signs.DrawString(Skin.Font, at, text, fontSize: size);
     }
 
-    void Item(int item, int x)
-    {
-        if (item != 0)
-            _signs.DrawTextureRect(Assets.Texture($"icons/{item - 1:D2}.png"), new Rect2(new Vector2(x, 5) * Tile, 2 * Tile, 2 * Tile), false);
-    }
+    void Item(int item, float x) =>
+        _signs.DrawTextureRect(Assets.Texture($"icons/{item - 1:D2}.png"), new Rect2(new Vector2(x, 5) * Tile, 2 * Tile, 2 * Tile), false);
 }

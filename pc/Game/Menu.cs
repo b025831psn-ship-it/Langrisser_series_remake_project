@@ -76,10 +76,31 @@ public partial class Menu : PanelContainer
 
     public override void _Ready()
     {
-        _pointer.Position = _large ? new Vector2(-6, 0) : new Vector2(6, HasThemeStyleboxOverride("panel") && CustomMinimumSize.X > 0 ? 2 : -2);
+        _pointer.Position = _large ? new Vector2(_indent ?? -6, 0) : new Vector2(6, HasThemeStyleboxOverride("panel") && CustomMinimumSize.X > 0 ? 2 : -2);
         _pointer.SetSize(_large ? 2 * PointerSize : PointerSize);
         MoveTo(Math.Clamp(_at, 0, Math.Max(0, _choices.Count - 1)));
     }
+
+    /// <summary>The lines, with the pointer before them, stand in the middle of a window that is wider than they are.</summary>
+    public void Center()
+    {
+        const int pointer = 40;
+        var box = GetThemeStylebox("panel");
+        float inner = Size.X - box.GetMargin(Side.Left) - box.GetMargin(Side.Right);
+        float widest = _choices.Max(c => Skin.Font.GetStringSize(c.Text, fontSize: OrderWindows.LargeText).X);
+        float left = MathF.Max(0, MathF.Round((inner - widest - pointer) / 2));
+        foreach (var b in _buttons)
+            foreach (var state in new[] { "normal", "disabled", "focus", "hover", "pressed" })
+            {
+                var style = (StyleBox)b.GetThemeStylebox(state).Duplicate();
+                (style.ContentMarginLeft, style.ContentMarginRight) = (left + pointer, 0);
+                b.AddThemeStyleboxOverride(state, style);
+            }
+        _indent = left;
+        _pointer.Position = new Vector2(left, 0);
+    }
+
+    float? _indent;
 
     /// <summary>The small green window on the title picture (0x06010690), in dots of that picture.</summary>
     public Menu DressForTitle()

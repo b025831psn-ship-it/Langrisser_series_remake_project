@@ -116,6 +116,7 @@ public partial class TalkWindow : Control
         _name.Text = name;
         _name.Visible = name != "";
         _text.Text = _whole = text;
+        _text.HorizontalAlignment = HorizontalAlignment.Left;
         _text.VisibleCharacters = 0;
         _letters = _time = _lineWaits = 0;
         _lines = 0;
@@ -133,6 +134,7 @@ public partial class TalkWindow : Control
     {
         _box.AddThemeStyleboxOverride("panel", Skin.Window(colour));
         (_name.Visible, _text.Text, _text.VisibleCharacters, _picture) = (false, _whole = text, -1, null);
+        _text.HorizontalAlignment = HorizontalAlignment.Center;
         _next.Modulate = Colors.Transparent;
         Place();
         Visible = true;
@@ -145,8 +147,8 @@ public partial class TalkWindow : Control
         if (OfGoddess)
         {
             _above.CustomMinimumSize = new Vector2(0, FirstRow * Tile - _box.GetThemeStylebox("panel").GetMargin(Side.Top));
-            _box.Size = new Vector2(33 * Tile, Down * Tile);
-            _box.Position = new Vector2(MathF.Round((screen.X - OrderWindows.Across * Tile) / 2) + 4 * Tile, screen.Y - _box.Size.Y);
+            _box.Size = new Vector2(34 * Tile, Down * Tile);
+            _box.Position = new Vector2(MathF.Round((screen.X - OrderWindows.Across * Tile) / 2) + 3 * Tile, screen.Y - _box.Size.Y);
             return;
         }
         if (_picture != null)

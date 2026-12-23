@@ -127,6 +127,15 @@ public static class Skin
         return theme;
     }
 
+    /// <summary>The largest size, in whole dots of the letters, at which a text is not wider than that.</summary>
+    public static int Fitting(string text, float width, int size)
+    {
+        const int dots = 16;
+        while (size > dots && Font.GetStringSize(text, fontSize: size).X > width)
+            size -= dots;
+        return size;
+    }
+
     public static Label Label(string text, Color? colour = null, int size = TextSize)
     {
         var l = new Label { Text = text, MouseFilter = Control.MouseFilterEnum.Ignore };
