@@ -11,3 +11,7 @@
 /files/
 /extracted/
 __pycache__/
+/pc/data/
+.godot/
+bin/
+obj/

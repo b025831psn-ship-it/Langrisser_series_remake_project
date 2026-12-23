@@ -1,0 +1,376 @@
+using System.Text.Json;
+using Godot;
+using Langrisser.Rules;
+
+namespace Langrisser.Game;
+
+/// <summary>The remastered screen: original dots standing on a lit 3D stage. One unit of length = one cell.</summary>
+public partial class StageView : Node3D, IMapView
+{
+    const float FigureSize = 1.15f;
+    const float Pitch = 45;
+    const float MinDistance = 16, MaxDistance = 38;
+    static readonly Vector3 SunOffset = new(-12, 17, 10);
+
+    readonly Battlefield _field;
+    readonly Dictionary<Member, MeshInstance3D> _figures = [];
+    readonly CanvasLayer _grade = new() { Layer = 1 };
+    Camera3D _camera = null!;
+    DirectionalLight3D _sun = null!;
+    Node3D _range = null!;
+    MeshInstance3D _cursor = null!, _selected = null!;
+    Vector2 _center;
+    float _distance = 26;
+
+    public StageView(Battlefield field) => _field = field;
+
+    public Vector2 Center => _center;
+
+    public bool Shown
+    {
+        set
+        {
+            Visible = value;
+            _grade.Visible = value;
+            _camera.Current = value;
+            ProcessMode = value ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
+        }
+    }
+
+    public override void _Ready()
+    {
+        AddLight();
+        AddStage();
+        AddWater();
+        _camera = new Camera3D { Fov = 20, Near = 1, Far = 200 };
+        AddChild(_camera);
+        _range = new Node3D();
+        AddChild(_range);
+        _cursor = Tile(new Color(1, .95f, .6f, .95f), .06f, .035f);
+        _selected = Tile(new Color(1, 1, 1, .9f), .09f, .03f);
+        AddChild(_cursor);
+        AddChild(_selected);
+        _cursor.Visible = _selected.Visible = false;
+        foreach (var m in _field.Members)
+            _figures[m] = AddFigure(m);
+        AddGrade();
+    }
+
+    void AddLight()
+    {
+        // Lambert surfaces divide by pi in the scene this stage was designed in, so 3.6 and 1.9 become these.
+        _sun = new DirectionalLight3D
+        {
+            LightColor = new Color("ffdfae"), LightEnergy = 1.15f, ShadowEnabled = true, ShadowBias = .03f,
+            ShadowNormalBias = .6f, ShadowBlur = .8f, DirectionalShadowMaxDistance = 75,
+            DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits, LightAngularDistance = 0,
+        };
+        AddChild(_sun);
+        _sun.LookAtFromPosition(SunOffset, Vector3.Zero);
+        AddChild(new WorldEnvironment
+        {
+            Environment = new Godot.Environment
+            {
+                BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color("0b1622"),
+                AmbientLightSource = Godot.Environment.AmbientSource.Color,
+                AmbientLightColor = new Color("aebadb"), AmbientLightEnergy = .56f,
+                TonemapMode = Godot.Environment.ToneMapper.Linear,
+                GlowEnabled = true, GlowIntensity = .25f, GlowStrength = .9f, GlowHdrThreshold = .85f, GlowBloom = 0,
+                GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Additive,
+            },
+        });
+    }
+
+    void AddStage()
+    {
+        var cut = Assets.Texture("stage01/cut.png", true);
+        var ground = Assets.Texture("stage01/ground.png", true);
+        var materials = new Dictionary<string, Material>
+        {
+            ["ground"] = Surface(ground),
+            ["edge"] = Surface(ground, new Color("4a5058")),
+            ["cut"] = Surface(cut),
+            ["tree"] = Surface(Assets.Texture("stage01/tree.png", true)),
+        };
+        var mountain = new ShaderMaterial
+        {
+            Shader = new Shader
+            {
+                Code = """
+                    shader_type spatial;
+                    render_mode specular_disabled, cull_disabled, diffuse_lambert;
+                    uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic;
+                    varying float height;
+                    void vertex() { height = VERTEX.y; }
+                    void fragment() {
+                        if (height < 0.06) discard;
+                        ALBEDO = texture(picture, UV).rgb;
+                        ROUGHNESS = 1.0;
+                    }
+                    """,
+            },
+        };
+        mountain.SetShaderParameter("picture", cut);
+        materials["mountain"] = mountain;
+
+        using var json = JsonDocument.Parse(File.ReadAllBytes(Assets.File("stage01/scene.json")));
+        foreach (var part in json.RootElement.EnumerateObject())
+        {
+            float[] Floats(string key) => [.. part.Value.GetProperty(key).EnumerateArray().Select(x => x.GetSingle())];
+            float[] p = Floats("p"), n = Floats("n"), u = Floats("u");
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = p.Chunk(3).Select(v => new Vector3(v[0], v[1], v[2])).ToArray();
+            arrays[(int)Mesh.ArrayType.Normal] = n.Chunk(3).Select(v => new Vector3(v[0], v[1], v[2])).ToArray();
+            arrays[(int)Mesh.ArrayType.TexUV] = u.Chunk(2).Select(v => new Vector2(v[0], v[1])).ToArray();
+            // the stage was made with counter-clockwise front faces, Godot's are clockwise
+            arrays[(int)Mesh.ArrayType.Index] = part.Value.GetProperty("i").EnumerateArray().Select(x => x.GetInt32())
+                .Chunk(3).SelectMany(t => new[] { t[0], t[2], t[1] }).ToArray();
+            var mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            AddChild(new MeshInstance3D
+            {
+                Mesh = mesh, MaterialOverride = materials[part.Name],
+                CastShadow = part.Name is "ground" or "edge"
+                    ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.DoubleSided,
+            });
+        }
+    }
+
+    static StandardMaterial3D Surface(Texture2D picture, Color? tint = null) => new()
+    {
+        AlbedoTexture = picture, AlbedoColor = tint ?? Colors.White,
+        Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor, AlphaScissorThreshold = .5f,
+        TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
+        CullMode = BaseMaterial3D.CullModeEnum.Disabled, SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled,
+        DiffuseMode = BaseMaterial3D.DiffuseModeEnum.Lambert, Roughness = 1,
+    };
+
+    void AddWater() => AddChild(new MeshInstance3D
+    {
+        Mesh = new PlaneMesh { Size = new Vector2(60, 60) }, Position = new Vector3(13.5f, -.22f, 8),
+        CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        MaterialOverride = new ShaderMaterial
+        {
+            Shader = new Shader
+            {
+                Code = """
+                    shader_type spatial;
+                    render_mode unshaded;
+                    varying vec3 p;
+                    void vertex() { p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+                    float h(vec2 i) { return fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5); }
+                    float n(vec2 x) {
+                        vec2 i = floor(x), f = fract(x);
+                        f = f * f * (3.0 - 2.0 * f);
+                        return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x),
+                            mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y);
+                    }
+                    void fragment() {
+                        vec2 q = floor(p.xz * 24.0) / 24.0;   // keeps the ripples as coarse as the dots
+                        float a = n(q * vec2(1.6, 4.0) + vec2(TIME * 0.5, TIME * 0.2));
+                        float b = n(q * vec2(3.0, 8.0) - vec2(TIME * 0.6, 0.0));
+                        float k = a * 0.6 + b * 0.4;
+                        ALBEDO = mix(vec3(0.0, 0.010, 0.085), vec3(0.006, 0.045, 0.19), smoothstep(0.3, 0.7, k))
+                            + vec3(0.9, 0.95, 1.0) * smoothstep(0.74, 0.82, k) * 0.22;
+                    }
+                    """,
+            },
+        },
+    });
+
+    /// <summary>Slight blur at the upper and lower edge, warmer colours and darker corners.</summary>
+    void AddGrade()
+    {
+        var rect = new ColorRect
+        {
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Material = new ShaderMaterial
+            {
+                Shader = new Shader
+                {
+                    Code = """
+                        shader_type canvas_item;
+                        uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap;
+                        void fragment() {
+                            float k = 2.6 * (smoothstep(0.80, 1.0, 1.0 - SCREEN_UV.y) + smoothstep(0.86, 1.0, SCREEN_UV.y));
+                            vec3 c = textureLod(screen, SCREEN_UV, 0.0).rgb;
+                            if (k > 0.05) {
+                                c = vec3(0.0);
+                                for (int i = 0; i < 16; i++) {
+                                    float r = sqrt((float(i) + 0.5) / 16.0), t = float(i) * 2.399963;
+                                    c += textureLod(screen, SCREEN_UV + vec2(cos(t), sin(t)) * r * k * SCREEN_PIXEL_SIZE, 0.0).rgb;
+                                }
+                                c /= 16.0;
+                            }
+                            c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.86) * vec3(1.05, 1.0, 0.95);
+                            vec2 d = SCREEN_UV - 0.5;
+                            COLOR = vec4(c * (1.06 - 0.7 * dot(d, d)), 1.0);
+                        }
+                        """,
+                },
+            },
+        };
+        rect.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        _grade.AddChild(rect);
+        AddChild(_grade);
+    }
+
+    /// <summary>
+    /// The dots keep their original colours, so figures take no light, only cast a shadow. They stand upright and are
+    /// stretched by as much as the slanted view shortens them, which leaves every dot a square on the screen.
+    /// </summary>
+    MeshInstance3D AddFigure(Member m)
+    {
+        var material = new ShaderMaterial { Shader = FigureShader };
+        material.SetShaderParameter("picture", Assets.Sprite(m.Sprite));
+        var s = new MeshInstance3D
+        {
+            Mesh = new QuadMesh { Size = new Vector2(FigureSize, FigureHeight) }, MaterialOverride = material,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.DoubleSided,
+        };
+        AddChild(s);
+        return s;
+    }
+
+    static readonly float FigureHeight = FigureSize / Mathf.Cos(Mathf.DegToRad(Pitch));
+
+    static readonly Shader FigureShader = new()
+    {
+        Code = """
+            shader_type spatial;
+            render_mode unshaded, cull_disabled;
+            uniform sampler2D picture : source_color, filter_linear;
+            uniform float frame = 0.0;
+            uniform float mirror = 0.0;
+            uniform vec3 tint = vec3(1.0);
+            void fragment() {
+                vec2 p = vec2(mix(UV.x, 1.0 - UV.x, mirror), UV.y) * 24.0;
+                vec2 w = max(fwidth(p), vec2(0.0001));
+                // solid dots whose borders are blended over one pixel, so that all look equally large
+                vec2 line = floor(p + 0.5);
+                p = clamp(line + clamp((p - line) / w, -0.5, 0.5), vec2(0.5), vec2(23.5));
+                vec4 c = texture(picture, (p + vec2(24.0 * frame, 0.0)) / vec2(144.0, 24.0));
+                if (c.a < 0.5) discard;
+                ALBEDO = c.rgb / c.a * tint;
+            }
+            """,
+    };
+
+    public void Paint(Battlefield field, int step, (Member Member, Vector2 Cell, Facing Facing)? walking)
+    {
+        foreach (var (m, s) in _figures)
+        {
+            var walks = walking is { } w && w.Member == m;
+            var cell = walks ? walking!.Value.Cell : new Vector2(m.X, m.Y);
+            var facing = walks ? walking!.Value.Facing : m.Facing;
+            var look = (ShaderMaterial)s.MaterialOverride;
+            look.SetShaderParameter("frame", Assets.Frame(facing, step));
+            look.SetShaderParameter("mirror", facing == Facing.Left ? 1 : 0);
+            look.SetShaderParameter("tint", m.Moved && !walks ? new Vector3(.4f, .4f, .46f) : Vector3.One);
+            // the feet's lowest dot rests on the ground
+            s.Position = new Vector3(cell.X + .5f, FigureHeight * (.5f - 1 / 24f), cell.Y + .8f);
+        }
+        var sel = _selectedMember;
+        _selected.Visible = sel is not null;
+        if (sel is not null)
+        {
+            var at = walking is { } v && v.Member == sel ? v.Cell : new Vector2(sel.X, sel.Y);
+            _selected.Position = new Vector3(at.X, 0, at.Y);
+        }
+    }
+
+    Member? _selectedMember;
+    public void ShowSelected(Member? member) => _selectedMember = member;
+
+    public void ShowCursor(Cell? cell)
+    {
+        _cursor.Visible = cell is not null;
+        if (cell is { } c)
+            _cursor.Position = new Vector3(c.X, 0, c.Y);
+    }
+
+    public void ShowRange(IEnumerable<Cell> cells, bool enemy)
+    {
+        foreach (var child in _range.GetChildren())
+            child.QueueFree();
+        var fill = Flat(enemy ? new Color(1, .25f, .15f, .34f) : new Color(.25f, .6f, 1, .38f));
+        var mesh = new PlaneMesh { Size = new Vector2(.94f, .94f) };
+        foreach (var c in cells)
+            _range.AddChild(new MeshInstance3D
+            {
+                Mesh = mesh, MaterialOverride = fill, Position = new Vector3(c.X + .5f, .02f, c.Y + .5f),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            });
+    }
+
+    static StandardMaterial3D Flat(Color color) => new()
+    {
+        AlbedoColor = color, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+        Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+    };
+
+    /// <summary>A frame around the cell at the node's position.</summary>
+    static MeshInstance3D Tile(Color color, float width, float height)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        void Bar(float x0, float z0, float x1, float z1)
+        {
+            foreach (var (x, z) in new[] { (x0, z0), (x1, z0), (x1, z1), (x0, z0), (x1, z1), (x0, z1) })
+                st.AddVertex(new Vector3(x, height, z));
+        }
+        Bar(0, 0, 1, width);
+        Bar(0, 1 - width, 1, 1);
+        Bar(0, width, width, 1 - width);
+        Bar(1 - width, width, 1, 1 - width);
+        return new MeshInstance3D
+        {
+            Mesh = st.Commit(), MaterialOverride = Flat(color), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+    }
+
+    public void Focus(Vector2 cell)
+    {
+        _center = cell.Clamp(new Vector2(6, 7), new Vector2(_field.Scenario.Width - 6, _field.Scenario.Height - 4));
+        float a = Mathf.DegToRad(Pitch);
+        var target = new Vector3(_center.X, 0, _center.Y);
+        _camera.LookAtFromPosition(target + new Vector3(0, Mathf.Sin(a), Mathf.Cos(a)) * _distance, target);
+    }
+
+    public void Pan(Vector2 pixels)
+    {
+        float cells = 2 * _distance * Mathf.Tan(Mathf.DegToRad(_camera.Fov / 2)) / GetViewport().GetVisibleRect().Size.Y;
+        Focus(_center + new Vector2(pixels.X, pixels.Y / Mathf.Sin(Mathf.DegToRad(Pitch))) * cells);
+    }
+
+    public void Zoom(int steps)
+    {
+        _distance = Mathf.Clamp(_distance * Mathf.Pow(1.12f, -steps), MinDistance, MaxDistance);
+        Focus(_center);
+    }
+
+    public Cell? CellAt(Vector2 point, bool figures)
+    {
+        if (figures)
+        {
+            Member? hit = null;
+            foreach (var (m, s) in _figures)
+            {
+                var top = _camera.UnprojectPosition(s.Position + new Vector3(-.4f, FigureHeight * .45f, 0));
+                var foot = _camera.UnprojectPosition(s.Position + new Vector3(.4f, -FigureHeight * .45f, 0));
+                if (new Rect2(top, foot - top).HasPoint(point) && (hit is null || m.Y > hit.Y))
+                    hit = m;
+            }
+            if (hit is not null)
+                return hit.Cell;
+        }
+        var from = _camera.ProjectRayOrigin(point);
+        var dir = _camera.ProjectRayNormal(point);
+        if (dir.Y >= 0)
+            return null;
+        var p = from - dir * (from.Y / dir.Y);
+        var c = new Cell(Mathf.FloorToInt(p.X), Mathf.FloorToInt(p.Z));
+        return _field.Inside(c) ? c : null;
+    }
+}
