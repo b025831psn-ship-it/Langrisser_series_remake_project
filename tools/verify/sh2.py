@@ -6,7 +6,7 @@ RAM=os.environ.get("SH2_RAM",".")
 import ctypes,struct
 L=ctypes.CDLL(os.path.join(os.path.dirname(os.path.abspath(__file__)),'libsh2run.so'));U=ctypes.c_uint32
 HI=(ctypes.c_uint8*(1<<20)).in_dll(L,'HI');LO=(ctypes.c_uint8*(1<<20)).in_dll(L,'LO')
-g=lambda n:U.in_dll(L,n);NS=ctypes.c_int.in_dll(L,'nstub');ST=(U*32).in_dll(L,'stub');NL=ctypes.c_int.in_dll(L,'nlog');LG=((U*9)*4096).in_dll(L,'lg')
+g=lambda n:U.in_dll(L,n);NS=ctypes.c_int.in_dll(L,'nstub');ST=(U*64).in_dll(L,'stub');NL=ctypes.c_int.in_dll(L,'nlog');LG=((U*9)*4096).in_dll(L,'lg')
 def buf(a):return (HI,a&0xfffff) if (a>>24)&15==6 else (LO,a&0xfffff)
 def rd(a,n):b,o=buf(a);return bytes(b[o:o+n])
 def wr(a,v):b,o=buf(a);ctypes.memmove(ctypes.addressof(b)+o,bytes(v),len(v))
@@ -26,9 +26,9 @@ TR=ctypes.c_int.in_dll(L,'ntrap');TP=(U*8).in_dll(L,'trap');TD=ctypes.c_int.in_d
 def traps(l):
     TR.value=len(l)
     for i,x in enumerate(l):TP[i]=x
-def run(f,*a,handler=None,steps=50000000):
+def run(f,*a,handler=None,steps=50000000,sp=0x06003f00):
     """like call, but handler(addr) is called each time a trapped function is reached"""
-    r=call(f,*a,steps=steps)
+    r=call(f,*a,steps=steps,sp=sp)
     while TD.value:
         h=handler(TD.value&0xffffffff)
         if h=='go':g('PC').value=TD.value

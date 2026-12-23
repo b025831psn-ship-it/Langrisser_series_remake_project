@@ -3,7 +3,7 @@ namespace Langrisser.Rules;
 /// <summary>"Turn n", or that the enemy's phase begins.</summary>
 public sealed record PhaseBanner(Phase Phase, int Turn) : Show;
 /// <summary>Soldiers who recovered beside their commander, or a commander who rested.</summary>
-public sealed record Recovered(IReadOnlyList<Member> Members) : Show;
+public sealed record Recovered(IReadOnlyList<Member> Members, IReadOnlyList<int> HpBefore) : Show;
 /// <summary>The view goes to a unit of the computer's that begins to act.</summary>
 public sealed record LookAt(Unit Unit) : Show;
 /// <summary>A figure walked along a way; the last cell is where it stands now.</summary>
@@ -51,9 +51,10 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     {
         if (Over)
             yield break;
+        var before = battle.Units.SelectMany(u => u.All).ToDictionary(m => m, m => m.Hp);
         var healed = Turns.Start(battle, sides);
         if (healed.Count > 0)
-            yield return new Recovered(healed);
+            yield return new Recovered(healed, [.. healed.Select(m => before[m])]);
         foreach (var show in Settle())
             yield return show;
     }
@@ -128,8 +129,9 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
 
     public IEnumerable<Show> Rest(Unit u)
     {
+        int before = u[0].Hp;
         Turns.Rest(u);
-        yield return new Recovered([u[0]]);
+        yield return new Recovered([u[0]], [before]);
     }
 
     /// <summary>What happens between two actions: the defeated leave the map and levels rise.</summary>

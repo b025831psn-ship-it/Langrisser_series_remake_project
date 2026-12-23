@@ -97,7 +97,7 @@ public partial class Director(Theatre stage) : Node
                 break;
             case Teleport { Kind: not TeleportKind.Vanish } t: await Flash([t.Target[0]]); break;
             case RiseAsVampire r: await Message($"{NameOf(r.Unit)}{Particle(r.Unit, "이", "가")}\n뱀파이어로 되살아났다!", r.Unit); break;
-            case Recovered r: await Recover(r.Members); break;
+            case Recovered r: await Recover(r); break;
             case LookAt l:
                 await GoTo(new Cell(l.Unit[0].X, l.Unit[0].Y), Comfort);
                 break;
@@ -106,18 +106,16 @@ public partial class Director(Theatre stage) : Node
             case FightScene f:
                 var goal = new Cell(f.Defender.X, f.Defender.Y);
                 await GoTo(goal, Comfort);
-                _before = (f.Attacker.Hp, f.Defender.Hp);
                 if (FightScenes)
                     await stage.Fights.Play(f, Battle);
                 break;
-            case FightResultShown f:
-                Lose(f.Attacker, _before.Attacker - f.Attacker.Hp);
-                Lose(f.Defender, _before.Defender - f.Defender.Hp);
-                await Pace.Seconds(this, .45);
-                break;
+            case FightResultShown: break;
             case EventFight f: await FightOfScript(f); break;
             case SpellCast c: await Cast(c); break;
-            case EventSpell c: await _spells.Play(c.Spell, c.Caster[0], c.Target, c.Hit); break;
+            case EventSpell c:
+                _spells.Scenes = FightScenes;
+                await _spells.Play(c.Spell, c.Caster[0], c.Target, c.Hit);
+                break;
 
             // the screen
             case PhaseBanner p:
@@ -396,7 +394,7 @@ public partial class Director(Theatre stage) : Node
         var sheet = Assets.Texture($"screen/{name}.png");
         int side = sheet.GetHeight();
         Texture2D picture = number < 0 ? sheet : new AtlasTexture { Atlas = sheet, Region = new Rect2(number * side, 0, side, side) };
-        return new Overlay.Sprite { Picture = picture, Cell = Scene.PlaceOf(at), Corner = corner };
+        return new Overlay.Sprite(picture, Scene.PlaceOf(at), corner);
     }
 
     /// <summary>The way of somebody who is already at its end: the shortest over ground he can walk, else straight.</summary>
@@ -444,13 +442,16 @@ public partial class Director(Theatre stage) : Node
     static Facing Direction(Vector2 d) => Math.Abs(d.X) > Math.Abs(d.Y) ? d.X < 0 ? Facing.Left : Facing.Right : d.Y < 0 ? Facing.Up : Facing.Down;
 
     /// <summary>0x06022704: a green ring rises around everybody who gets HP back, then it sparkles.</summary>
-    async Task Recover(IReadOnlyList<Member> members)
+    async Task Recover(Recovered r)
     {
-        const int perStep = 6, rings = 5, steps = 9;
+        var members = r.Members;
+        const int perStep = 6, rings = 5, steps = 9, better = 7;
         const double before = 4 / 60.0, after = 7 / 60.0;
         if (members.Count == 0)
             return;
         var shown = new Overlay.Sprite?[members.Count];
+        for (int i = 0; i < members.Count; i++)
+            Scene.HpBefore[members[i]] = r.HpBefore[i];
         int last = -1;
         await Pace.Seconds(this, before);
         await Animate(perStep * steps / 60.0, t =>
@@ -459,6 +460,8 @@ public partial class Director(Theatre stage) : Node
             if (step == last)
                 return;
             last = step;
+            if (step >= better)
+                Scene.HpBefore.Clear();
             for (int i = 0; i < members.Count; i++)
                 Swap(ref shown[i], step == steps ? null : step < rings ? MapPicture($"heal{step}", new Vector2(-1, -2), members[i])
                     : MapPicture("sparkle", new Vector2(3, 2), members[i]));
@@ -467,16 +470,6 @@ public partial class Director(Theatre stage) : Node
     }
 
     // ------------------------------------------------------------ fights and spells
-
-    (int Attacker, int Defender) _before;
-
-    void Lose(Member m, int hp)
-    {
-        if (hp > 0)
-            stage.Overlay.Rise(Scene.PlaceOf(m), $"-{hp}", Skin.Red);
-        else
-            stage.Overlay.Rise(Scene.PlaceOf(m), "0", Colors.White);
-    }
 
     async Task FightOfScript(EventFight f)
     {
@@ -489,18 +482,14 @@ public partial class Director(Theatre stage) : Node
 
     async Task Cast(SpellCast c)
     {
-        await LookAt(new Cell(c.Caster.X, c.Caster.Y));
-        await stage.Hud.Banner(Texts.Spell(c.Spell), 24, .7);
-        await LookAt(c.At);
-        await _spells.Play(c.Spell, c.Caster, c.At, [.. c.Hits.Select(h => h.Target)]);
+        const double players = 7 / 60.0, computers = 12 / 60.0;
         foreach (var h in c.Hits)
-        {
-            int change = h.HpAfter - h.HpBefore;
-            var (text, colour) = change < 0 ? ($"{change}", Skin.Red) : change > 0 ? ($"+{change}", Skin.Green)
-                : h.Worked ? ("성공", Skin.Yellow) : ("효과 없음", Skin.Grey);
-            stage.Overlay.Rise(Scene.PlaceOf(h.Target), text, colour);
-        }
-        await Pace.Seconds(this, .7);
+            Scene.HpBefore[h.Target] = h.HpBefore;
+        await GoTo(c.At, Comfort, rest: 0);
+        await Pace.Seconds(this, c.Caster.Unit.Side == 1 ? players : computers);
+        _spells.Scenes = FightScenes;
+        await _spells.Play(c.Spell, c.Caster, c.At, [.. c.Hits.Select(h => h.Target)]);
+        Scene.HpBefore.Clear();
     }
 
     // ------------------------------------------------------------ gains

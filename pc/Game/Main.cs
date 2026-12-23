@@ -174,7 +174,7 @@ public partial class Main : Node
         _saturn.Shown = false;
 
         var overlay = new Overlay(scene, () => _view);
-        var hud = new Hud(battle, _figures, _texts);
+        var hud = new Hud(scene, _texts);
         var (talk, fights, windows) = (new TalkWindow(), new FightScreen(_tables, _figures, _texts), new Windows());
         var curtain = new ColorRect { MouseFilter = Control.MouseFilterEnum.Ignore };
         curtain.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);

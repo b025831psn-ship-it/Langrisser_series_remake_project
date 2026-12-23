@@ -359,13 +359,13 @@ public partial class StageView : Node3D, IMapView
         if (now != _layersShown)
         {
             _layersShown = now;
-            HashSet<Cell> range = led == null ? [] : [.. _scene.CommandCells(led)];
+            HashSet<Cell> range = _scene.Struck ?? (led == null ? [] : [.. _scene.CommandCells(led)]);
             for (int y = 0; y < _layers.GetHeight(); y++)
                 for (int x = 0; x < _layers.GetWidth(); x++)
                     _layers.SetPixel(x, y, new Color(_scene.Open is { } open && !open.Contains(new Cell(x, y)) ? 1 : 0, range.Contains(new Cell(x, y)) ? 1 : 0, 0));
             _layerPicture.Update(_layers);
         }
-        var colour = led == null ? Colors.Transparent : RangeColours[(int)MapScene.SideOf(led)] with { A = _scene.RangeStrength };
+        var colour = _scene.Struck != null ? MapScene.StruckColour : led == null ? Colors.Transparent : RangeColours[(int)MapScene.SideOf(led)] with { A = _scene.RangeStrength };
         foreach (var m in _surfaces)
             m.SetShaderParameter("range_color", colour);
     }

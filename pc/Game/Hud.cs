@@ -4,11 +4,11 @@ using Langrisser.Rules;
 namespace Langrisser.Game;
 
 /// <summary>What stands over the map all the time: the status bar and the windows that announce a turn.</summary>
-public partial class Hud(Battle battle, Figures figures, Texts texts) : Control
+public partial class Hud(MapScene scene, Texts texts) : Control
 {
-    public Hud() : this(null!, null!, null!) { }
+    public Hud() : this(null!, null!) { }
 
-    readonly StatusBar _bar = new(battle, figures, texts);
+    readonly StatusBar _bar = new(scene, texts);
     readonly PanelContainer _banner = Skin.Panel(WindowColour.Player);
     readonly Label _announced = Skin.Label("", null, OrderWindows.LargeText);
 
@@ -24,7 +24,7 @@ public partial class Hud(Battle battle, Figures figures, Texts texts) : Control
         AddChild(_banner);
     }
 
-    public void ShowTurn() => _bar.ShowsTurn = battle.Save.Turn > 0;
+    public void ShowTurn() => _bar.ShowsTurn = scene.Battle.Save.Turn > 0;
 
     public void Point(Cell cell) => _bar.Point(cell);
 

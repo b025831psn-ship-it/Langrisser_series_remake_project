@@ -28,6 +28,9 @@ public sealed class MapScene(Battle battle, Figures figures)
     public Battle Battle => battle;
     public Figures Figures => figures;
     public Dictionary<Member, Pose> Poses { get; } = [];
+    /// <summary>HP as they were before what is just being shown.</summary>
+    public Dictionary<Member, int> HpBefore { get; } = [];
+    public int HpOf(Member m) => HpBefore.GetValueOrDefault(m, m.Hp);
     public Cell? Cursor { get; set; }
     public CursorSign Shape { get; set; }
 
@@ -41,6 +44,17 @@ public sealed class MapScene(Battle battle, Figures figures)
             LayerVersion++;
         }
     }
+    /// <summary>The cells a spell reaches, in red while it is seen (measured in the running original).</summary>
+    public HashSet<Cell>? Struck
+    {
+        get;
+        set
+        {
+            field = value;
+            LayerVersion++;
+        }
+    }
+    public static readonly Color StruckColour = new(.96f, 0, 0, .375f);
     /// <summary>The unit whose command range blinks and whose figures look out of the picture; it stays until the cursor meets another.</summary>
     public Unit? Led
     {
@@ -61,9 +75,9 @@ public sealed class MapScene(Battle battle, Figures figures)
     /// <summary>The story hides the cursor now and then.</summary>
     public bool CursorHidden { get; set; }
     public bool ShowsCursor => Cursor != null && !MenuOpen && !CursorHidden;
-    public bool ShowsRange => Led is { OnMap: true } && !Story && !MenuOpen;
+    public bool ShowsRange => Led is { OnMap: true } && !Story && !MenuOpen && Struck == null;
 
-    /// <summary>Counts up when <see cref="Open"/> changes.</summary>
+    /// <summary>Counts up when <see cref="Open"/> or <see cref="Struck"/> changes.</summary>
     public int LayerVersion { get; private set; }
 
     /// <summary>0x06017A4C: the cells in which this commander helps his soldiers.</summary>

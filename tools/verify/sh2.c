@@ -4,7 +4,7 @@
 typedef uint32_t u32;typedef int32_t s32;typedef uint8_t u8;typedef uint16_t u16;typedef int16_t s16;typedef int8_t s8;
 u8 HI[1<<20],LO[1<<20],OTHER[1<<16];
 u32 R[16],PC,PR,GBR,MACH,MACL,VBR,T,S,Q,M;u32 bad,badpc,steps;
-int nstub,ntrap,trapped;u32 trap[8];int nx;u32 stub[32];int nlog;u32 lg[4096][9];
+int nstub,ntrap,trapped;u32 trap[8];int nx;u32 stub[64];int nlog;u32 lg[4096][9];
 u8 VR[1<<24];static u32 dvsr,dvdnt,dvdnth,dvdntl;
 u8 ROM[1<<19];static u8*P(u32 a){if(a<0x80000)return ROM+a;u32 x=a&0x1fffffff;if(a>=0xffffff00){return OTHER+(a&0xff);}
  if((x&0x0f000000)==0x06000000)return HI+(x&0xfffff);if(x>=0x200000&&x<0x300000)return LO+(x&0xfffff);if((x&0x0f000000)==0x05000000)return VR+(x&0xffffff);if(!bad){bad=a;badpc=PC;}return OTHER+0x8000+(a&0xff);}

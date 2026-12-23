@@ -3,36 +3,99 @@ using Langrisser.Rules;
 
 namespace Langrisser.Game;
 
-/// <summary>
-/// Spells on the map, with the remastered dots of the original's pictures. Only the pictures are the original's: how they
-/// move is made up here and not yet compared with the running game.
-/// </summary>
+/// <summary>Shows spells on the map: <see cref="SpellShow"/> says what the original does, <see cref="SpellLayer"/> draws it.</summary>
 public sealed class SpellPictures(Theatre stage)
 {
-    const int Enlarge = 2;      // the remastered pictures have twice as many dots as the original
-    // first tiles of the pieces of each picture entry (data/magic, named entry_tile)
-    static readonly string[] Balls = ["07_000", "07_004", "07_008", "07_012", "07_016"];
+    const double PicturesPerSecond = 60;
+    /// <summary>Silences a sound of the menu, nothing to be heard.</summary>
+    const int StopSound = 26;
 
-    Overlay Overlay => stage.Overlay;
+    /// <summary>A moment of the spell, with what the show had lit and taken away by then.</summary>
+    readonly record struct Moment(SpellPicture Picture, bool AreaShown, IReadOnlyList<Member> Gone);
 
+    SpellLayer? _layer;
+    SpellSceneScreen? _scene;
+
+    /// <summary>Whether the caster is shown on the stage first; null = as the player has set it for fights.</summary>
+    public bool? Scenes { get; set; }
+
+    /// <summary>The rules have already worked out the spell; those who fell are still there until it has been seen.</summary>
     public async Task Play(int spell, Member caster, Cell at, IReadOnlyList<Member> hit)
     {
-        Sounds.Effect(SoundOf(spell));
-        switch (spell)
+        if (!SpellShow.Knows(spell))                // the spells of later scenarios are still to come
         {
-            case Spells.MagicArrow or Spells.Fireball or Spells.Blast:
-                foreach (var target in hit.Count > 0 ? hit.Select(stage.Scene.PlaceOf) : [new Vector2(at.X, at.Y)])
-                    await Fly(stage.Scene.PlaceOf(caster), target);
-                break;
-            case Spells.Thunder:
-                foreach (var m in hit)
-                    await Strike(m);
-                break;
-            default:
-                await Shine(hit, at, spell is >= Spells.Heal1 and <= Spells.ForceHeal2 ? Skin.Green
-                    : spell <= Spells.Earthquake ? new Color(1, .6f, .3f) : new Color(.6f, .8f, 1));
-                break;
+            Sounds.Effect(SoundOf(spell));
+            await Pace.Seconds(stage.Overlay, .5);
+            return;
         }
+        var battle = stage.Scene.Battle;
+        if (Scenes ?? Settings.Load().FightScenes)
+        {
+            if (_scene == null)
+            {
+                stage.Fights.AddSibling(_scene = new SpellSceneScreen(battle.Tables, stage.Scene.Figures, stage.Texts));
+                stage.Fights.TreeExiting += _scene.QueueFree;
+            }
+            await _scene.Play(battle, spell, caster);
+        }
+        var moments = MomentsOf(battle, spell, caster, at, hit);
+        var poses = hit.Distinct().ToDictionary(m => m, _ => new Pose { StillThere = true });
+        foreach (var (m, p) in poses)
+            stage.Scene.Poses[m] = p;
+        if (_layer == null)
+            stage.Overlay.AddChild(_layer = new SpellLayer(p => SpellLayer.OnMap(stage.View(), p)));
+
+        stage.Overlay.NoBadges = true;
+        double time = 0;
+        for (int shown = -1; shown < moments.Count;)
+        {
+            int now = (int)(time * PicturesPerSecond);
+            for (int i = shown + 1; i <= now && i < moments.Count; i++)     // a slow computer leaves out pictures, never sounds
+                foreach (int s in moments[i].Picture.Sounds.Where(s => s != StopSound))
+                    Sounds.Effect(s);
+            if (now >= moments.Count)
+                break;
+            if (now != shown)
+                Show(spell, battle, caster, at, moments[now], shown < 0 ? null : moments[shown], poses);
+            shown = now;
+            await Pace.Frame(stage.Overlay);
+            time += stage.Overlay.GetProcessDeltaTime() * (Pace.Skipping ? 8 : 1);
+        }
+        _layer.Clear();
+        stage.Overlay.NoBadges = false;
+        stage.Scene.Struck = null;
+        foreach (var m in poses.Keys)
+            stage.Scene.Poses.Remove(m);
+    }
+
+    void Show(int spell, Battle battle, Member caster, Cell at, Moment now, Moment? before, Dictionary<Member, Pose> poses)
+    {
+        _layer!.Show(spell, now.Picture);
+        if (now.AreaShown != (before?.AreaShown ?? false))
+            stage.Scene.Struck = now.AreaShown ? [.. AreaOf(battle, spell, caster, at)] : null;
+        foreach (var m in now.Gone)
+            if (poses.TryGetValue(m, out var p))
+                p.Hidden = true;
+    }
+
+    static List<Moment> MomentsOf(Battle battle, int spell, Member caster, Cell at, IReadOnlyList<Member> hit)
+    {
+        var fallen = hit.Where(m => m.Has(MemberState.Fallen)).ToList();
+        foreach (var m in fallen)
+            m.Set(MemberState.Fallen, false);
+        // numbers of its own, so that looking at a spell does not change the game
+        var show = new SpellShow(battle, spell, caster, at, new Rng(Random.Shared.Next(1 << 16)));
+        var moments = show.Play().Select(p => new Moment(p, show.AreaShown, [.. show.Gone])).ToList();
+        foreach (var m in fallen)
+            m.Set(MemberState.Fallen);
+        return moments;
+    }
+
+    static IEnumerable<Cell> AreaOf(Battle battle, int spell, Member caster, Cell at)
+    {
+        int radius = Spells.Radius(battle, spell, caster);
+        return Enumerable.Range(0, battle.Ground.Height).SelectMany(y => Enumerable.Range(0, battle.Ground.Width).Select(x => new Cell(x, y)))
+            .Where(c => c.Distance(at) < radius);
     }
 
     /// <summary>The effect that goes with a spell on the map.</summary>
@@ -44,94 +107,4 @@ public sealed class SpellPictures(Theatre stage)
         Spells.Protection1 or Spells.Protection2 => 41, Spells.Attack1 or Spells.Attack2 => 37,
         Spells.Teleport or Spells.Again => 46, Spells.Decline => 50, _ => 32,
     };
-
-    static (Texture2D Picture, Vector2 Size) Piece(string name)
-    {
-        var t = Assets.Dots($"magic/{name}.png", 1);
-        return (t, t.GetSize() / Enlarge);
-    }
-
-    async Task Animate(double seconds, Action<float> draw)
-    {
-        if (Pace.Skipping)
-            seconds /= 8;
-        for (double t = 0; t < seconds; t += Overlay.GetProcessDeltaTime())
-        {
-            draw((float)(t / seconds));
-            await Pace.Frame(Overlay);
-        }
-    }
-
-    /// <summary>A ball with a tail that grows smaller and redder.</summary>
-    async Task Fly(Vector2 from, Vector2 to)
-    {
-        var balls = Balls.Select(b => Piece(b)).Select(p => new Overlay.Sprite { Picture = p.Picture, Size = p.Size, Cell = from, Lift = 8 }).Reverse().ToList();
-        Overlay.Sprites.AddRange(balls);
-        await Animate(.25 + from.DistanceTo(to) * .05, t =>
-        {
-            for (int i = 0; i < balls.Count; i++)
-                balls[i].Cell = from.Lerp(to, Math.Clamp(t * 1.25f - .06f * (balls.Count - 1 - i), 0, 1));
-        });
-        foreach (var b in balls)
-            Overlay.Sprites.Remove(b);
-        await Flash(stage.Scene.Visible.Where(m => new Vector2(m.X, m.Y) == to));
-    }
-
-    async Task Strike(Member m)
-    {
-        var place = stage.Scene.PlaceOf(m);
-        var column = Piece("08_000");
-        var parts = Enumerable.Range(0, 4).Select(i => new Overlay.Sprite
-        {
-            Picture = column.Picture, Size = column.Size, Cell = place, Lift = i * column.Size.Y,
-        }).ToList();
-        Overlay.Sprites.AddRange(parts);
-        await Animate(.35, t =>
-        {
-            foreach (var p in parts)
-                p.Colour = Colors.White with { A = (int)(t * 8) % 2 == 0 ? 1 : .35f };
-        });
-        foreach (var p in parts)
-            Overlay.Sprites.Remove(p);
-        await Flash([m]);
-    }
-
-    async Task Flash(IEnumerable<Member> members)
-    {
-        var poses = members.ToDictionary(m => m, _ => new Pose { StillThere = true });
-        foreach (var (m, p) in poses)
-            stage.Scene.Poses[m] = p;
-        await Animate(.25, t =>
-        {
-            foreach (var p in poses.Values)
-                p.Flash = 1 - t;
-        });
-        foreach (var m in poses.Keys)
-            stage.Scene.Poses.Remove(m);
-    }
-
-    async Task Shine(IReadOnlyList<Member> hit, Cell at, Color colour)
-    {
-        var light = Light(colour);
-        var places = hit.Count > 0 ? hit.Select(stage.Scene.PlaceOf).ToList() : [new Vector2(at.X, at.Y)];
-        var sprites = places.Select(p => new Overlay.Sprite { Picture = light, Cell = p, Size = new Vector2(24, 24) }).ToList();
-        Overlay.Sprites.AddRange(sprites);
-        await Animate(.7, t =>
-        {
-            foreach (var s in sprites)
-                (s.Size, s.Lift, s.Colour) = (new Vector2(24, 40 * t + 4), 0, Colors.White with { A = Mathf.Sin(t * Mathf.Pi) });
-        });
-        foreach (var s in sprites)
-            Overlay.Sprites.Remove(s);
-    }
-
-    /// <summary>A beam from the ground, made of dots.</summary>
-    static ImageTexture Light(Color colour)
-    {
-        var image = Image.CreateEmpty(12, 12, false, Image.Format.Rgba8);
-        for (int y = 0; y < 12; y++)
-            for (int x = 0; x < 12; x++)
-                image.SetPixel(x, y, colour.Lerp(Colors.White, x is > 3 and < 8 ? .6f : 0) with { A = (y + 1) / 14f * (x % 3 == 1 ? 1 : .6f) });
-        return ImageTexture.CreateFromImage(image);
-    }
 }
