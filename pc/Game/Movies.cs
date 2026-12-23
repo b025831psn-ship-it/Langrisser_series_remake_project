@@ -16,8 +16,6 @@ public partial class Movies : CanvasLayer
     const float Shape = 4 / 3f;
     /// <summary>0x060125BC: after the last picture the screen stays black for 21 pictures.</summary>
     const double BlackAfter = 21 / 60.0;
-    /// <summary>0x0601004C fade_out(2) and fade_in(2), used around the title and the opening questions.</summary>
-    const double FadeTime = 2 * 8 / 60.0;
 
     /// <summary>For checks: movies are also shown when nobody plays, with `--movies` after the script.</summary>
     static readonly bool EvenAlone = OS.GetCmdlineUserArgs().Contains("--movies");
@@ -52,15 +50,16 @@ public partial class Movies : CanvasLayer
         return broken;
     }
 
-    /// <summary>The picture goes dark, or comes back from it; the black goes away with what it covers.</summary>
-    public static async Task Fade(Control over, bool toBlack)
+    /// <summary>The picture goes dark, or comes back from it; the black goes away with what it covers.
+    /// 0x0601004C: a fade takes eight pictures times its speed, 2 around the title and the opening questions.</summary>
+    public static async Task Fade(Control over, bool toBlack, int speed = 2)
     {
         var curtain = Black();
         over.AddChild(curtain);
         var tween = curtain.CreateTween();
         var (from, to) = toBlack ? (0f, 1f) : (1f, 0f);
         curtain.Color = Colors.Black with { A = from };
-        tween.TweenProperty(curtain, "color:a", to, FadeTime);
+        tween.TweenProperty(curtain, "color:a", to, speed * 8 / 60.0);
         await curtain.ToSignal(tween, Tween.SignalName.Finished);
         if (!toBlack)
             curtain.QueueFree();

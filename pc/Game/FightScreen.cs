@@ -19,6 +19,9 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         public Motion Started;
     }
 
+    /// <summary>0x06042FA0: the fights shown on the title rest longer, before and after.</summary>
+    const double DemoBefore = 21 / 60.0, DemoAfter = 120 / 60.0;
+
     readonly FightArt _art = new(tables);
     readonly Dictionary<Soldier, Playing> _playing = [];
     readonly Control _panel = new();
@@ -27,7 +30,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     Fight? _fight;
     Member[] _members = [];
     Texture2D? _left, _right;
-    bool _skip;
+    bool _skip, _demo;
 
     public override void _Ready()
     {
@@ -42,8 +45,10 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     }
 
     /// <param name="story">Fights of the story begin without a battle cry.</param>
-    public async Task Play(FightScene scene, Battle battle, bool story = false)
+    /// <param name="caption">For the title: what the fight shows, in the place of faces and values.</param>
+    public async Task Play(FightScene scene, Battle? battle, bool story = false, string? caption = null)
     {
+        _demo = caption != null;
         _panel.Visible = false;
         Visible = true;
         await Dark(true);
@@ -53,7 +58,10 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         _skip = false;
         var stage = _fight.Stage;
         (_left, _right) = (Background(stage.LeftBackground), Background(stage.RightBackground));
-        MakePanel(battle);
+        if (caption != null)
+            MakeCaption(caption);
+        else
+            MakePanel(battle!);
         _panel.Visible = true;
         void Cry(Member m)
         {
@@ -65,6 +73,8 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         await Pace.Seconds(this, DarkTime);
         await Dark(false);
         Cry(scene.Defender);
+        if (_demo)
+            await Pace.Seconds(this, DemoBefore);
         while (!_skip && _fight.MarchIn())
             await Step();
         while (!_skip && !_fight.Over)
@@ -78,7 +88,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
             await Step();
         ShowHp();
         QueueRedraw();
-        await Pace.Seconds(this, After);
+        await Pace.Seconds(this, _demo ? DemoAfter : After);
         await Dark(true);
         _panel.Visible = false;
         _fight = null;
@@ -130,7 +140,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
 
     public override void _Input(InputEvent e)
     {
-        if (_fight == null || !Visible || !(Pace.IsConfirm(e) || Pace.IsCancel(e)))
+        if (_fight == null || !Visible || _demo || !(Pace.IsConfirm(e) || Pace.IsCancel(e)))
             return;
         GetViewport().SetInputAsHandled();
         _skip = true;
@@ -300,13 +310,8 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     /// <summary>As in the original: a face at either end, the HP and VS in the middle, the values of both sides below.</summary>
     void MakePanel(Battle battle)
     {
-        foreach (var child in _panel.GetChildren())
-            child.QueueFree();
-        float top = StageHeight * Size.X / Stage.Width;
-        var box = Skin.Panel(WindowColour.Player);
-        _panel.AddChild(box);
-        box.Position = new Vector2(0, top);
-        box.Size = new Vector2(Size.X, Size.Y - top);
+        var box = EmptyPanel();
+        float top = box.Position.Y;
         for (int side = 0; side < 2; side++)
         {
             var (m, other) = (_members[side], _members[1 - side]);
@@ -330,6 +335,27 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         ShowHp();
     }
 
+    PanelContainer EmptyPanel()
+    {
+        foreach (var child in _panel.GetChildren())
+            child.QueueFree();
+        float top = StageHeight * Size.X / Stage.Width;
+        var box = Skin.Panel(WindowColour.Player);
+        _panel.AddChild(box);
+        box.Position = new Vector2(0, top);
+        box.Size = new Vector2(Size.X, Size.Y - top);
+        return box;
+    }
+
+    /// <summary>0x06042E50: four lines that begin 48 dots from the left.</summary>
+    void MakeCaption(string caption)
+    {
+        const float left = 48, first = 30, line = 40;
+        float top = EmptyPanel().Position.Y;
+        foreach (var (text, i) in caption.Split('\n').Select((t, i) => (t, i)))
+            Text(text, left * Dot, top + first + i * line, Size.X - 2 * left * Dot, HorizontalAlignment.Left);
+    }
+
     const float FaceSize = 200, FaceEdge = 14, NameAt = 240, ValuesAt = 540;
 
     Label Text(string text, float x, float y, float width, HorizontalAlignment align, Color? colour = null, int size = Skin.TextSize)
@@ -346,6 +372,8 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
 
     void ShowHp()
     {
+        if (_demo)
+            return;
         var sides = new[] { _fight!.Attacker, _fight.Defender };
         for (int i = 0; i < 2; i++)
             _hp[i].Text = (sides[i].Side.Hp - sides[i].Lost).ToString();
