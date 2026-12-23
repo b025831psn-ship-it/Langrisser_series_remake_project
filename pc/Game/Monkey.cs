@@ -59,7 +59,7 @@ public partial class Monkey : Node
     bool Message => All<Reader>(_game).Any();
     bool Fighting => _game.Theatre?.Fights.Visible ?? false;
     /// <summary>The player may choose any of his figures: nothing else is going on.</summary>
-    bool Idle => _game.WaitsForInput && _game.Theatre is { } t && Texts(t.Hud).Any(x => x.StartsWith("아군 클릭"));
+    bool Idle => _game.WaitsForInput && _game.Theatre is { Scene: { Open: null, Shape: CursorSign.Frame } };
 
     static IEnumerable<string> Texts(Node n) => n.FindChildren("*", nameof(Label), true, false).OfType<Label>().Where(l => l.IsVisibleInTree()).Select(l => l.Text);
 
@@ -99,7 +99,7 @@ public partial class Monkey : Node
     }
 
     static readonly Key[] Keys = [Key.Enter, Key.Space, Key.Z, Key.X, Key.Escape, Key.N, Key.M, Key.Tab, Key.Up, Key.Down, Key.Left, Key.Right,
-        Key.W, Key.S, Key.Kp5, Key.F1];
+        Key.W, Key.S, Key.C, Key.C, Key.F1];
     /// <summary>These lines would end the program.</summary>
     static readonly string[] Avoided = ["끝내기", "게임 끝내기"];
 
@@ -160,7 +160,7 @@ public partial class Monkey : Node
             var cells = _dice.Next(10) switch
             {
                 < 3 => flow.Battle.Units.SelectMany(u => u.All).Where(TurnFlow.CanAct).Select(m => new Cell(m.X, m.Y)).ToList(),
-                < 7 => t.Scene.Marks.Values.SelectMany(m => m).ToList(),
+                < 7 => t.Scene.Open?.ToList() ?? [],
                 < 8 => t.Scene.Visible.Select(m => new Cell(m.X, m.Y)).ToList(),
                 _ => [],
             };
@@ -298,8 +298,8 @@ public partial class Monkey : Node
             Problem("picture of a spell left on the map");
         if (t.Curtain.Visible)
             Problem("curtain left closed");
-        if (t.Scene.Marks.Count > 0)
-            Problem("coloured cells left on the map");
+        if (t.Scene.MenuOpen || t.Scene.CursorHidden)
+            Problem("cursor hidden although the player is to choose");
         if (_game.View is StageView && GetViewport().GetCamera3D() == null)
             Problem("no camera: the map is black");
         if (GetViewport().Disable3D)
