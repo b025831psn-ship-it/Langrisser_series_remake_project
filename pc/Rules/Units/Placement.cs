@@ -25,13 +25,14 @@ public static class Placement
 
     /// <summary>
     /// 0x0601BDB4: puts a figure on the nearest cell without a side and reserves it. The original always asks whether the
-    /// COMMANDER could stand there, also for his troops, and it allows the last row and column of the map.
+    /// COMMANDER could stand there, also for his troops (put right by <see cref="Fixes.PlacingSoldiers"/>), and it allows the last
+    /// row and column of the map.
     /// </summary>
     public static bool SetDown(Battle battle, Member member, int x, int y)
     {
         if (!member.Unit[Unit.Commander].Exists)
             return false;
-        int type = battle.TroopType(member.Unit[Unit.Commander]);
+        int type = battle.TroopType(battle.Fixes[Fixes.PlacingSoldiers] ? member : member.Unit[Unit.Commander]);
         var (ground, cells) = (battle.Ground, battle.Cells);
         foreach (var (a, b) in Around(x, y))
         {

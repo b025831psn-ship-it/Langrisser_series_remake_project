@@ -30,6 +30,28 @@ public static class Aftermath
         }
     }
 
+    /// <summary>0x06021B74: the same after a spell of the player's: `exp` from all it hit, `kills` figures without HP left.</summary>
+    public static void AfterSpell(Battle battle, Unit caster, int exp, int kills)
+    {
+        caster.Exp = Math.Min(255, caster.Exp + exp * (caster.Item1 == Growth.DoubleExpItem ? 2 : 1));
+        if ((caster.HomeSide & 1) != 0)
+        {
+            caster.Kills = Math.Min(255, caster.Kills + kills);
+            foreach (var u in battle.Units)
+                if (u.OnMap && u[0].Hp == 0 && (u.HomeSide & 1) == 0)
+                    u.Kills = caster.Id + 1;
+        }
+        foreach (var u in battle.Units)
+        {
+            if (!u.OnMap)
+                continue;
+            if (caster[0].Class == VampireLord && caster[0].Hp != 0 && u[0].Hp == 0 && (u.Status & UnitStatus.Vampire) == 0)
+                Bite(battle, u, caster);
+            if (u[0].Class == VampireLord && u[0].Hp == 0)
+                VampireLordFalls(battle);
+        }
+    }
+
     static void Reward(Battle battle, Member fallen, Unit winner)
     {
         if (fallen.Hp != 0)

@@ -170,7 +170,7 @@ public sealed partial class ScenarioEvents
         State.Target = State.Target?.Unit[0];
         var hit = MembersHit(spell, caster, target).ToList();
         foreach (var m in hit)
-            m.Hp -= EventSpells.Damage(Battle, spell, caster, m);
+            m.Hp -= Spells.Damage(Battle, spell, caster[0], m);
         if (!State.InOpening)
             PayForSpell(caster, spell);
         return [new EventSpell(caster, spell, target, hit)];

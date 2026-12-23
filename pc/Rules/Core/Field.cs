@@ -6,7 +6,9 @@ public readonly record struct Cell(int X, int Y)
 }
 
 /// <summary>The ground of a battle: metatile (picture) and terrain of every cell. Events and spells may change it.</summary>
-public sealed class Ground(int width, int height, byte[] tile, byte[] terrain)
+/// <param name="terrainOf">Terrain of each of the 256 pictures.</param>
+/// <param name="broken">What each picture becomes when a spell smashes it.</param>
+public sealed class Ground(int width, int height, byte[] tile, byte[] terrain, byte[]? terrainOf = null, byte[]? broken = null)
 {
     public int Width { get; } = width;
     public int Height { get; } = height;
@@ -17,6 +19,15 @@ public sealed class Ground(int width, int height, byte[] tile, byte[] terrain)
     public int Index(Cell c) => c.Y * Width + c.X;
     public int TerrainAt(Cell c) => Terrain[Index(c)];
     public int TileAt(Cell c) => Tile[Index(c)];
+
+    /// <summary>0x0601A328: a meteor or an earthquake smashes the cell.</summary>
+    public void Break(Cell c)
+    {
+        if (broken == null || terrainOf == null)
+            return;
+        byte tile = broken[Tile[Index(c)]];
+        (Tile[Index(c)], Terrain[Index(c)]) = (tile, terrainOf[tile]);
+    }
 }
 
 /// <summary>The original's random numbers (0x06012F18). One generator for everything.</summary>

@@ -9,7 +9,7 @@ namespace Langrisser.Rules;
 public sealed record MapLayer(int Width, int Height, byte[] Tile, byte[] TerrainOf, byte[] Broken)
 {
     /// <summary>A new ground that events may change without touching this one.</summary>
-    public Ground NewGround() => new(Width, Height, [.. Tile], [.. Tile.Select(t => TerrainOf[t])]);
+    public Ground NewGround() => new(Width, Height, [.. Tile], [.. Tile.Select(t => TerrainOf[t])], TerrainOf, Broken);
 }
 
 /// <summary>

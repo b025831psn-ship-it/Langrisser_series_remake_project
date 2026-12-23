@@ -1,0 +1,129 @@
+namespace Langrisser.Rules;
+
+/// <summary>One side of a fight before it starts, and what is likely to come of it.</summary>
+/// <param name="Hit">Power against the other side, less his terrain; a blow lands with Hit / Base.</param>
+public readonly record struct Odds(int Strikes, int Hit, int Base, bool CanStrike)
+{
+    /// <summary>HP the other side is expected to lose.</summary>
+    public int Expected => !CanStrike || Base == 0 ? 0 : Hit >= Base ? Strikes : Strikes * Hit / Base;
+}
+
+/// <summary>Who can attack whom, and with what strength (0x06023460, 0x06021670).</summary>
+public static class Combat
+{
+    const int Civilian = 0xBE, Archers = 15, Ballistas = 16, Longbow = 16, Arbalest = 17;
+
+    /// <summary>How far a figure can strike: troops by their type, commanders by their bow.</summary>
+    public static int Reach(Battle battle, Member m) => battle.TroopType(m) switch
+    {
+        _ when m.IsCommander && m.Unit.Item1 == Longbow => 3,
+        _ when m.IsCommander && m.Unit.Item1 == Arbalest => 6,
+        Archers => 3,
+        Ballistas => 6,
+        _ => 1,
+    };
+
+    /// <summary>Command range as the cells nearer than this; 0 in a Zone or without any range.</summary>
+    public static int CommandRange(Battle battle, Unit u)
+    {
+        int range = (u.CommandRange != 0 ? u.CommandRange + 1 : 0) + battle.Tables.ItemEffect(u, 3);
+        return (u.Status & UnitStatus.Zone) != 0 ? 0 : range;
+    }
+
+    /// <summary>What a commander adds to A and D of the troops within his range, spells included.</summary>
+    public static (int A, int D) Bonus(Battle battle, Unit u)
+    {
+        var (attack, defence) = SpellBonus(u);
+        return (AsByte(battle, u.ABonus + battle.Tables.ItemEffect(u, 4) + attack),
+            AsByte(battle, u.DBonus + battle.Tables.ItemEffect(u, 5) + defence));
+    }
+
+    static (int Attack, int Defence) SpellBonus(Unit u) => (
+        (u.Status & UnitStatus.Attack2) != 0 ? 5 : (u.Status & UnitStatus.Attack1) != 0 ? 3 : 0,
+        (u.Status & UnitStatus.Protection2) != 0 ? 5 : (u.Status & UnitStatus.Protection1) != 0 ? 3 : 0);
+
+    /// <summary>Original bug, put right by <see cref="Fixes.NegativeValues"/>: a value below 0 becomes one near 255.</summary>
+    internal static int AsByte(Battle battle, int value) =>
+        battle.Fixes[Fixes.NegativeValues] ? Math.Max(0, value) : value & 255;
+
+    /// <summary>AT, DF, A and D of a figure on a cell.</summary>
+    public static (int At, int Df, int A, int D) Values(Battle battle, Member m, Cell stands)
+    {
+        var (t, u) = (battle.Tables, m.Unit);
+        if (m.IsCommander)
+        {
+            var (attack, defence) = SpellBonus(u);
+            return (u.At + t.ItemEffect(u, 0) + attack, u.Df + t.ItemEffect(u, 1) + defence, 0, 0);
+        }
+        bool led = stands.Distance(new Cell(u[0].X, u[0].Y)) < CommandRange(battle, u);
+        var (a, d) = led ? Bonus(battle, u) : (0, 0);
+        return (t.ClassAt(m.Class), t.ClassDf(m.Class), a, d);
+    }
+
+    /// <summary>What `own` standing on a cell does to `other` on another cell, if he may strike.</summary>
+    public static Odds OddsOf(Battle battle, Member own, Cell stands, Member other, Cell otherStands, bool canStrike)
+    {
+        var t = battle.Tables;
+        int type = battle.TroopType(own), otherType = battle.TroopType(other);
+        var (me, he) = (Values(battle, own, stands), Values(battle, other, otherStands));
+        int attack = me.At + me.A + (me.At + me.A) * t.Affinity(type, otherType).At / 100;
+        int defence = he.Df + he.D + (he.Df + he.D) * t.Affinity(otherType, type).Df / 100;
+        int cover = t.TerrainDefence(otherType, battle.Ground.TerrainAt(otherStands));
+        return new Odds(own.IsCommander ? own.Hp / 2 + 5 : own.Hp, Math.Max(1, attack - defence) * (100 - cover) / 10,
+            100 - 2 * (own.Unit.Level - other.Unit.Level), canStrike);
+    }
+
+    /// <summary>Whether the attacked figure can answer from this distance.</summary>
+    public static bool CanAnswer(Battle battle, Member attacked, int distance) =>
+        attacked.Class != Civilian && !attacked.Has(MemberState.Sleep) && (distance == 1 || distance <= Reach(battle, attacked));
+
+    /// <summary>
+    /// The same as the computer sees it when it looks for a target. Original bug, put right by
+    /// <see cref="Fixes.RangedForecast"/>: it forgets that archers and ballistas answer from afar (0x06021670).
+    /// </summary>
+    internal static bool CanAnswerAsForecast(Battle battle, Member attacked, int distance) =>
+        CanAnswer(battle, attacked, distance)
+        && (distance == 1 || battle.Fixes[Fixes.RangedForecast] || attacked.IsCommander && attacked.Unit.Item1 is Longbow or Arbalest);
+
+    public static (Odds Attacker, Odds Defender) Forecast(Battle battle, Member attacker, Cell from, Member defender)
+    {
+        var at = Of(defender);
+        return (OddsOf(battle, attacker, from, defender, at, true),
+            OddsOf(battle, defender, at, attacker, from, CanAnswer(battle, defender, from.Distance(at))));
+    }
+
+    /// <summary>The fight itself, ready to be played or stepped through. It does not change the units; see <see cref="Finish"/>.</summary>
+    public static Fight Begin(Battle battle, Member attacker, Member defender, bool animation)
+    {
+        var (from, to) = (Of(attacker), Of(defender));
+        var (a, d) = Forecast(battle, attacker, from, defender);
+        return new Fight(battle.Tables, Side(attacker, a), Side(defender, d), from.Distance(to),
+            (battle.Ground.TerrainAt(from), battle.Ground.TerrainAt(to)), battle.Rng, animation, battle.Fixes);
+    }
+
+    static FightSide Side(Member m, Odds o) => new(m.Class, !m.IsCommander, m.Hp, o.Hit, o.Base, o.CanStrike,
+        o.CanStrike ? o.Strikes : 0, o.Expected, m.IsCommander ? m.Unit.Item1 : 0, m.Unit.Id);
+
+    /// <summary>Writes the HP after a fight into the units; experience and all else follow in <see cref="Aftermath"/>.</summary>
+    public static void Finish(Member attacker, Member defender, FightResult result)
+    {
+        attacker.Hp = Math.Max(0, attacker.Hp - result.AttackerLost);
+        defender.Hp = Math.Max(0, defender.Hp - result.DefenderLost);
+    }
+
+    /// <summary>
+    /// Whom a figure of the player may attack from a cell (0x0601A170). A led unit (AI bit 0x08, with a living partner)
+    /// cannot be attacked by anybody.
+    /// </summary>
+    public static IEnumerable<Member> Targets(Battle battle, Member attacker, Cell from)
+    {
+        int reach = Reach(battle, attacker);
+        foreach (var u in battle.Units)
+            if (u.OnMap && !u.AlliedWith(attacker.Unit) && Ai.Leader(battle, u) is null)
+                foreach (var m in u.All)
+                    if (m.Alive && Of(m).Distance(from) <= reach)
+                        yield return m;
+    }
+
+    internal static Cell Of(Member m) => new(m.X, m.Y);
+}

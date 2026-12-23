@@ -1,0 +1,239 @@
+namespace Langrisser.Rules;
+
+/// <summary>"Turn n", or that the enemy's phase begins.</summary>
+public sealed record PhaseBanner(Phase Phase, int Turn) : Show;
+/// <summary>Soldiers who recovered beside their commander, or a commander who rested.</summary>
+public sealed record Recovered(IReadOnlyList<Member> Members) : Show;
+/// <summary>The view goes to a unit of the computer's that begins to act.</summary>
+public sealed record LookAt(Unit Unit) : Show;
+/// <summary>A figure walked along a way; the last cell is where it stands now.</summary>
+public sealed record Marched(Member Member, Cell From, IReadOnlyList<Cell> Way) : Show;
+/// <summary>A monster was called.</summary>
+public sealed record Summoned(Member Monster) : Show;
+/// <summary>
+/// Two figures fight. The screen may step through <see cref="Fight"/>; whatever it leaves is worked out afterwards, so it
+/// can also ignore it. The HP in the units change after this record.
+/// </summary>
+public sealed record FightScene(Member Attacker, Member Defender, Fight Fight) : Show;
+/// <summary>The fight is over and its HP are in the units.</summary>
+public sealed record FightResultShown(Member Attacker, Member Defender, FightResult Result) : Show;
+
+/// <summary>
+/// Leads a battle from the first turn to its end (0x06020020). The screen calls one method for each thing the player does and
+/// goes through the records it returns; after each of them it asks <see cref="Over"/>.
+/// </summary>
+public sealed class TurnFlow(Battle battle, ScenarioEvents events)
+{
+    const int PlayersSides = 3, EnemySides = 12;
+
+    public Battle Battle => battle;
+    public ScenarioEvents Events => events;
+    public bool Over => events.Outcome.Kind != EndKind.GoesOn;
+    /// <summary>Whether fights are played with the scene: it lets a few things happen in another order, as in the original.</summary>
+    public bool FightScenes { get; set; } = true;
+
+    // ------------------------------------------------------------ phases
+
+    /// <summary>The player's phase begins. `loaded`: right after loading a battle, when all this has already happened.</summary>
+    public IEnumerable<Show> BeginTurn(bool loaded = false)
+    {
+        yield return new PhaseBanner(Phase.Player, battle.Save.Turn);
+        if (loaded)
+            yield break;
+        foreach (var show in events.PhaseStarts(Phase.Player))
+            yield return show;
+        foreach (var show in StartOfPhase(PlayersSides))
+            yield return show;
+    }
+
+    IEnumerable<Show> StartOfPhase(int sides)
+    {
+        if (Over)
+            yield break;
+        var healed = Turns.Start(battle, sides);
+        if (healed.Count > 0)
+            yield return new Recovered(healed);
+        foreach (var show in Settle())
+            yield return show;
+    }
+
+    /// <summary>
+    /// The player ends the turn: troops not yet moved act by themselves, then the friends, then the enemies, and the next
+    /// turn begins.
+    /// </summary>
+    public IEnumerable<Show> EndTurn()
+    {
+        foreach (var show in ComputerSide(1).Concat(ComputerSide(3)))
+            yield return show;
+        if (Over)
+            yield break;
+        yield return new PhaseBanner(Phase.Enemy, battle.Save.Turn);
+        foreach (var show in events.PhaseStarts(Phase.Enemy).Concat(StartOfPhase(EnemySides))
+                     .Concat(ComputerSide(4)).Concat(ComputerSide(8)))
+            yield return show;
+        if (Over)
+            yield break;
+        battle.Save.Turn++;
+        foreach (var show in BeginTurn())
+            yield return show;
+    }
+
+    // ------------------------------------------------------------ the player's actions
+
+    /// <summary>Whether the player leads this figure and it can still do something (0x06039190).</summary>
+    public static bool CanAct(Member m) => m.Unit.OnMap && m.Alive && m.Unit.Side == 1
+        && (m.Unit.Status & UnitStatus.Vampire) == 0 && !m.Has(MemberState.Acted | MemberState.Sleep);
+
+    /// <summary>The player picks a figure. Commanders may set off an event, also if they have acted.</summary>
+    public IEnumerable<Show> Select(Member m) =>
+        m.IsCommander && m.Unit.Side == 1 ? events.UnitActs(m.Unit).Concat(Settle()) : [];
+
+    /// <summary>
+    /// Sets a figure on a cell of its range without any consequence, so that the player can still take it back.
+    /// <see cref="Stay"/> or <see cref="Attack"/> make it final.
+    /// </summary>
+    public static void Put(Member m, Cell to) => (m.X, m.Y) = (to.X, to.Y);
+
+    /// <summary>A move without an attack is confirmed.</summary>
+    public IEnumerable<Show> Stay(Member m)
+    {
+        m.Set(MemberState.Acted);
+        return events.AfterMove().Concat(Settle());
+    }
+
+    public IEnumerable<Show> Attack(Member attacker, Member defender) => Fight(attacker, defender, byPlayer: true).Concat(Settle());
+
+    public IEnumerable<Show> Cast(Member caster, int spell, Cell at) => CastSpell(caster, spell, at, byPlayer: true).Concat(Settle());
+
+    /// <summary>Spell 20: sends a unit of the player's side to another place.</summary>
+    public IEnumerable<Show> Send(Member caster, Unit sent, Cell to)
+    {
+        ScenarioStart.TakeAway(battle, sent);
+        Placement.SetDownUnit(battle, sent, to.X, to.Y);
+        Placement.Enter(battle, sent);
+        caster.Unit.Mp = Math.Max(0, caster.Unit.Mp - battle.Tables.Spell(Spells.Teleport).Mp);
+        caster.Set(MemberState.Acted);
+        yield return new RedrawUnits();
+        foreach (var show in events.AfterSpell().Concat(Settle()))
+            yield return show;
+    }
+
+    public IEnumerable<Show> Summon(Unit master, int monster)
+    {
+        yield return new Summoned(Summoning.Call(battle, master, monster));
+        foreach (var show in Settle())
+            yield return show;
+    }
+
+    public IEnumerable<Show> Rest(Unit u)
+    {
+        Turns.Rest(u);
+        yield return new Recovered([u[0]]);
+    }
+
+    /// <summary>What happens between two actions: the defeated leave the map and levels rise.</summary>
+    IEnumerable<Show> Settle()
+    {
+        if (Over)
+            yield break;
+        foreach (var show in Aftermath.ClearFallen(battle).Concat(Growth.LevelUps(battle)))
+            yield return show;
+    }
+
+    // ------------------------------------------------------------ fights and spells
+
+    IEnumerable<Show> Fight(Member attacker, Member defender, bool byPlayer)
+    {
+        foreach (var show in events.BeforeFight(attacker, defender))
+            yield return show;
+        if (Over)
+            yield break;
+        if (attacker.Unit.OnMap && defender.Unit.OnMap && attacker.Alive && defender.Alive)
+        {
+            var fight = Combat.Begin(battle, attacker, defender, FightScenes);
+            yield return new FightScene(attacker, defender, fight);
+            var result = fight.Play();
+            Combat.Finish(attacker, defender, result);
+            yield return new FightResultShown(attacker, defender, result);
+            Aftermath.AfterFight(battle, attacker, defender);
+        }
+        attacker.Set(MemberState.Acted);
+        foreach (var show in events.AfterFight(attacker, defender, byPlayer))
+            yield return show;
+    }
+
+    /// <summary>Events treat three spells like an attack on the figure at the chosen place.</summary>
+    static bool CountsAsAttack(int spell) => spell is Spells.Thunder or Spells.Mute or Spells.Zone;
+
+    IEnumerable<Show> CastSpell(Member caster, int spell, Cell at, bool byPlayer)
+    {
+        var aimedAt = CountsAsAttack(spell) ? battle.At(at) : null;
+        if (aimedAt != null)
+            foreach (var show in events.BeforeFight(caster, aimedAt))
+                yield return show;
+        if (Over || !caster.Unit.OnMap)
+            yield break;
+        yield return Spells.Cast(battle, spell, caster, at, byPlayer);
+        if (aimedAt != null)
+            foreach (var show in events.AfterFight(caster, aimedAt, byPlayer: false))
+                yield return show;
+        foreach (var show in events.AfterSpell())
+            yield return show;
+    }
+
+    // ------------------------------------------------------------ the computer
+
+    IEnumerable<Show> ComputerSide(int side)
+    {
+        // a unit may be added or change sides while others act, so the list is looked at anew each time
+        for (int i = 0; i < battle.Units.Length && !Over; i++)
+        {
+            var unit = battle.Units[i];
+            if (!Ai.Movers(battle, side).Contains(unit))
+                continue;
+            foreach (var show in Settle())
+                yield return show;
+            foreach (var order in Ai.Act(battle, unit, troopsOnly: side == 1))
+            {
+                foreach (var show in CarryOut(order).Concat(Settle()))
+                    yield return show;
+                if (Over)
+                    yield break;
+            }
+        }
+        if (!Over)
+            Turns.MakeReady(battle);
+    }
+
+    IEnumerable<Show> CarryOut(Order order)
+    {
+        switch (order)
+        {
+            case BeginOrder begin:
+                yield return new LookAt(begin.Unit);
+                foreach (var show in events.UnitActs(begin.Unit))
+                    yield return show;
+                break;
+            case MoveOrder move:
+                var from = Combat.Of(move.Member);
+                var way = Movement.Path(battle, move.Member, move.To);
+                Put(move.Member, move.To);
+                yield return new Marched(move.Member, from, way.Count > 0 ? way : [move.To]);
+                foreach (var show in events.AfterMove())
+                    yield return show;
+                break;
+            case AttackOrder attack:
+                foreach (var show in Fight(attack.Member, attack.Target, byPlayer: false))
+                    yield return show;
+                break;
+            case SpellOrder spell:
+                foreach (var show in CastSpell(spell.Unit[0], spell.Spell, spell.At, byPlayer: false))
+                    yield return show;
+                break;
+            case RestOrder rest:
+                foreach (var show in Rest(rest.Unit))
+                    yield return show;
+                break;
+        }
+    }
+}
