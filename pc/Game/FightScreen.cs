@@ -78,6 +78,8 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
             await Step();
         ShowHp();
         QueueRedraw();
+        if (!story && (_fight.Attacker.Side.Hp <= _fight.Attacker.Lost || _fight.Defender.Side.Hp <= _fight.Defender.Lost))
+            Sounds.Effect(Sounds.Decide);                   // 0x06021338: somebody got experience for a defeated one
         await Pace.Seconds(this, After);
         await Dark(true);
         _panel.Visible = false;

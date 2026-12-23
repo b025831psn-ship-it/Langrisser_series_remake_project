@@ -26,6 +26,8 @@ public partial class Overlay(MapScene scene, Func<IMapView> view) : Control
         public Vector2 Size;                // in original dots
         public float Lift;
         public Color Colour = Colors.White;
+        /// <summary>Instead of size and lift: the upper left corner in dots from that of a figure standing there.</summary>
+        public Vector2? Corner;
     }
 
     readonly List<Rising> _rising = [];
@@ -64,6 +66,13 @@ public partial class Overlay(MapScene scene, Func<IMapView> view) : Control
             DrawCursor(map, c);
         foreach (var s in Sprites)
         {
+            if (s.Corner is { } corner)
+            {
+                float dot = Math.Max(1, MathF.Round(map.DotSize));
+                var at = (map.PointOf(s.Cell) + new Vector2(corner.X - 12, corner.Y - 24) * dot).Round();
+                DrawTextureRect(s.Picture, new Rect2(at, s.Picture.GetSize() * dot), false, s.Colour);
+                continue;
+            }
             var size = s.Size * map.DotSize;
             DrawTextureRect(s.Picture, new Rect2(map.PointOf(s.Cell) - new Vector2(size.X / 2, size.Y + s.Lift * map.DotSize), size), false, s.Colour);
         }
