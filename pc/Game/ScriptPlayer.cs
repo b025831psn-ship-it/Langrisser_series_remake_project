@@ -9,7 +9,7 @@ namespace Langrisser.Game;
 /// Actions: start (only as the first; on to the player's first turn, with all soldiers hired), settle (waits until the player can move), hurry 0/1 (nobody has to click texts away),
 /// cell x,y (as if that cell were clicked), over x,y (mouse over that cell), line n (of the open menu),
 /// strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
-/// auto SEED FOLDER [strong] (plays the scenario to its end and takes pictures; strong: with heroes who win), wait seconds, shot file, quit.
+/// auto SEED FOLDER [strong] [quick] (plays the scenario to its end and takes pictures; strong: with heroes who win; quick: without fight scenes), wait seconds, shot file, quit.
 /// </summary>
 public static class Script
 {
@@ -158,7 +158,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
     // ------------------------------------------------------------ a whole scenario
 
     string _folder = "";
-    bool _strong;
+    bool _strong, _quick;
     readonly Stopwatch _watch = Stopwatch.StartNew();
 
     /// <summary>Pictures of fights, spells and windows, each at most a few times and in their full time.</summary>
@@ -198,15 +198,22 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         game.Seed = int.Parse(args[1]);
         (_folder, _strong) = (args[2], args.Contains("strong"));
         Pace.Automatic = true;
-        TakePictures();
+        _quick = args.Contains("quick");
+        if (!_quick)
+            TakePictures();
         game.Autopilot = Lead;
         Windows.Automatic = (_, _) => 0;
         Ending.Finished = async won =>
         {
             GD.Print($"end: {(won ? "won" : "lost")} in turn {game.Flow!.Battle.Save.Turn} after {_watch.Elapsed.TotalSeconds:F0} s; "
                 + $"not shown: {string.Join(", ", Director.Missing)}");
-            await Wait(1.5);
-            await Shot($"{_folder}/end.png");
+            (Pace.Automatic, Windows.Automatic) = (false, null);
+            foreach (int n in Enumerable.Range(1, 3))
+            {
+                await Wait(2.5);
+                await Shot($"{_folder}/end{n}.png");
+                Press(Key.Space);
+            }
             GetTree().Quit();
         };
     }
@@ -215,6 +222,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
     async Task Lead(Director director, TurnFlow flow)
     {
         var battle = flow.Battle;
+        director.FightScenes = !_quick;
         if (_strong)
             foreach (var u in battle.Units.Where(u => u.Side == 1))
                 (u.At, u.Df) = (60, 60);
