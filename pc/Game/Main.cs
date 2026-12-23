@@ -9,7 +9,7 @@ public partial class Main : Node
     /// <summary>The scenarios that are finished.</summary>
     static bool Playable(int scenario) => scenario == 1;
 
-    const float StepTime = .3f;     // seconds each of the two walking frames is shown
+    const int PicturesPerStep = 32; // of each of the two walking frames, 60 a second
     const float PanSpeed = 900;     // pixels per second
 
     readonly GameTables _tables = GameTables.Load(Assets.Original);
@@ -137,14 +137,10 @@ public partial class Main : Node
         {
             if (Autopilot == null)
                 Saves.Write(Saves.Automatic, Now());
-            if (battle.Units.SelectMany(u => u.All).FirstOrDefault(TurnFlow.CanAct) is { } first)
-                await director.LookAt(new Cell(first.X, first.Y));
-            theatre.Hud.Commands = true;
             if (Autopilot != null)
                 await Autopilot(director, flow);
             else
                 await _turn.Run();
-            theatre.Hud.Commands = false;
             if (_turn.Loaded is { } loaded)
             {
                 TakeDown();
@@ -192,16 +188,12 @@ public partial class Main : Node
             _screen.AddChild(part);
             nodes.TreeExiting += part.QueueFree;
         }
-        hud.EndTurn += () => Give(new Act.EndTurn());
-        hud.OpenMenu += () => Give(new Act.Menu());
-        hud.SwitchView += SwitchView;
         _theatre = new Theatre(scene, _texts, overlay, hud, talk, fights, windows, curtain, () => _view);
         var director = new Director(_theatre) { FightScenes = Settings.Load().FightScenes };
         nodes.AddChild(director);
         var hero = battle.Units[0][0];
         _view.Focus(new Vector2(hero.X + .5f, hero.Y - 2));
         hud.ShowTurn();
-        hud.Commands = false;
         return director;
     }
 
@@ -236,51 +228,63 @@ public partial class Main : Node
         _time += delta;
         if (WaitsForInput)
         {
-            var dir = new Vector2(Held(Key.D, Key.Right) - Held(Key.A, Key.Left), Held(Key.S, Key.Down) - Held(Key.W, Key.Up));
+            var dir = new Vector2(Held(Key.D) - Held(Key.A), Held(Key.S) - Held(Key.W));
             if (dir != Vector2.Zero)
                 _view.Pan(dir.LimitLength() * PanSpeed * (float)delta);
+            StepCursor(t.Scene, delta);
         }
         Point(t);
-        _view.Paint((int)(_time / StepTime) % 2);
+        _view.Paint((int)(_time * 60 / PicturesPerStep) % 2);
     }
 
     static float Held(params Key[] keys) => keys.Any(k => Input.IsPhysicalKeyPressed(k)) ? 1 : 0;
 
-    Cell? CellUnderMouse => _view.CellAt(_mouse, _turn is not { GroundOnly: true } || EnemyUnderMouse);
-    /// <summary>A target may also be clicked on its body.</summary>
-    bool EnemyUnderMouse => _turn?.Aiming is { } aim && _view.CellAt(_mouse, true) is { } c && _theatre!.Scene.Battle.At(c) is { } m && aim.From(m) != null;
+    /// <summary>The mouse has moved; until then the cursor stays where the keys or the game have put it.</summary>
+    bool _mouseLeads;
 
-    /// <summary>The cursor and everything that depends on where it is.</summary>
+    /// <summary>What follows the cursor: the status bar and whose command range is shown (0x06017928).</summary>
     void Point(Theatre t)
     {
-        t.Hud.Visible = !t.Talk.Visible && !t.Fights.Visible;
-        t.Overlay.Visible = !t.Fights.Visible;
+        t.Hud.Visible = t.Overlay.Visible = !t.Fights.Visible;
         GetViewport().Disable3D = t.Fights.Visible;         // the map is covered, so the graphics card may rest
-        if (!WaitsForInput)
-        {
-            if (_pointing && Autopilot == null)
-                t.Scene.Cursor = null;              // from now on it is the story's
-            _pointing = false;
-            t.Hud.ShowUnit(t.Scene.Selected);
-            t.Hud.ShowGround(null, "");
+        if (WaitsForInput && _mouseLeads && _mouse.Y < _screen.Size.Y - StatusBar.Height && _view.CellAt(_mouse, figures: false) is { } cell)
+            t.Scene.Cursor = cell;
+        if (t.Scene.Cursor is not { } at)
             return;
-        }
-        _pointing = true;
-        var cell = CellUnderMouse;
-        t.Scene.Cursor = cell;
-        var who = cell is { } c ? t.Scene.Battle.At(c) : null;
-        t.Hud.ShowUnit(who ?? t.Scene.Selected);
-        t.Hud.ShowGround(cell, _turn!.Hint);
-        t.Hud.ShowForecast(who != null && _turn.Aiming is { } aim && aim.From(who) is { } from ? (aim.Member, from, who) : null);
-        if (_turn.AreaAt is { } area && cell != _areaShown)
-        {
-            _areaShown = cell;
-            t.Scene.SetMark(Mark.Area, cell is { } a ? area(a) : []);
-        }
+        t.Hud.Point(at);
+        if (!t.Scene.Story && t.Scene.Battle.At(at) is { } m && t.Scene.PoseOf(m).Cell == null)
+            t.Scene.Led = m.Unit;
     }
 
-    Cell? _areaShown;
-    bool _pointing;
+    double _untilStep;
+    bool _stepping;
+
+    /// <summary>The arrow keys move the cursor, a cell every three pictures while they are held.</summary>
+    void StepCursor(MapScene scene, double delta)
+    {
+        const double step = 3 / 60.0, first = 9 / 60.0;
+        const int far = 5, high = 3;
+        var dir = new Vector2I((int)(Held(Key.Right) - Held(Key.Left)), (int)(Held(Key.Down) - Held(Key.Up)));
+        if (dir == Vector2I.Zero)
+        {
+            _stepping = false;
+            return;
+        }
+        _untilStep -= delta;
+        if (_stepping && _untilStep > 0)
+            return;
+        _untilStep = _stepping ? step : first;
+        _stepping = true;
+        _mouseLeads = false;
+        var at = scene.Cursor ?? new Cell((int)_view.Center.X, (int)_view.Center.Y);
+        var ground = scene.Battle.Ground;
+        var to = new Cell(Math.Clamp(at.X + dir.X, 1, ground.Width - 2), Math.Clamp(at.Y + dir.Y, 1, ground.Height - 2));
+        scene.Cursor = to;
+        var off = new Vector2(to.X + .5f, to.Y + .5f) - _view.Center;
+        var beyond = off - off.Clamp(new Vector2(-far, -high), new Vector2(far, high));
+        if (beyond != Vector2.Zero)
+            _view.Focus(_view.Center + beyond);
+    }
 
     public override void _UnhandledInput(InputEvent e)
     {
@@ -302,7 +306,7 @@ public partial class Main : Node
                 _view.Pan(from - m.Position);
                 _drag = _mouse = m.Position;
                 break;
-            case InputEventMouseMotion m: _mouse = m.Position; break;
+            case InputEventMouseMotion m: (_mouse, _mouseLeads) = (m.Position, true); break;
             case InputEventKey { Pressed: true, Echo: false } k: Press(k.Keycode); break;
         }
     }
@@ -313,7 +317,8 @@ public partial class Main : Node
         {
             case Key.Tab: SwitchView(); break;
             case Key.Escape or Key.X: Give(new Act.Cancel()); break;
-            case Key.Enter or Key.KpEnter: Give(new Act.EndTurn()); break;
+            case Key.Enter or Key.KpEnter or Key.Space or Key.Z when WaitsForInput && _theatre!.Scene.Cursor is { } c: Give(new Act.Pick(c)); break;
+            case Key.C: Give(new Act.Range()); break;
             case Key.M: Give(new Act.Menu()); break;
             case Key.N: Give(new Act.Next()); break;
         }
@@ -322,8 +327,14 @@ public partial class Main : Node
     internal void Click(Vector2 at)
     {
         _mouse = at;
-        if (WaitsForInput && CellUnderMouse is { } cell)
-            Give(new Act.Pick(cell));
+        if (WaitsForInput && _view.CellAt(at, figures: false) is { } cell)
+            PickCell(cell);
+    }
+
+    internal void PickCell(Cell cell)
+    {
+        _theatre!.Scene.Cursor = cell;
+        Give(new Act.Pick(cell));
     }
 
     internal void SwitchView()

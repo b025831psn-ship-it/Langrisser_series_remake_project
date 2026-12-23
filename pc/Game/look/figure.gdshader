@@ -9,6 +9,7 @@ uniform vec3 line_color = vec3(0.012, 0.012, 0.02);
 uniform float margin = 1.0;      // dots of 24 around the picture
 uniform float bright = 1.0;
 uniform vec3 tint = vec3(1.0);
+uniform float grey = 0.0;          // 1: has acted
 uniform float flash = 0.0;         // 0 to 1: turned white
 vec4 dot_at(vec2 p) { p = floor(p); if (any(lessThan(p, vec2(0.0))) || any(greaterThanEqual(p, vec2(cell)))) return vec4(0.0);
 	return texelFetch(picture, ivec2(p + vec2(cell * frame, 0.0)), 0); }
@@ -24,6 +25,7 @@ void fragment() {
 	vec2 w = max(fwidth(p), vec2(0.0001));
 	vec4 c = soft(p, w);
 	vec3 col = c.rgb / max(c.a, .001) * bright * tint;
+	col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))) * 0.8, grey);
 	col = mix(col, vec3(1.0), flash);
 	if (outline > 0.0) {
 		float r = outline * s, o = 0.0;

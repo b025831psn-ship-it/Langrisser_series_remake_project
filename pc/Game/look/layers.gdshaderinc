@@ -1,0 +1,14 @@
+// What the original lays over its map: pale cells that cannot be chosen, and the command range in the colour of its side.
+uniform sampler2D layers : filter_nearest, repeat_disable, hint_default_black;     // red: pale, green: command range
+uniform vec2 layers_size = vec2(1.0);                       // in cells
+uniform vec4 range_color : source_color = vec4(0.0);        // alpha: how strong
+vec3 laid_over(vec3 a, vec3 world) {
+	vec3 p = world / vec3(1.0, 1.41421, 1.41421);           // the stage is stretched like this
+	vec2 cell = vec2(p.x, p.z - p.y) / layers_size;         // the art is slanted: what is higher is drawn further up
+	if (any(lessThan(cell, vec2(0.0))) || any(greaterThan(cell, vec2(1.0)))) return a;
+	vec2 l = texture(layers, cell).rg;
+	vec3 seen = pow(max(a, vec3(0.0)), vec3(1.0 / 2.2));    // the original mixes the colours as they are seen
+	seen = mix(seen, vec3(0.925), 0.5 * step(0.5, l.r));
+	seen = mix(seen, pow(range_color.rgb, vec3(1.0 / 2.2)), range_color.a * step(0.5, l.g));
+	return pow(seen, vec3(2.2));
+}

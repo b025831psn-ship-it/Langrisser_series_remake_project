@@ -17,11 +17,8 @@ public partial class StageView : Node3D, IMapView
     const float MinDistance = 16, MaxDistance = 38;
     static readonly Vector3 SunOffset = new(-12, 16, 9);
 
-    static readonly Dictionary<Mark, Color> Colours = new()
-    {
-        [Mark.Command] = new(1, .9f, .3f, .2f), [Mark.Move] = new(.25f, .6f, 1, .38f),
-        [Mark.Attack] = new(1, .25f, .15f, .42f), [Mark.Area] = new(.9f, .35f, 1, .42f),
-    };
+    /// <summary>0x0607077C: what the command range of player, friends and enemies is painted with.</summary>
+    static readonly Color[] RangeColours = [new(.25f, .25f, .82f), new(0, .97f, 0), new(.97f, 0, 0)];
 
     static Shader Look(string name) => GD.Load<Shader>($"res://look/{name}.gdshader");
 
@@ -46,12 +43,13 @@ public partial class StageView : Node3D, IMapView
     readonly Node3D _ground = new() { Scale = new Vector3(1, Stretch, Stretch) };     // measured in cells
     Camera3D _camera = null!;
     DirectionalLight3D _sun = null!;
-    Node3D _range = null!;
-    MeshInstance3D _cursor = null!, _selected = null!;
     Vector2 _center;
     float _distance = 26;
 
-    int _marksShown = -1;
+    readonly List<ShaderMaterial> _surfaces = [];
+    Image _layers = null!;
+    ImageTexture _layerPicture = null!;
+    (int Version, Unit? Led, Cell Leader, int Range) _layersShown = (-1, null, default, 0);
 
     public StageView(MapScene scene) => _scene = scene;
     public StageView() : this(null!) { }
@@ -74,17 +72,13 @@ public partial class StageView : Node3D, IMapView
         _info = StageInfo.Load(Folder);
         AddLight();
         AddChild(_ground);
+        var ground = _scene.Battle.Ground;
+        _layers = Image.CreateEmpty(ground.Width, ground.Height, false, Image.Format.Rgba8);
+        _layerPicture = ImageTexture.CreateFromImage(_layers);
         AddStage();
         AddWater();
         _camera = new Camera3D { Fov = 20, Near = 1, Far = 200 };
         AddChild(_camera);
-        _range = new Node3D();
-        _ground.AddChild(_range);
-        _cursor = Tile(new Color(1, .95f, .6f, .95f), .06f, .035f);
-        _selected = Tile(new Color(1, 1, 1, .9f), .09f, .03f);
-        _ground.AddChild(_cursor);
-        _ground.AddChild(_selected);
-        _cursor.Visible = _selected.Visible = false;
         AddGrade();
         _shown = this;
         ApplyQuality();
@@ -203,6 +197,7 @@ public partial class StageView : Node3D, IMapView
         _tree.SetShaderParameter("sway", .05f);
         _seeThrough = (ShaderMaterial)_tree.Duplicate();
         _seeThrough.Shader = Look("surface_faded");
+        _surfaces.Add(_seeThrough);
         var picture = Image.LoadFromFile(Assets.File($"{Folder}/tree.webp"));
         var shapes = new Dictionary<Rect2, ArrayMesh>();
         foreach (var (t, u) in corners.Chunk(4 * 3).Zip(pictures.Chunk(4 * 2)))
@@ -242,6 +237,15 @@ public partial class StageView : Node3D, IMapView
         m.SetShaderParameter("calm", .1f);
         m.SetShaderParameter("clouds", _info.Indoor ? 0f : 1f);
         m.SetShaderParameter("tint", tint ?? new Color(1.22f, 1.2f, 1.2f) * _info.Gain);
+        return WithLayers(m);
+    }
+
+    /// <summary>Everything the map is made of shows the pale cells and the command range (look/layers.gdshaderinc).</summary>
+    ShaderMaterial WithLayers(ShaderMaterial m)
+    {
+        m.SetShaderParameter("layers", _layerPicture);
+        m.SetShaderParameter("layers_size", new Vector2(_layers.GetWidth(), _layers.GetHeight()));
+        _surfaces.Add(m);
         return m;
     }
 
@@ -249,7 +253,7 @@ public partial class StageView : Node3D, IMapView
     {
         if (_info.Water is not { } water)
             return;
-        var m = new ShaderMaterial { Shader = Look("water") };
+        var m = WithLayers(new ShaderMaterial { Shader = Look("water") });
         var tone = Color.Color8((byte)water.Color[0], (byte)water.Color[1], (byte)water.Color[2]).SrgbToLinear();
         m.SetShaderParameter("better", 1f);
         m.SetShaderParameter("dots", 24f);
@@ -326,21 +330,14 @@ public partial class StageView : Node3D, IMapView
             var strip = _scene.Figures.Strip(m, Figures.Fine);
             look.SetShaderParameter("picture", strip);
             look.SetShaderParameter("cell", strip.GetHeight());
-            look.SetShaderParameter("frame", Figures.Frame(facing, _scene.PoseOf(m).Foot ?? step));
+            look.SetShaderParameter("frame", Figures.Frame(facing, _scene.PoseOf(m).Foot ?? (_scene.LooksOut(m) ? step : 0)));
             look.SetShaderParameter("mirror", facing == Facing.Left ? 1 : 0);
-            look.SetShaderParameter("tint", _scene.IsDone(m) ? new Vector3(.45f, .45f, .5f) : Vector3.One);
+            look.SetShaderParameter("grey", _scene.IsDone(m) ? 1 : 0);
             look.SetShaderParameter("flash", _scene.PoseOf(m).Flash);
             s.Position = Feet(_scene.PlaceOf(m)) + new Vector3(0, Lift, 0);
         }
         FadeTrees();
-        _selected.Visible = _scene.Selected is not null;
-        if (_scene.Selected is { } chosen)
-            _selected.Position = Corner(_scene.PlaceOf(chosen));
-        _cursor.Visible = _scene.Cursor is not null;
-        if (_scene.Cursor is { } c)
-            _cursor.Position = Corner(new Vector2(c.X, c.Y));
-        if (_marksShown != _scene.MarksVersion)
-            PaintMarks();
+        PaintLayers();
     }
 
     /// <summary>
@@ -355,55 +352,30 @@ public partial class StageView : Node3D, IMapView
     /// <summary>In the world, not in cells: figures are not stretched with the ground.</summary>
     Vector3 Feet(Vector2 cell) => (Corner(cell) + new Vector3(.5f, 0, _info.Map == 1 ? .8f : .6f)) * new Vector3(1, Stretch, Stretch);
 
-    void PaintMarks()
+    void PaintLayers()
     {
-        _marksShown = _scene.MarksVersion;
-        foreach (var child in _range.GetChildren())
-            child.QueueFree();
-        var mesh = new PlaneMesh { Size = new Vector2(.94f, .94f) };
-        foreach (var (mark, cells) in _scene.Marks)
+        var led = _scene.ShowsRange ? _scene.Led : null;
+        var now = (_scene.LayerVersion, led, led == null ? default : new Cell(led[0].X, led[0].Y), led == null ? 0 : Combat.CommandRange(_scene.Battle, led));
+        if (now != _layersShown)
         {
-            var fill = Flat(Colours[mark]);
-            foreach (var c in cells)
-                _range.AddChild(new MeshInstance3D
-                {
-                    Mesh = mesh, MaterialOverride = fill, Position = Corner(new Vector2(c.X, c.Y)) + new Vector3(.5f, .015f + .005f * (int)mark, .5f),
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                });
+            _layersShown = now;
+            HashSet<Cell> range = led == null ? [] : [.. _scene.CommandCells(led)];
+            for (int y = 0; y < _layers.GetHeight(); y++)
+                for (int x = 0; x < _layers.GetWidth(); x++)
+                    _layers.SetPixel(x, y, new Color(_scene.Open is { } open && !open.Contains(new Cell(x, y)) ? 1 : 0, range.Contains(new Cell(x, y)) ? 1 : 0, 0));
+            _layerPicture.Update(_layers);
         }
-    }
-
-    static StandardMaterial3D Flat(Color color) => new()
-    {
-        AlbedoColor = color, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-        Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-    };
-
-    /// <summary>A frame around the cell at the node's position.</summary>
-    static MeshInstance3D Tile(Color color, float width, float height)
-    {
-        var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Triangles);
-        void Bar(float x0, float z0, float x1, float z1)
-        {
-            foreach (var (x, z) in new[] { (x0, z0), (x1, z0), (x1, z1), (x0, z0), (x1, z1), (x0, z1) })
-                st.AddVertex(new Vector3(x, height, z));
-        }
-        Bar(0, 0, 1, width);
-        Bar(0, 1 - width, 1, 1);
-        Bar(0, width, width, 1 - width);
-        Bar(1 - width, width, 1, 1 - width);
-        return new MeshInstance3D
-        {
-            Mesh = st.Commit(), MaterialOverride = Flat(color), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        };
+        var colour = led == null ? Colors.Transparent : RangeColours[(int)MapScene.SideOf(led)] with { A = _scene.RangeStrength };
+        foreach (var m in _surfaces)
+            m.SetShaderParameter("range_color", colour);
     }
 
     public void Focus(Vector2 cell)
     {
         _center = cell.Clamp(new Vector2(6, 7), new Vector2(_scene.Battle.Ground.Width - 6, _scene.Battle.Ground.Height - 2));
         float a = Mathf.DegToRad(Pitch);
-        var target = new Vector3(_center.X, 0, _center.Y * Stretch);
+        // the status bar covers the lower part: the middle of what is left lies higher
+        var target = new Vector3(_center.X, 0, (_center.Y + StatusBar.Height / 2f * CellsPerPixel) * Stretch);
         _camera.LookAtFromPosition(target + new Vector3(0, Mathf.Sin(a), Mathf.Cos(a)) * _distance, target);
     }
 
@@ -421,6 +393,14 @@ public partial class StageView : Node3D, IMapView
     float CellsPerPixel => 2 * _distance * Mathf.Tan(Mathf.DegToRad(_camera.Fov / 2)) / GetViewport().GetVisibleRect().Size.Y;
     public float DotSize => FigureSize / 24 / CellsPerPixel;
     public Vector2 PointOf(Vector2 cell) => _camera.UnprojectPosition(Feet(cell));
+
+    public Rect2 BoxOf(Cell cell)
+    {
+        var world = new Vector3(1, Stretch, Stretch);
+        var corner = Corner(new Vector2(cell.X, cell.Y));
+        var (a, b) = (_camera.UnprojectPosition(corner * world), _camera.UnprojectPosition((corner + new Vector3(1, 0, 1)) * world));
+        return new Rect2(a, b - a);
+    }
 
     public Cell? CellAt(Vector2 point, bool figures)
     {

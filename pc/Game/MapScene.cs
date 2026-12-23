@@ -3,15 +3,15 @@ using Langrisser.Rules;
 
 namespace Langrisser.Game;
 
-/// <summary>Coloured cells on the map, the later ones over the earlier ones.</summary>
-public enum Mark { Command, Move, Attack, Area }
+/// <summary>What the map cursor carries (0x06071EF8, pictures of data/screen/cursor.png).</summary>
+public enum CursorSign { Frame, Boots, Sword, Bow, Staff, Struck, Forbidden }
 
 /// <summary>How a figure is shown while something happens to it; without one it stands where the battle has it.</summary>
 public sealed class Pose
 {
     public Vector2? Cell { get; set; }
     public Facing? Facing { get; set; }
-    /// <summary>Which of the two walking pictures; without it everybody steps on the spot together.</summary>
+    /// <summary>Which of the two walking pictures.</summary>
     public int? Foot { get; set; }
     public bool Hidden { get; set; }
     /// <summary>Drawn although it is not on the map any more.</summary>
@@ -28,25 +28,66 @@ public sealed class MapScene(Battle battle, Figures figures)
     public Battle Battle => battle;
     public Figures Figures => figures;
     public Dictionary<Member, Pose> Poses { get; } = [];
-    public Dictionary<Mark, HashSet<Cell>> Marks { get; } = [];
-    /// <summary>Counts up when <see cref="Marks"/> change.</summary>
-    public int MarksVersion { get; private set; }
     public Cell? Cursor { get; set; }
-    public Member? Selected { get; set; }
+    public CursorSign Shape { get; set; }
 
-    public void SetMark(Mark mark, IEnumerable<Cell>? cells)
+    /// <summary>The cells that can be chosen; all others are pale. Null: nothing is being chosen.</summary>
+    public HashSet<Cell>? Open
     {
-        if (cells == null)
-            Marks.Remove(mark);
-        else
-            Marks[mark] = [.. cells];
-        MarksVersion++;
+        get;
+        set
+        {
+            field = value;
+            LayerVersion++;
+        }
+    }
+    /// <summary>The unit whose command range blinks and whose figures look out of the picture; it stays until the cursor meets another.</summary>
+    public Unit? Led
+    {
+        get;
+        set
+        {
+            if (field != value)
+                RangeAge = 0;
+            field = value;
+        }
+    }
+    /// <summary>Seconds since the command range appeared.</summary>
+    public double RangeAge { get; set; }
+    /// <summary>An event is running: no numbers beside the figures, no command range (g_event_phase).</summary>
+    public bool Story { get; set; }
+    /// <summary>A menu is open: neither cursor nor command range is seen.</summary>
+    public bool MenuOpen { get; set; }
+    /// <summary>The story hides the cursor now and then.</summary>
+    public bool CursorHidden { get; set; }
+    public bool ShowsCursor => Cursor != null && !MenuOpen && !CursorHidden;
+    public bool ShowsRange => Led is { OnMap: true } && !Story && !MenuOpen;
+
+    /// <summary>Counts up when <see cref="Open"/> changes.</summary>
+    public int LayerVersion { get; private set; }
+
+    /// <summary>0x06017A4C: the cells in which this commander helps his soldiers.</summary>
+    public IEnumerable<Cell> CommandCells(Unit u)
+    {
+        int range = Combat.CommandRange(battle, u);
+        var (x0, y0) = (u[0].X, u[0].Y);
+        for (int y = y0 - range + 1; y < y0 + range; y++)
+            for (int x = x0 - range + 1; x < x0 + range; x++)
+                if (new Cell(x, y) is var c && c.Distance(new Cell(x0, y0)) < range && Movement.Playable(battle, c))
+                    yield return c;
     }
 
-    public void ClearMarks()
+    /// <summary>
+    /// 0x0601AB3C: how much of the colour is laid over the map, from half down to nothing and back; 21 pictures each way.
+    /// </summary>
+    public float RangeStrength
     {
-        Marks.Clear();
-        MarksVersion++;
+        get
+        {
+            const int steps = 21, stride = 6;
+            int step = (int)(RangeAge * 60) % (2 * steps), rate = 0x10 + (step < steps ? step : 2 * steps - step) * stride / 8;
+            return (31 - rate) / 32f;
+        }
     }
 
     public IEnumerable<Member> Visible => battle.Units.SelectMany(u => u.All).Where(m =>
@@ -56,12 +97,18 @@ public sealed class MapScene(Battle battle, Figures figures)
     public Vector2 PlaceOf(Member m) => PoseOf(m).Cell ?? new Vector2(m.X, m.Y);
     public Facing FacingOf(Member m)
     {
-        var f = PoseOf(m).Facing ?? m.Unit.Facing;
-        return f is Facing.Up or Facing.Left or Facing.Right ? f : Facing.Down;
+        if (PoseOf(m).Facing is { } walking)
+            return walking;
+        if (Story && m.IsCommander)
+            return m.Unit.Facing is var f and (Facing.Up or Facing.Left or Facing.Right) ? f : Facing.Down;
+        return LooksOut(m) ? Facing.Down : (m.Unit.Side & 1) != 0 ? Facing.Left : Facing.Right;
     }
 
-    /// <summary>Dark because it has acted; only while the player's side moves this tells something.</summary>
-    public bool IsDone(Member m) => m.Has(MemberState.Acted) && PoseOf(m).Cell == null;
+    /// <summary>0x0601A58C: the unit under the cursor turns to the player and steps on the spot, as far as it has not acted.</summary>
+    public bool LooksOut(Member m) => ShowsRange && m.Unit == Led && !m.Has(MemberState.Acted);
+
+    /// <summary>Grey because it has acted.</summary>
+    public bool IsDone(Member m) => !Story && m.Has(MemberState.Acted) && PoseOf(m).Cell == null;
 
     public static WindowColour SideOf(Unit u) => (u.Side & 12) != 0 ? WindowColour.Enemy : u.Side == 1 ? WindowColour.Player : WindowColour.Friend;
 }
@@ -75,6 +122,8 @@ public interface IMapView
     Cell? CellAt(Vector2 point, bool figures);
     /// <summary>The point of the window where somebody on this place has his feet.</summary>
     Vector2 PointOf(Vector2 cell);
+    /// <summary>A cell as it is seen in the window.</summary>
+    Rect2 BoxOf(Cell cell);
     /// <summary>Pixels of the window per original dot.</summary>
     float DotSize { get; }
 
