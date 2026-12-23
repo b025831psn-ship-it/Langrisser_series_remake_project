@@ -3,120 +3,182 @@ using Langrisser.Rules;
 
 namespace Langrisser.Game;
 
-/// <summary>Buttons and text boxes on top of either screen.</summary>
-public partial class Hud : CanvasLayer
+/// <summary>The standing panels over the map: turn and buttons, the figure under the cursor, the ground, the forecast of a fight.</summary>
+public partial class Hud(Battle battle, Figures figures, Texts texts) : Control
 {
-    public event Action? EndTurn, Undo, SwitchView;
+    public Hud() : this(null!, null!, null!) { }
 
-    Label _turn = null!, _terrain = null!, _name = null!, _detail = null!;
-    Button _undo = null!, _switch = null!;
-    TextureRect _face = null!;
-    PanelContainer _unit = null!, _top = null!;
+    public event Action? EndTurn, OpenMenu, SwitchView;
 
-    public Hud() => Layer = 2;
+    readonly Label _turn = Skin.Label(""), _name = Skin.Label("", Skin.Yellow), _kind = Skin.Label(""), _values = Skin.Label("", Skin.Green),
+        _more = Skin.Label(""), _ground = Skin.Label(""), _hint = Skin.Label("", null, 16), _banner = Skin.Label("", null, 96);
+    readonly PanelContainer _top = Skin.Panel(WindowColour.Player), _unit = Skin.Panel(WindowColour.Player), _place = Skin.Panel(WindowColour.Player),
+        _forecast = Skin.Panel(WindowColour.Dark);
+    readonly TextureRect _face = Skin.Picture(null!, new Vector2(96, 96));
+    readonly VBoxContainer _odds = new();
+    readonly HBoxContainer _buttons = new();
 
     public override void _Ready()
     {
-        var root = new Control { Theme = MakeTheme(), MouseFilter = Control.MouseFilterEnum.Ignore };
-        root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        AddChild(root);
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        MouseFilter = MouseFilterEnum.Ignore;
 
-        _top = Box(root, Control.LayoutPreset.TopLeft);
         var bar = new HBoxContainer();
-        bar.AddThemeConstantOverride("separation", 14);
+        bar.AddThemeConstantOverride("separation", 10);
         _top.AddChild(bar);
-        bar.AddChild(_turn = new Label());
-        bar.AddChild(Command("턴 종료 (Enter)", () => EndTurn?.Invoke()));
-        bar.AddChild(_undo = Command("되돌리기 (Z)", () => Undo?.Invoke()));
-        bar.AddChild(_switch = Command("", () => SwitchView?.Invoke()));
+        bar.AddChild(_turn);
+        bar.AddChild(_buttons);
+        _buttons.AddChild(Command("턴 종료", () => EndTurn?.Invoke()));
+        _buttons.AddChild(Command("메뉴", () => OpenMenu?.Invoke()));
+        _buttons.AddChild(Command("화면 전환", () => SwitchView?.Invoke()));
+        Put(_top, LayoutPreset.TopLeft);
 
-        _unit = Box(root, Control.LayoutPreset.BottomLeft);
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 16);
+        row.AddChild(_face);
+        var lines = new VBoxContainer { CustomMinimumSize = new Vector2(400, 0) };
+        lines.AddThemeConstantOverride("separation", 0);
+        foreach (var l in new[] { _name, _kind, _values, _more })
+            lines.AddChild(l);
+        row.AddChild(lines);
         _unit.AddChild(row);
-        row.AddChild(_face = new TextureRect
-        {
-            CustomMinimumSize = new Vector2(96, 96), TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-        });
-        var text = new VBoxContainer { CustomMinimumSize = new Vector2(330, 0) };
-        row.AddChild(text);
-        text.AddChild(_name = new Label());
-        _name.AddThemeFontOverride("font", GD.Load<FontFile>("res://fonts/NanumGothicBold.ttf"));
-        _name.AddThemeFontSizeOverride("font_size", 24);
-        text.AddChild(_detail = new Label());
+        Put(_unit, LayoutPreset.BottomLeft);
 
-        var help = Box(root, Control.LayoutPreset.BottomRight);
-        var lines = new VBoxContainer();
-        help.AddChild(lines);
-        lines.AddChild(_terrain = new Label());
-        var keys = new Label { Text = "왼쪽 클릭: 선택, 이동   오른쪽 클릭: 취소\n화면 이동: 방향키, 휠 버튼 끌기   휠: 확대\nTab: 그래픽 전환   F11: 전체 화면" };
-        keys.AddThemeFontSizeOverride("font_size", 16);
-        keys.Modulate = new Color(1, 1, 1, .7f);
-        lines.AddChild(keys);
+        var place = new VBoxContainer();
+        place.AddChild(_ground);
+        place.AddChild(_hint);
+        _place.AddChild(place);
+        Put(_place, LayoutPreset.BottomRight);
+
+        _forecast.AddChild(_odds);
+        Put(_forecast, LayoutPreset.CenterTop);
+        _forecast.Visible = _unit.Visible = false;
+
+        _banner.SetAnchorsAndOffsetsPreset(LayoutPreset.Center);
+        _banner.GrowHorizontal = _banner.GrowVertical = GrowDirection.Both;
+        _banner.AddThemeConstantOverride("outline_size", 16);
+        _banner.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, .9f));
+        _banner.Visible = false;
+        AddChild(_banner);
     }
 
-    static Theme MakeTheme()
+    void Put(PanelContainer p, LayoutPreset corner)
     {
-        var theme = new Theme { DefaultFont = GD.Load<FontFile>("res://fonts/NanumGothic.ttf"), DefaultFontSize = 19 };
-        StyleBoxFlat Style(Color fill, Color line, int margin) => new()
+        AddChild(p);
+        p.SetAnchorsAndOffsetsPreset(corner, LayoutPresetMode.Minsize, 12);
+        p.GrowHorizontal = corner switch
         {
-            BgColor = fill, BorderColor = line, BorderWidthLeft = 1, BorderWidthRight = 1, BorderWidthTop = 1, BorderWidthBottom = 1,
-            CornerRadiusTopLeft = 4, CornerRadiusTopRight = 4, CornerRadiusBottomLeft = 4, CornerRadiusBottomRight = 4,
-            ContentMarginLeft = margin, ContentMarginRight = margin, ContentMarginTop = margin * .6f, ContentMarginBottom = margin * .6f,
+            LayoutPreset.BottomRight => GrowDirection.Begin, LayoutPreset.CenterTop => GrowDirection.Both, _ => GrowDirection.End,
         };
-        var line = new Color(.78f, .7f, .48f, .8f);
-        theme.SetStylebox("panel", "PanelContainer", Style(new Color(.04f, .07f, .16f, .78f), line, 16));
-        theme.SetStylebox("normal", "Button", Style(new Color(.12f, .18f, .34f, .9f), line with { A = .35f }, 12));
-        theme.SetStylebox("hover", "Button", Style(new Color(.2f, .3f, .54f, .95f), line, 12));
-        theme.SetStylebox("pressed", "Button", Style(new Color(.08f, .12f, .24f, .95f), line, 12));
-        theme.SetStylebox("disabled", "Button", Style(new Color(.1f, .12f, .2f, .6f), line with { A = .15f }, 12));
-        return theme;
-    }
-
-    static PanelContainer Box(Control root, Control.LayoutPreset corner)
-    {
-        var p = new PanelContainer();
-        root.AddChild(p);
-        p.SetAnchorsAndOffsetsPreset(corner, Control.LayoutPresetMode.Minsize, 16);
-        p.GrowHorizontal = corner == Control.LayoutPreset.BottomRight ? Control.GrowDirection.Begin : Control.GrowDirection.End;
-        p.GrowVertical = corner == Control.LayoutPreset.TopLeft ? Control.GrowDirection.End : Control.GrowDirection.Begin;
-        return p;
+        p.GrowVertical = corner is LayoutPreset.TopLeft or LayoutPreset.CenterTop ? GrowDirection.End : GrowDirection.Begin;
     }
 
     static Button Command(string text, Action action)
     {
         // no focus: otherwise Enter and the arrow keys would work the buttons instead of the map
-        var b = new Button { Text = text, FocusMode = Control.FocusModeEnum.None };
+        var b = new Button { Text = text, FocusMode = FocusModeEnum.None };
         b.Pressed += action;
+        foreach (var state in new[] { "normal", "hover", "pressed", "disabled" })
+        {
+            var box = new StyleBoxFlat
+            {
+                BgColor = state == "hover" ? new Color(1, .75f, .1f, .35f) : new Color(0, 0, 0, .35f),
+                ContentMarginLeft = 14, ContentMarginRight = 14, ContentMarginTop = 2, ContentMarginBottom = 2,
+            };
+            b.AddThemeStyleboxOverride(state, box);
+        }
         return b;
     }
 
-    public void ShowState(Battlefield field, bool saturn)
+    /// <summary>The buttons work only while the player gives orders.</summary>
+    public bool Commands { set => _buttons.Modulate = value ? Colors.White : new Color(1, 1, 1, .35f); }
+
+    public void ShowTurn()
     {
-        _turn.Text = $"{field.Turn}턴";
-        _undo.Disabled = !field.CanUndo;
-        _switch.Text = saturn ? "HD-2D로 보기 (Tab)" : "새턴판 그래픽 (Tab)";
+        _turn.Text = $"{battle.Save.Turn}턴";
         _top.ResetSize();
     }
 
-    public void ShowTerrain(string name) => _terrain.Text = name == "" ? " " : $"지형: {name}";
+    public void ShowGround(Cell? cell, string hint)
+    {
+        _place.Visible = cell != null || hint != "";
+        _ground.Visible = cell != null;
+        if (cell is { } c)
+            _ground.Text = $"{TerrainNames[battle.Ground.TerrainAt(c)]}";
+        _hint.Text = hint;
+        _hint.Visible = hint != "";
+        _place.ResetSize();
+    }
 
-    public void ShowUnit(Member? m, Battlefield field)
+    // the original shows terrain only as pictures
+    static readonly string[] TerrainNames = ["평지", "황무지", "길", "숲", "비탈", "산", "물", "성", "바닥", "벽", "실내", "신전", "옥좌", "다리",
+        "흔들다리", "하늘", "동굴", "용암", "묘지", "배 위", "강", "지붕", "뱃전", "모래", "거리", "이차원", "폐허", "높은 벽", "맵 밖"];
+
+    public static readonly string[] Orders = ["전투", "돌격", "방어", "수동"];
+
+    public void ShowUnit(Member? m)
     {
         _unit.Visible = m is not null;
         if (m is null)
             return;
         var u = m.Unit;
-        var side = u.Side == Battlefield.PlayerSide ? "아군" : u.AlliedWith(field.Scenario.Units[0]) ? "우군" : "적군";
-        _face.Texture = new AtlasTexture
-        {
-            Atlas = Assets.Sprite(m.Sprite), Region = new Rect2(Assets.Frame(Facing.Down, 0) * 24, 0, 24, 24),
-        };
-        _name.Text = m.IsCommander ? u.Name : $"{m.ClassName} ({u.Name} 부대)";
-        var who = m.IsCommander ? $"{side}  {m.ClassName}  레벨 {u.Level}  MP {u.Mp}" : $"{side}  용병";
-        var moved = m.Moved ? "  (이동 완료)" : "";
-        _detail.Text = $"{who}\nHP {m.Hp}   AT {m.At}   DF {m.Df}\n이동력 {m.Move}   지형 효과 {field.Defence(m)}%{moved}";
+        _unit.AddThemeStyleboxOverride("panel", Skin.Window(MapScene.SideOf(u)));
+        _face.Texture = figures.Icon(m);
+        _name.Text = m.IsCommander ? texts.Name(u.Id) : $"{texts.Class(m.Class)} ({texts.Name(u.Id)} 부대)";
+        var v = Combat.Values(battle, m, new Cell(m.X, m.Y));
+        int cover = battle.Tables.TerrainDefence(battle.TroopType(m), battle.TerrainOf(m));
+        _kind.Text = m.IsCommander ? $"{texts.Class(m.Class)}  레벨 {u.Level}" : v.A != 0 || v.D != 0 ? "지휘 범위 안" : "";
+        _kind.Visible = _kind.Text != "";
+        _values.Text = $"HP {m.Hp}  AT {v.At}{Plus(v.A)}  DF {v.Df}{Plus(v.D)}";
+        var (a, d) = Combat.Bonus(battle, u);
+        _more.Text = $"이동 {Movement.Points(battle, m)}  지형 {cover}%"
+            + (m.IsCommander ? $"  MP {u.Mp}/{u.MaxMp}\n지휘 범위 {Math.Max(0, Combat.CommandRange(battle, u) - 1)}  수정 A+{a} D+{d}" : "");
         _unit.ResetSize();
+        _unit.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomLeft, LayoutPresetMode.Minsize, 12);
+    }
+
+    static string Plus(int v) => v == 0 ? "" : $"+{v}";
+
+    /// <summary>What a fight is likely to cost both sides; null takes the window away.</summary>
+    public void ShowForecast((Member Attacker, Cell From, Member Defender)? fight)
+    {
+        _forecast.Visible = fight != null;
+        if (fight is not { } f)
+            return;
+        foreach (var child in _odds.GetChildren())
+        {
+            _odds.RemoveChild(child);
+            child.QueueFree();
+        }
+        var (a, d) = Combat.Forecast(battle, f.Attacker, f.From, f.Defender);
+        Side(f.Attacker, d);
+        Side(f.Defender, a);
+        _forecast.ResetSize();
+        _forecast.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop, LayoutPresetMode.Minsize, 12);
+
+        void Side(Member m, Odds against)
+        {
+            var row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", 14);
+            row.AddChild(Skin.Picture(figures.Icon(m), new Vector2(48, 48)));
+            var name = Skin.Label(m.IsCommander ? texts.Name(m.Unit.Id) : texts.Class(m.Class), m == f.Attacker ? Skin.Yellow : Skin.Red);
+            name.CustomMinimumSize = new Vector2(200, 0);
+            row.AddChild(name);
+            int left = Math.Max(0, m.Hp - against.Expected);
+            row.AddChild(Skin.Label($"HP {m.Hp}"));
+            row.AddChild(Skin.Label($"예상 {left}", left == 0 ? Skin.Red : left < m.Hp ? Skin.Yellow : Skin.Green));
+            _odds.AddChild(row);
+        }
+    }
+
+    public async Task Banner(string text, Color colour, double seconds)
+    {
+        _banner.Text = text;
+        _banner.AddThemeColorOverride("font_color", colour);
+        _banner.ResetSize();
+        _banner.SetAnchorsAndOffsetsPreset(LayoutPreset.Center);
+        _banner.Visible = true;
+        await Pace.Seconds(this, seconds);
+        _banner.Visible = false;
     }
 }

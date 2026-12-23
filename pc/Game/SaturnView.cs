@@ -8,33 +8,29 @@ public partial class SaturnView : Node2D, IMapView
 {
     const int Dots = 24;
 
-    readonly Battlefield _field;
+    readonly MapScene _scene;
     Texture2D _map = null!;
     Vector2 _center;
     int _scale = 3;
 
-    Cell? _cursor;
-    Member? _selected;
-    List<Cell> _range = [];
-    bool _enemyRange;
     int _step;
-    (Member Member, Vector2 Cell, Facing Facing)? _walking;
 
-    public SaturnView(Battlefield field) => _field = field;
+    public SaturnView(MapScene scene) => _scene = scene;
+    public SaturnView() : this(null!) { }
 
     public Vector2 Center => _center;
     public bool Shown { set => Visible = value; }
 
     public override void _Ready()
     {
-        _map = Assets.Texture("map01.png");
+        _map = Assets.Texture($"maps/{_scene.Battle.Save.Scenario:D3}.png");
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
     public void Focus(Vector2 cell)
     {
         var view = GetViewport().GetVisibleRect().Size;
-        var map = new Vector2(_field.Scenario.Width, _field.Scenario.Height);
+        var map = new Vector2(_scene.Battle.Ground.Width, _scene.Battle.Ground.Height);
         var half = view / 2 / (Dots * _scale);
         _center = new Vector2(half.X * 2 >= map.X ? map.X / 2 : Mathf.Clamp(cell.X, half.X, map.X - half.X),
             half.Y * 2 >= map.Y ? map.Y / 2 : Mathf.Clamp(cell.Y, half.Y, map.Y - half.Y));
@@ -54,40 +50,42 @@ public partial class SaturnView : Node2D, IMapView
     {
         var p = (point - Position) / (Dots * _scale);
         var c = new Cell(Mathf.FloorToInt(p.X), Mathf.FloorToInt(p.Y));
-        return _field.Inside(c) ? c : null;
+        return _scene.Battle.Ground.Inside(c) ? c : null;
     }
 
-    public void ShowRange(IEnumerable<Cell> cells, bool enemy) => (_range, _enemyRange) = ([.. cells], enemy);
-    public void ShowCursor(Cell? cell) => _cursor = cell;
-    public void ShowSelected(Member? member) => _selected = member;
+    public float DotSize => _scale;
+    public Vector2 PointOf(Vector2 cell) => Position + (cell + new Vector2(.5f, 1)) * Dots * _scale;
 
-    public void Paint(Battlefield field, int step, (Member Member, Vector2 Cell, Facing Facing)? walking)
+    public void Paint(int step)
     {
-        (_step, _walking) = (step, walking);
+        _step = step;
         QueueRedraw();
     }
+
+    static readonly Dictionary<Mark, Color> Colours = new()
+    {
+        [Mark.Command] = new(1, .9f, .3f, .2f), [Mark.Move] = new(.2f, .5f, 1, .4f),
+        [Mark.Attack] = new(1, .2f, .1f, .4f), [Mark.Area] = new(.9f, .3f, 1, .4f),
+    };
 
     public override void _Draw()
     {
         DrawTexture(_map, Vector2.Zero);
-        var fill = _enemyRange ? new Color(1, .2f, .1f, .35f) : new Color(.2f, .5f, 1, .4f);
-        foreach (var c in _range)
-            DrawRect(Box(new Vector2(c.X, c.Y)), fill);
-        foreach (var m in _field.Members.OrderBy(m => m.Y))
+        foreach (var (mark, cells) in _scene.Marks)
+            foreach (var c in cells)
+                DrawRect(Box(new Vector2(c.X, c.Y)), Colours[mark]);
+        foreach (var m in _scene.Visible.OrderBy(m => m.Y))
         {
-            var walks = _walking is { } w && w.Member == m;
-            var cell = walks ? _walking!.Value.Cell : new Vector2(m.X, m.Y);
-            var facing = walks ? _walking!.Value.Facing : m.Facing;
-            var box = Box(cell);
-            var frame = new Rect2(Assets.Frame(facing, _step) * Dots, 0, Dots, Dots);
+            var facing = _scene.FacingOf(m);
+            var box = Box(_scene.PlaceOf(m));
+            if (m == _scene.Selected)
+                DrawRect(box.Grow(-.5f), Colors.White, false, 1);
             if (facing == Facing.Left)
                 box.Size = new Vector2(-Dots, Dots);   // a negative width mirrors the picture in place
-            DrawTextureRectRegion(Assets.Sprite(m.Sprite), box, frame,
-                m.Moved && !walks ? new Color(.55f, .55f, .6f) : Colors.White);
-            if (m == _selected)
-                DrawRect(Box(cell).Grow(-.5f), Colors.White, false, 1);
+            DrawTextureRectRegion(_scene.Figures.Strip(m), box, new Rect2(Figures.Frame(facing, _step) * Dots, 0, Dots, Dots),
+                _scene.IsDone(m) ? new Color(.55f, .55f, .6f) : Colors.White + new Color(3, 3, 3, 0) * _scene.PoseOf(m).Flash);
         }
-        if (_cursor is { } k)
+        if (_scene.Cursor is { } k)
             DrawRect(Box(new Vector2(k.X, k.Y)).Grow(-.5f), new Color(1, .95f, .5f), false, 1);
     }
 

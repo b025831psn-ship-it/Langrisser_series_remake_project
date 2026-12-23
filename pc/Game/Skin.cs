@@ -1,0 +1,104 @@
+using Godot;
+
+namespace Langrisser.Game;
+
+public enum WindowColour { Player = 0, Friend = 1, Enemy = 2, Dark = 3 }
+
+/// <summary>The look of all windows: the original's golden frame and dot letters over a half transparent colour.</summary>
+public static class Skin
+{
+    const int Enlarge = 3, Edge = 8 * Enlarge;
+    public const int TextSize = 32, SmallText = 16;
+    public static readonly Color Yellow = new(1, .97f, .1f), Green = new(.35f, 1, .4f), Grey = new(.55f, .55f, .6f),
+        Red = new(1, .45f, .38f);
+
+    // the enemy's red was measured in the original: half of the map plus half of this
+    static readonly Color[] Fills =
+        [new(0, 0, .42f, .62f), new(0, .34f, .08f, .6f), new(.84f, 0, 0, .5f), new(.02f, .02f, .12f, .86f)];
+
+    static FontFile? _font;
+    static readonly Dictionary<WindowColour, StyleBoxTexture> Boxes = [];
+
+    public static FontFile Font
+    {
+        get
+        {
+            if (_font == null)
+            {
+                _font = new FontFile();
+                _font.LoadDynamicFont(Assets.File("font/neodgm.ttf"));
+                _font.Antialiasing = TextServer.FontAntialiasing.Gray;
+                _font.Hinting = TextServer.Hinting.None;
+                _font.SubpixelPositioning = TextServer.SubpixelPositioning.Disabled;
+            }
+            return _font;
+        }
+    }
+
+    /// <summary>The frame with its middle filled, stretched like every window by its nine parts.</summary>
+    public static StyleBoxTexture Window(WindowColour colour)
+    {
+        if (Boxes.TryGetValue(colour, out var box))
+            return box;
+        var frame = Image.LoadFromFile(Assets.File(colour == WindowColour.Dark ? "window/frame_silver.png" : "window/frame_gold.png"));
+        frame.Convert(Image.Format.Rgba8);
+        for (int y = 5; y < 19; y++)                    // inside of the frame's lines
+            for (int x = 5; x < 19; x++)
+                if (frame.GetPixel(x, y) is { A: < .5f } or { R: < .08f, G: < .08f, B: < .25f } && Inside(x, y))
+                    frame.SetPixel(x, y, Fills[(int)colour]);
+        frame.Resize(24 * Enlarge, 24 * Enlarge, Image.Interpolation.Nearest);
+        box = new StyleBoxTexture { Texture = ImageTexture.CreateFromImage(frame) };
+        box.SetTextureMarginAll(Edge);
+        box.ContentMarginLeft = box.ContentMarginRight = Edge + 8;
+        box.ContentMarginTop = box.ContentMarginBottom = Edge;
+        return Boxes[colour] = box;
+    }
+
+    static bool Inside(int x, int y) => x is > 6 and < 17 && y is > 6 and < 17;
+
+    public static Theme MakeTheme()
+    {
+        var theme = new Theme { DefaultFont = Font, DefaultFontSize = TextSize };
+        theme.SetStylebox("panel", "PanelContainer", Window(WindowColour.Player));
+        theme.SetColor("font_shadow_color", "Label", new Color(.1f, .1f, .1f, .9f));
+        theme.SetConstant("shadow_offset_x", "Label", 2);
+        theme.SetConstant("shadow_offset_y", "Label", 2);
+        theme.SetConstant("line_spacing", "Label", 6);
+        var empty = new StyleBoxEmpty { ContentMarginLeft = 34, ContentMarginRight = 10, ContentMarginTop = 1, ContentMarginBottom = 1 };
+        var bar = new StyleBoxFlat
+        {
+            BgColor = new Color(1, .75f, .1f, .28f), ContentMarginLeft = 34, ContentMarginRight = 10, ContentMarginTop = 1, ContentMarginBottom = 1,
+        };
+        foreach (var state in new[] { "normal", "disabled", "focus" })
+            theme.SetStylebox(state, "Button", empty);
+        foreach (var state in new[] { "hover", "pressed" })
+            theme.SetStylebox(state, "Button", bar);
+        theme.SetColor("font_disabled_color", "Button", Grey);
+        foreach (var state in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color" })
+            theme.SetColor(state, "Button", Colors.White);
+        return theme;
+    }
+
+    public static Label Label(string text, Color? colour = null, int size = TextSize)
+    {
+        var l = new Label { Text = text, MouseFilter = Control.MouseFilterEnum.Ignore };
+        l.AddThemeFontSizeOverride("font_size", size);
+        if (colour is { } c)
+            l.AddThemeColorOverride("font_color", c);
+        return l;
+    }
+
+    public static PanelContainer Panel(WindowColour colour)
+    {
+        var p = new PanelContainer();
+        p.AddThemeStyleboxOverride("panel", Window(colour));
+        return p;
+    }
+
+    public static TextureRect Picture(Texture2D picture, Vector2 size) => new()
+    {
+        Texture = picture, CustomMinimumSize = size, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+        StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, MouseFilter = Control.MouseFilterEnum.Ignore,
+        TextureFilter = CanvasItem.TextureFilterEnum.Nearest, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+    };
+}

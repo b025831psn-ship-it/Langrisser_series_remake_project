@@ -1,0 +1,113 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using Langrisser.Rules;
+
+namespace Langrisser.Game;
+
+/// <summary>The Korean translation (data/text): one CSV per scenario and one for names, classes, items and messages.</summary>
+public sealed partial class Texts
+{
+    const int FirstClass = 226, FirstSpell = 16, FirstMonster = 90;     // places in their blocks
+
+    readonly Dictionary<(string Block, int Index), string> _common, _scenario;
+    readonly GameTables _tables;
+
+    public Texts(GameTables tables, int scenario)
+    {
+        _tables = tables;
+        _common = Read(Assets.File("text/common.csv"), "ko");
+        _scenario = Read(Assets.File($"text/scenario{scenario:D2}.csv"), "ko");
+    }
+
+    public string System(int n) => _common.GetValueOrDefault(("system", n), "");
+    /// <summary>The letter at the end tells apart classes of the same name; the game does not show it.</summary>
+    public string Class(int n) =>
+        _common.GetValueOrDefault(("sound_test_and_classes", FirstClass + n), $"병종 {n}").TrimEnd('N', 'G', 'T', 'C');
+    public string Item(int n) => _common.GetValueOrDefault(("items", n - 1), $"물건 {n}");
+    public string Spell(int n) => System(FirstSpell + n);
+    public string Monster(int n) => System(FirstMonster + n);
+    public string Title(int scenario) => _common.GetValueOrDefault(("scenario_titles", scenario - 1), "");
+    /// <summary>Name of a unit by its number, 0 for the narrator.</summary>
+    public string Name(int unit) => unit == 0 ? "" : _common.GetValueOrDefault(("names", ScenarioFile.NameLine(_tables, unit) - 1), "");
+    public string Hero => Name(1);
+
+    /// <summary>A line of the scenario, its pages separately. Lines count from 1.</summary>
+    public string[] Pages(string block, int line, params string[] values) =>
+        [.. Fill(_scenario.GetValueOrDefault((block, line - 1), ""), values).Split("[page]")
+            .Select(p => p.Replace("[wait]", "").Trim('\n')).Where(p => p.Trim() != "")];
+
+    public string Line(string block, int line) => string.Join("\n", Pages(block, line));
+
+    /// <summary>Puts names or numbers into a message, one after the other, and picks the particles that fit them.</summary>
+    public static string Fill(string text, params string[] values)
+    {
+        int i = 0;
+        string last = "";
+        return Code().Replace(text, m =>
+        {
+            switch (m.Value)
+            {
+                case "[br]": return "\n";
+                case "[wait]" or "[page]": return m.Value;
+                case "[name]" or "[num]":
+                    last = i < values.Length ? values[i++] : "엘윈";
+                    return last;
+                default:
+                    var (closed, open) = m.Value.Trim('[', ']').Split('/') is [var a, var b] ? (a, b) : (m.Value, m.Value);
+                    return Particle(last, closed, open);
+            }
+        });
+    }
+
+    /// <summary>The first form follows a syllable with a final consonant, the second one without; 으로 also not after ㄹ.</summary>
+    public static string Particle(string word, string closed, string open)
+    {
+        char c = word.LastOrDefault(ch => ch is >= '가' and <= '힣' or >= '0' and <= '9');
+        int final = c is >= '가' ? (c - '가') % 28 : c is '0' or '1' or '3' or '6' or '7' or '8' ? 1 : 0;
+        return final == 0 || closed == "으로" && final == 8 ? open : closed;
+    }
+
+    [GeneratedRegex(@"\[[^\]]+\]")]
+    private static partial Regex Code();
+
+    static Dictionary<(string, int), string> Read(string file, string column)
+    {
+        var rows = Rows(File.ReadAllText(file, Encoding.UTF8)).ToList();
+        int block = rows[0].IndexOf("block"), index = rows[0].IndexOf("index"), text = rows[0].IndexOf(column);
+        return rows.Skip(1).Where(r => r.Count > text).ToDictionary(r => (r[block], int.Parse(r[index])), r => r[text]);
+    }
+
+    static IEnumerable<List<string>> Rows(string csv)
+    {
+        var (row, field, quoted) = (new List<string>(), new StringBuilder(), false);
+        csv = csv.TrimStart('\uFEFF');
+        for (int i = 0; i < csv.Length; i++)
+        {
+            char c = csv[i];
+            if (quoted)
+            {
+                if (c != '"')
+                    field.Append(c);
+                else if (i + 1 < csv.Length && csv[i + 1] == '"')
+                    field.Append(csv[i++]);
+                else
+                    quoted = false;
+            }
+            else if (c == '"')
+                quoted = true;
+            else if (c is ',' or '\n')
+            {
+                row.Add(field.ToString());
+                field.Clear();
+                if (c != '\n')
+                    continue;
+                yield return row;
+                row = [];
+            }
+            else if (c != '\r')
+                field.Append(c);
+        }
+        if (field.Length > 0 || row.Count > 0)
+            yield return [.. row, field.ToString()];
+    }
+}

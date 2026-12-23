@@ -12,7 +12,13 @@ public partial class StageView : Node3D, IMapView
     const float MinDistance = 16, MaxDistance = 38;
     static readonly Vector3 SunOffset = new(-12, 17, 10);
 
-    readonly Battlefield _field;
+    static readonly Dictionary<Mark, Color> Colours = new()
+    {
+        [Mark.Command] = new(1, .9f, .3f, .2f), [Mark.Move] = new(.25f, .6f, 1, .38f),
+        [Mark.Attack] = new(1, .25f, .15f, .42f), [Mark.Area] = new(.9f, .35f, 1, .42f),
+    };
+
+    readonly MapScene _scene;
     readonly Dictionary<Member, MeshInstance3D> _figures = [];
     readonly CanvasLayer _grade = new() { Layer = 1 };
     Camera3D _camera = null!;
@@ -22,7 +28,10 @@ public partial class StageView : Node3D, IMapView
     Vector2 _center;
     float _distance = 26;
 
-    public StageView(Battlefield field) => _field = field;
+    int _marksShown = -1;
+
+    public StageView(MapScene scene) => _scene = scene;
+    public StageView() : this(null!) { }
 
     public Vector2 Center => _center;
 
@@ -51,8 +60,6 @@ public partial class StageView : Node3D, IMapView
         AddChild(_cursor);
         AddChild(_selected);
         _cursor.Visible = _selected.Visible = false;
-        foreach (var m in _field.Members)
-            _figures[m] = AddFigure(m);
         AddGrade();
     }
 
@@ -211,7 +218,7 @@ public partial class StageView : Node3D, IMapView
                 },
             },
         };
-        rect.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        rect.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _grade.AddChild(rect);
         AddChild(_grade);
     }
@@ -220,10 +227,9 @@ public partial class StageView : Node3D, IMapView
     /// The dots keep their original colours, so figures take no light, only cast a shadow. They stand upright and are
     /// stretched by as much as the slanted view shortens them, which leaves every dot a square on the screen.
     /// </summary>
-    MeshInstance3D AddFigure(Member m)
+    MeshInstance3D AddFigure()
     {
         var material = new ShaderMaterial { Shader = FigureShader };
-        material.SetShaderParameter("picture", Assets.Sprite(m.Sprite));
         var s = new MeshInstance3D
         {
             Mesh = new QuadMesh { Size = new Vector2(FigureSize, FigureHeight) }, MaterialOverride = material,
@@ -244,6 +250,7 @@ public partial class StageView : Node3D, IMapView
             uniform float frame = 0.0;
             uniform float mirror = 0.0;
             uniform vec3 tint = vec3(1.0);
+            uniform float flash = 0.0;
             void fragment() {
                 vec2 p = vec2(mix(UV.x, 1.0 - UV.x, mirror), UV.y) * 24.0;
                 vec2 w = max(fwidth(p), vec2(0.0001));
@@ -252,56 +259,58 @@ public partial class StageView : Node3D, IMapView
                 p = clamp(line + clamp((p - line) / w, -0.5, 0.5), vec2(0.5), vec2(23.5));
                 vec4 c = texture(picture, (p + vec2(24.0 * frame, 0.0)) / vec2(144.0, 24.0));
                 if (c.a < 0.5) discard;
-                ALBEDO = c.rgb / c.a * tint;
+                ALBEDO = mix(c.rgb / c.a * tint, vec3(1.0), flash);
             }
             """,
     };
 
-    public void Paint(Battlefield field, int step, (Member Member, Vector2 Cell, Facing Facing)? walking)
+    public void Paint(int step)
     {
-        foreach (var (m, s) in _figures)
+        foreach (var s in _figures.Values)
+            s.Visible = false;
+        foreach (var m in _scene.Visible)
         {
-            var walks = walking is { } w && w.Member == m;
-            var cell = walks ? walking!.Value.Cell : new Vector2(m.X, m.Y);
-            var facing = walks ? walking!.Value.Facing : m.Facing;
+            if (!_figures.TryGetValue(m, out var s))
+                _figures[m] = s = AddFigure();
+            s.Visible = true;
+            var facing = _scene.FacingOf(m);
             var look = (ShaderMaterial)s.MaterialOverride;
-            look.SetShaderParameter("frame", Assets.Frame(facing, step));
+            look.SetShaderParameter("picture", _scene.Figures.Strip(m));
+            look.SetShaderParameter("frame", Figures.Frame(facing, step));
             look.SetShaderParameter("mirror", facing == Facing.Left ? 1 : 0);
-            look.SetShaderParameter("tint", m.Moved && !walks ? new Vector3(.4f, .4f, .46f) : Vector3.One);
-            // the feet's lowest dot rests on the ground
-            s.Position = new Vector3(cell.X + .5f, FigureHeight * (.5f - 1 / 24f), cell.Y + .8f);
+            look.SetShaderParameter("tint", _scene.IsDone(m) ? new Vector3(.45f, .45f, .5f) : Vector3.One);
+            look.SetShaderParameter("flash", _scene.PoseOf(m).Flash);
+            s.Position = Feet(_scene.PlaceOf(m)) + new Vector3(0, FigureHeight * (.5f - 1 / 24f), 0);
         }
-        var sel = _selectedMember;
-        _selected.Visible = sel is not null;
-        if (sel is not null)
-        {
-            var at = walking is { } v && v.Member == sel ? v.Cell : new Vector2(sel.X, sel.Y);
-            _selected.Position = new Vector3(at.X, 0, at.Y);
-        }
-    }
-
-    Member? _selectedMember;
-    public void ShowSelected(Member? member) => _selectedMember = member;
-
-    public void ShowCursor(Cell? cell)
-    {
-        _cursor.Visible = cell is not null;
-        if (cell is { } c)
+        _selected.Visible = _scene.Selected is not null;
+        if (_scene.Selected is { } chosen)
+            _selected.Position = Corner(_scene.PlaceOf(chosen));
+        _cursor.Visible = _scene.Cursor is not null;
+        if (_scene.Cursor is { } c)
             _cursor.Position = new Vector3(c.X, 0, c.Y);
+        if (_marksShown != _scene.MarksVersion)
+            PaintMarks();
     }
 
-    public void ShowRange(IEnumerable<Cell> cells, bool enemy)
+    static Vector3 Corner(Vector2 cell) => new(cell.X, 0, cell.Y);
+    static Vector3 Feet(Vector2 cell) => new(cell.X + .5f, 0, cell.Y + .8f);
+
+    void PaintMarks()
     {
+        _marksShown = _scene.MarksVersion;
         foreach (var child in _range.GetChildren())
             child.QueueFree();
-        var fill = Flat(enemy ? new Color(1, .25f, .15f, .34f) : new Color(.25f, .6f, 1, .38f));
         var mesh = new PlaneMesh { Size = new Vector2(.94f, .94f) };
-        foreach (var c in cells)
-            _range.AddChild(new MeshInstance3D
-            {
-                Mesh = mesh, MaterialOverride = fill, Position = new Vector3(c.X + .5f, .02f, c.Y + .5f),
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            });
+        foreach (var (mark, cells) in _scene.Marks)
+        {
+            var fill = Flat(Colours[mark]);
+            foreach (var c in cells)
+                _range.AddChild(new MeshInstance3D
+                {
+                    Mesh = mesh, MaterialOverride = fill, Position = new Vector3(c.X + .5f, .015f + .005f * (int)mark, c.Y + .5f),
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                });
+        }
     }
 
     static StandardMaterial3D Flat(Color color) => new()
@@ -332,7 +341,7 @@ public partial class StageView : Node3D, IMapView
 
     public void Focus(Vector2 cell)
     {
-        _center = cell.Clamp(new Vector2(6, 7), new Vector2(_field.Scenario.Width - 6, _field.Scenario.Height - 4));
+        _center = cell.Clamp(new Vector2(6, 7), new Vector2(_scene.Battle.Ground.Width - 6, _scene.Battle.Ground.Height - 4));
         float a = Mathf.DegToRad(Pitch);
         var target = new Vector3(_center.X, 0, _center.Y);
         _camera.LookAtFromPosition(target + new Vector3(0, Mathf.Sin(a), Mathf.Cos(a)) * _distance, target);
@@ -340,8 +349,7 @@ public partial class StageView : Node3D, IMapView
 
     public void Pan(Vector2 pixels)
     {
-        float cells = 2 * _distance * Mathf.Tan(Mathf.DegToRad(_camera.Fov / 2)) / GetViewport().GetVisibleRect().Size.Y;
-        Focus(_center + new Vector2(pixels.X, pixels.Y / Mathf.Sin(Mathf.DegToRad(Pitch))) * cells);
+        Focus(_center + new Vector2(pixels.X, pixels.Y / Mathf.Sin(Mathf.DegToRad(Pitch))) * CellsPerPixel);
     }
 
     public void Zoom(int steps)
@@ -350,12 +358,16 @@ public partial class StageView : Node3D, IMapView
         Focus(_center);
     }
 
+    float CellsPerPixel => 2 * _distance * Mathf.Tan(Mathf.DegToRad(_camera.Fov / 2)) / GetViewport().GetVisibleRect().Size.Y;
+    public float DotSize => FigureSize / 24 / CellsPerPixel;
+    public Vector2 PointOf(Vector2 cell) => _camera.UnprojectPosition(Feet(cell));
+
     public Cell? CellAt(Vector2 point, bool figures)
     {
         if (figures)
         {
             Member? hit = null;
-            foreach (var (m, s) in _figures)
+            foreach (var (m, s) in _figures.Where(f => f.Value.Visible))
             {
                 var top = _camera.UnprojectPosition(s.Position + new Vector3(-.4f, FigureHeight * .45f, 0));
                 var foot = _camera.UnprojectPosition(s.Position + new Vector3(.4f, -FigureHeight * .45f, 0));
@@ -363,7 +375,7 @@ public partial class StageView : Node3D, IMapView
                     hit = m;
             }
             if (hit is not null)
-                return hit.Cell;
+                return new Cell(hit.X, hit.Y);
         }
         var from = _camera.ProjectRayOrigin(point);
         var dir = _camera.ProjectRayNormal(point);
@@ -371,6 +383,6 @@ public partial class StageView : Node3D, IMapView
             return null;
         var p = from - dir * (from.Y / dir.Y);
         var c = new Cell(Mathf.FloorToInt(p.X), Mathf.FloorToInt(p.Z));
-        return _field.Inside(c) ? c : null;
+        return _scene.Battle.Ground.Inside(c) ? c : null;
     }
 }
