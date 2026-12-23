@@ -4,11 +4,16 @@ using Langrisser.Rules;
 
 namespace Langrisser.Game;
 
-/// <summary>The remastered screen: original dots standing on a lit 3D stage. One unit of length = one cell.</summary>
+/// <summary>The remastered screen: original dots standing on a lit 3D stage. One unit of length = the width of one cell.</summary>
 public partial class StageView : Node3D, IMapView
 {
     const float FigureSize = 1.15f;
     const float Pitch = 45;
+    /// <summary>
+    /// The slanted view shortens depth and height to sin and cos of 45 degrees. The stage is stretched by as much, so
+    /// that its cells and walls look as square and as tall as they are drawn.
+    /// </summary>
+    static readonly float Stretch = Mathf.Sqrt2;
     const float MinDistance = 16, MaxDistance = 38;
     static readonly Vector3 SunOffset = new(-12, 17, 10);
 
@@ -21,6 +26,7 @@ public partial class StageView : Node3D, IMapView
     readonly MapScene _scene;
     readonly Dictionary<Member, MeshInstance3D> _figures = [];
     readonly CanvasLayer _grade = new() { Layer = 1 };
+    readonly Node3D _ground = new() { Scale = new Vector3(1, Stretch, Stretch) };     // measured in cells
     Camera3D _camera = null!;
     DirectionalLight3D _sun = null!;
     Node3D _range = null!;
@@ -49,16 +55,17 @@ public partial class StageView : Node3D, IMapView
     public override void _Ready()
     {
         AddLight();
+        AddChild(_ground);
         AddStage();
         AddWater();
         _camera = new Camera3D { Fov = 20, Near = 1, Far = 200 };
         AddChild(_camera);
         _range = new Node3D();
-        AddChild(_range);
+        _ground.AddChild(_range);
         _cursor = Tile(new Color(1, .95f, .6f, .95f), .06f, .035f);
         _selected = Tile(new Color(1, 1, 1, .9f), .09f, .03f);
-        AddChild(_cursor);
-        AddChild(_selected);
+        _ground.AddChild(_cursor);
+        _ground.AddChild(_selected);
         _cursor.Visible = _selected.Visible = false;
         AddGrade();
     }
@@ -69,7 +76,7 @@ public partial class StageView : Node3D, IMapView
         _sun = new DirectionalLight3D
         {
             LightColor = new Color("ffdfae"), LightEnergy = 1.15f, ShadowEnabled = true, ShadowBias = .03f,
-            ShadowNormalBias = .6f, ShadowBlur = .8f, DirectionalShadowMaxDistance = 75,
+            ShadowNormalBias = .6f, ShadowBlur = .8f, DirectionalShadowMaxDistance = 110,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits, LightAngularDistance = 0,
         };
         AddChild(_sun);
@@ -135,13 +142,51 @@ public partial class StageView : Node3D, IMapView
                 .Chunk(3).SelectMany(t => new[] { t[0], t[2], t[1] }).ToArray();
             var mesh = new ArrayMesh();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-            AddChild(new MeshInstance3D
+            _ground.AddChild(new MeshInstance3D
             {
                 Mesh = mesh, MaterialOverride = materials[part.Name],
-                CastShadow = part.Name is "ground" or "edge"
-                    ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.DoubleSided,
+                CastShadow = part.Name is "ground" or "edge" ? GeometryInstance3D.ShadowCastingSetting.Off
+                    : part.Name == "tree" ? GeometryInstance3D.ShadowCastingSetting.ShadowsOnly
+                    : GeometryInstance3D.ShadowCastingSetting.DoubleSided,
             });
+            if (part.Name == "tree")
+                AddTrees(p, materials["tree"]);
         }
+    }
+
+    // ------------------------------------------------------------ trees
+
+    readonly Dictionary<Vector2I, MeshInstance3D> _trees = [];
+    Material _tree = null!, _seeThrough = null!;
+
+    /// <summary>Each tree is a picture of its own (four corners in the stage's list), so that it can fade in front of a figure.</summary>
+    void AddTrees(float[] corners, Material solid)
+    {
+        _tree = solid;
+        var faded = (StandardMaterial3D)solid.Duplicate();
+        faded.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
+        faded.AlbedoColor = new Color(1, 1, 1, .4f);
+        _seeThrough = faded;
+        foreach (var t in corners.Chunk(4 * 3))
+        {
+            var (left, right, top, bottom) = (t[0], t[3], t[1], t[7]);
+            var at = new Vector3((left + right) / 2, (top + bottom) / 2, t[2]);
+            var tree = new MeshInstance3D
+            {
+                Mesh = new QuadMesh { Size = new Vector2(right - left, top - bottom) }, Position = at, MaterialOverride = solid,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            _trees[new Vector2I(Mathf.FloorToInt(at.X), Mathf.FloorToInt(at.Z))] = tree;
+            _ground.AddChild(tree);
+        }
+    }
+
+    /// <summary>A tree covers its own cell and most of the one behind it.</summary>
+    void FadeTrees()
+    {
+        var taken = _scene.Visible.Select(m => (Vector2I)_scene.PlaceOf(m).Round()).ToHashSet();
+        foreach (var (cell, tree) in _trees)
+            tree.MaterialOverride = taken.Contains(cell) || taken.Contains(cell + Vector2I.Up) ? _seeThrough : _tree;
     }
 
     static StandardMaterial3D Surface(Texture2D picture, Color? tint = null) => new()
@@ -153,7 +198,7 @@ public partial class StageView : Node3D, IMapView
         DiffuseMode = BaseMaterial3D.DiffuseModeEnum.Lambert, Roughness = 1,
     };
 
-    void AddWater() => AddChild(new MeshInstance3D
+    void AddWater() => _ground.AddChild(new MeshInstance3D
     {
         Mesh = new PlaneMesh { Size = new Vector2(60, 60) }, Position = new Vector3(13.5f, -.22f, 8),
         CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
@@ -165,7 +210,7 @@ public partial class StageView : Node3D, IMapView
                     shader_type spatial;
                     render_mode unshaded;
                     varying vec3 p;
-                    void vertex() { p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+                    void vertex() { p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / vec3(1.0, 1.41421, 1.41421); }
                     float h(vec2 i) { return fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5); }
                     float n(vec2 x) {
                         vec2 i = floor(x), f = fract(x);
@@ -282,6 +327,7 @@ public partial class StageView : Node3D, IMapView
             look.SetShaderParameter("flash", _scene.PoseOf(m).Flash);
             s.Position = Feet(_scene.PlaceOf(m)) + new Vector3(0, FigureHeight * (.5f - 1 / 24f), 0);
         }
+        FadeTrees();
         _selected.Visible = _scene.Selected is not null;
         if (_scene.Selected is { } chosen)
             _selected.Position = Corner(_scene.PlaceOf(chosen));
@@ -293,7 +339,8 @@ public partial class StageView : Node3D, IMapView
     }
 
     static Vector3 Corner(Vector2 cell) => new(cell.X, 0, cell.Y);
-    static Vector3 Feet(Vector2 cell) => new(cell.X + .5f, 0, cell.Y + .8f);
+    /// <summary>In the world, not in cells: figures are not stretched with the ground.</summary>
+    static Vector3 Feet(Vector2 cell) => new(cell.X + .5f, 0, (cell.Y + .8f) * Stretch);
 
     void PaintMarks()
     {
@@ -343,13 +390,13 @@ public partial class StageView : Node3D, IMapView
     {
         _center = cell.Clamp(new Vector2(6, 7), new Vector2(_scene.Battle.Ground.Width - 6, _scene.Battle.Ground.Height - 4));
         float a = Mathf.DegToRad(Pitch);
-        var target = new Vector3(_center.X, 0, _center.Y);
+        var target = new Vector3(_center.X, 0, _center.Y * Stretch);
         _camera.LookAtFromPosition(target + new Vector3(0, Mathf.Sin(a), Mathf.Cos(a)) * _distance, target);
     }
 
     public void Pan(Vector2 pixels)
     {
-        Focus(_center + new Vector2(pixels.X, pixels.Y / Mathf.Sin(Mathf.DegToRad(Pitch))) * CellsPerPixel);
+        Focus(_center + pixels * CellsPerPixel);
     }
 
     public void Zoom(int steps)
@@ -382,7 +429,7 @@ public partial class StageView : Node3D, IMapView
         if (dir.Y >= 0)
             return null;
         var p = from - dir * (from.Y / dir.Y);
-        var c = new Cell(Mathf.FloorToInt(p.X), Mathf.FloorToInt(p.Z));
+        var c = new Cell(Mathf.FloorToInt(p.X), Mathf.FloorToInt(p.Z / Stretch));
         return _scene.Battle.Ground.Inside(c) ? c : null;
     }
 }

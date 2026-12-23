@@ -40,6 +40,7 @@ public partial class Main : Node
         layer.AddChild(_screen);
         if (Script.FromCommandLine() is { } script)
             AddChild(new ScriptPlayer(this, script));
+        AddChild(new Sounds());
         Run();
     }
 
@@ -105,6 +106,8 @@ public partial class Main : Node
         await director.Play(flow.BeginTurn());
         while (!flow.Over)
         {
+            if (battle.Units.SelectMany(u => u.All).FirstOrDefault(TurnFlow.CanAct) is { } first)
+                await director.LookAt(new Cell(first.X, first.Y));
             theatre.Hud.Commands = true;
             if (Autopilot != null)
                 await Autopilot(director, flow);

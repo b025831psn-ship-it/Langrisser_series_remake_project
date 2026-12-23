@@ -87,12 +87,13 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
     async Task<bool> OpenMenu()
     {
         string scenes = $"전투 장면: {(director.FightScenes ? "보기" : "끄기")}";
-        switch (await stage.Windows.Ask("", "승리 조건", scenes, "턴 종료", "게임 끝내기"))
+        switch (await stage.Windows.Ask("", "승리 조건", scenes, $"소리 크기: {(Sounds.Volume == 0 ? "끔" : Sounds.Volume + "%")}", "턴 종료", "게임 끝내기"))
         {
             case 0: await stage.Windows.Tell(Objectives(stage.Texts), WindowColour.Dark, seconds: 0); break;
             case 1: director.FightScenes = !director.FightScenes; break;
-            case 2: return await SureToEnd();
-            case 3 when await stage.Windows.Ask("정말 끝내시겠습니까? 저장되지 않습니다.", "끝내기", "계속하기") == 0:
+            case 2: Sounds.Volume = Sounds.Volume == 0 ? 100 : Sounds.Volume - 25; break;
+            case 3: return await SureToEnd();
+            case 4 when await stage.Windows.Ask("정말 끝내시겠습니까? 저장되지 않습니다.", "끝내기", "계속하기") == 0:
                 stage.Hud.GetTree().Quit();
                 break;
         }

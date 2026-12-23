@@ -81,9 +81,11 @@ public partial class Preparation(Battle battle, ScenarioFile file, Figures figur
 
     async Task Story()
     {
+        Sounds.Music(Sounds.MusicStory);
         string number = battle.Tables.Chapter(battle.Save.Scenario).ToString();
         foreach (var page in texts.Pages("briefing", 1, number))
             await _windows.Tell(page.Replace('　', ' '), WindowColour.Dark, seconds: 0);
+        Sounds.Music(Sounds.MusicPreparation);
     }
 
     void ShowParty()

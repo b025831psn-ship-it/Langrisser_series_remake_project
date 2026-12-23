@@ -6,9 +6,10 @@ namespace Langrisser.Game;
 
 /// <summary>
 /// Plays a list of actions for checks without a person: `Game -- --script "start; cell 20,32; shot a.png"`.
-/// Actions: start (title and preparations with all soldiers, story skipped), hurry 0/1 (nobody has to click texts away),
-/// cell x,y (as if that cell were clicked), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
-/// auto SEED FOLDER (plays the scenario to its end and takes pictures of what is new), wait seconds, shot file, quit.
+/// Actions: start (only as the first; on to the player's first turn, with all soldiers hired), settle (waits until the player can move), hurry 0/1 (nobody has to click texts away),
+/// cell x,y (as if that cell were clicked), over x,y (mouse over that cell), line n (of the open menu),
+/// strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
+/// auto SEED FOLDER [strong] (plays the scenario to its end and takes pictures; strong: with heroes who win), wait seconds, shot file, quit.
 /// </summary>
 public static class Script
 {
@@ -28,19 +29,30 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
     {
         if (actions.FirstOrDefault(a => a.StartsWith("auto")) is { } auto)
             Prepare(auto.Split(' '));
+        else if (actions.FirstOrDefault() == "start")       // before the title asks
+            (Pace.Automatic, Windows.Automatic) = (true, (_, _) => 0);
         await Wait(.5);
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "cell" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
-                case "cell": game.Give(new Act.Pick(new Cell((int)n[0], (int)n[1]))); break;
+                case "start":
+                    await Settle();
+                    (Pace.Automatic, Windows.Automatic) = (false, null);
+                    break;
+                case "settle": await Settle(); break;
+                case "cell": await Settle(); game.Give(new Act.Pick(new Cell((int)n[0], (int)n[1]))); break;
                 case "click": Click(new Vector2(n[0], n[1])); break;
-                case "point": Input.ParseInputEvent(new InputEventMouseMotion { Position = new Vector2(n[0], n[1]), GlobalPosition = new Vector2(n[0], n[1]) }); break;
+                case "point": Move(new Vector2(n[0], n[1])); break;
                 case "key": Press(Enum.Parse<Key>(rest)); break;
                 case "look": game.View.Focus(new Vector2(n[0], n[1])); break;
                 case "zoom": game.View.Zoom((int)n[0]); break;
+                case "over": Move(GetViewport().GetScreenTransform() * game.View.PointOf(new Vector2(n[0], n[1]))); break;
+                case "line": Choose((int)n[0]); break;
+                case "strike": await Strike(rest); break;
+                case "magic": await Magic(rest); break;
                 case "view": game.SwitchView(); break;
                 case "turn": game.Give(new Act.EndTurn()); break;
                 case "hurry": Pace.Automatic = n[0] != 0; break;
@@ -54,9 +66,76 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         }
     }
 
+    /// <summary>Until the game waits for the player on the map.</summary>
+    async Task Settle()
+    {
+        while (!game.WaitsForInput)
+            await Wait(.05);
+    }
+
+    /// <summary>With the mouse: the first figure that has somebody in reach attacks; a picture of the forecast is taken.</summary>
+    async Task Strike(string file)
+    {
+        await Settle();
+        var battle = game.Flow!.Battle;
+        var pair = (from m in battle.Units.SelectMany(u => u.All) where TurnFlow.CanAct(m)
+                    from c in Movement.Range(battle, m).Cells from t in Combat.Targets(battle, m, c) select (m, t)).FirstOrDefault();
+        if (pair.m == null)
+        {
+            GD.Print("strike: nobody in reach");
+            return;
+        }
+        await ClickCell(pair.m);
+        await ClickCell(pair.t, file);
+    }
+
+    /// <summary>The first figure that can hit somebody with its first spell from where it stands does so.</summary>
+    async Task Magic(string file)
+    {
+        await Settle();
+        var battle = game.Flow!.Battle;
+        foreach (var m in battle.Units.SelectMany(u => u.All).Where(TurnFlow.CanAct))
+        {
+            if (Spells.Known(battle, m) is not [var spell, ..])
+                continue;
+            var goal = battle.Units.SelectMany(u => u.All).FirstOrDefault(t => t.Alive && t.Unit.OnMap && t.Unit.Side != 1
+                && new Cell(t.X, t.Y).Distance(new Cell(m.X, m.Y)) <= Spells.Range(battle, spell, m) && Spells.Reached(battle, spell, m, new Cell(t.X, t.Y)).Count > 0);
+            if (goal == null)
+                continue;
+            await ClickCell(m);
+            await Settle();
+            Choose(Combat.Targets(battle, m, new Cell(m.X, m.Y)).Any() ? 1 : 0);
+            await Wait(.5);
+            Choose(0);
+            await ClickCell(goal, file);
+            return;
+        }
+        GD.Print("magic: nobody in reach");
+    }
+
+    async Task ClickCell(Member m, string? file = null)
+    {
+        await Settle();
+        game.View.Focus(new Vector2(m.X, m.Y));
+        await Wait(.6);
+        var at = game.View.PointOf(new Vector2(m.X, m.Y)) - new Vector2(0, 8 * game.View.DotSize);
+        at = GetViewport().GetScreenTransform() * at;
+        Move(at);
+        await Wait(.4);
+        if (file != null)
+            await Shot(file);
+        Click(at);
+        await Wait(.2);
+    }
+
+    void Choose(int line) => GetTree().Root.FindChildren("*", nameof(PanelContainer), true, false).OfType<Menu>()
+        .Last(m => !m.IsQueuedForDeletion()).Choose(line);
+
+    static void Move(Vector2 at) => Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+
     static void Click(Vector2 at)
     {
-        Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+        Move(at);
         foreach (var down in new[] { true, false })
             Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at });
     }
@@ -79,14 +158,47 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
     // ------------------------------------------------------------ a whole scenario
 
     string _folder = "";
-    int _pictures;
+    bool _strong;
     readonly Stopwatch _watch = Stopwatch.StartNew();
+
+    /// <summary>Pictures of fights, spells and windows, each at most a few times and in their full time.</summary>
+    async void TakePictures()
+    {
+        const int most = 6;
+        int fights = 0, windows = 0;
+        while (true)
+        {
+            await Wait(.02);
+            if (game.Theatre is not { } t)
+                continue;
+            if (t.Fights.Visible && fights < most)
+            {
+                Pace.Held = true;
+                for (int i = 0; i < 4 && t.Fights.Visible; i++)
+                {
+                    await Wait(1.2);
+                    await Shot($"{_folder}/fight{fights}{(char)('a' + i)}.png");
+                }
+                fights++;
+                Pace.Held = false;
+                while (IsInstanceValid(t.Fights) && t.Fights.Visible)
+                    await Wait(.1);
+            }
+            else if (t.Overlay.Sprites.Count > 0 || t.Windows.GetChildCount() > 0)
+            {
+                if (windows < 3 * most)
+                    await Shot($"{_folder}/window{windows++:D2}.png");
+                await Wait(.5);
+            }
+        }
+    }
 
     void Prepare(string[] args)
     {
         game.Seed = int.Parse(args[1]);
-        _folder = args[2];
+        (_folder, _strong) = (args[2], args.Contains("strong"));
         Pace.Automatic = true;
+        TakePictures();
         game.Autopilot = Lead;
         Windows.Automatic = (_, _) => 0;
         Ending.Finished = async won =>
@@ -103,6 +215,9 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
     async Task Lead(Director director, TurnFlow flow)
     {
         var battle = flow.Battle;
+        if (_strong)
+            foreach (var u in battle.Units.Where(u => u.Side == 1))
+                (u.At, u.Df) = (60, 60);
         GD.Print($"turn {battle.Save.Turn}, {_watch.Elapsed.TotalSeconds:F0} s");
         await Shot($"{_folder}/turn{battle.Save.Turn:D2}.png");
         foreach (var m in battle.Units.SelectMany(u => u.All.Reverse()).ToList())

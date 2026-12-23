@@ -25,12 +25,13 @@ python3 tools/disc.py voices  "Track 1.bin" extracted/voice --xa "Track 2.bin"
 Godot 4.8(.NET)과 .NET SDK 10이 필요합니다. 게임 데이터는 저장소에 없으므로 먼저 변환합니다.
 
 ```sh
-python3 tools/pcdata.py files pc/data STAGE_DIR     # STAGE_DIR: HD-2D 무대 자료(저장소에 없음)
+python3 tools/pcdata.py files pc/data ART_DIR       # ART_DIR: 리마스터 그림, 번역, 소리(저장소에 없음)
 dotnet test pc/Rules.Tests                           # 규칙 검사
 cd pc/Game && dotnet build && godot --path .         # 실행
-godot --headless --export-release "Windows Desktop" OUT/Langrisser2.exe   # 그 옆에 pc/data를 복사
+python3 tools/pcpack.py OUT.zip 1                   # 윈도우용으로 묶기. 1: 소리를 넣을 시나리오
 ```
 
 - `pc/Rules`: 게임 규칙. Godot을 쓰지 않는 C#이라 엔진을 바꿔도 그대로 쓸 수 있습니다.
-- `pc/Game`: 화면과 조작. `StageView`가 HD-2D, `SaturnView`가 새턴판 화면이고 같은 `Battlefield`를 보여 줍니다.
-- `-- --script "cell 20,32; shot a.png; quit"`로 사람 없이 조작하고 화면을 저장할 수 있습니다.
+- `pc/Game`: 화면과 조작. `StageView`가 HD-2D, `SaturnView`가 새턴판 화면이고 같은 `MapScene`을 보여 줍니다. HD-2D 무대(`pc/data/stage01`)는 따로 넣습니다.
+- 규칙은 일어난 일을 `Show` 기록으로 차례로 내보내고, `Director`가 화면과 소리로 옮깁니다. `PlayerTurn`은 플레이어의 명령을 받습니다.
+- `-- --script "start; cell 20,32; shot a.png; quit"`로 사람 없이 조작하고 화면을 저장할 수 있습니다. `auto 3 FOLDER`는 시나리오를 끝까지 진행합니다. 명령 목록은 `ScriptPlayer.cs`에 있습니다.

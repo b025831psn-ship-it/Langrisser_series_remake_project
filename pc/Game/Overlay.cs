@@ -52,8 +52,10 @@ public partial class Overlay(MapScene scene, Func<IMapView> view) : Control
     public override void _Draw()
     {
         var map = view();
+        var seen = GetViewportRect().Grow(100);
         foreach (var m in scene.Visible)
-            Badge(map, m);
+            if (seen.HasPoint(map.PointOf(scene.PlaceOf(m))))
+                Badge(map, m);
         foreach (var s in Sprites)
         {
             var size = s.Size * map.DotSize;
@@ -73,17 +75,23 @@ public partial class Overlay(MapScene scene, Func<IMapView> view) : Control
         float d = map.DotSize;
         if (m.IsCommander)                  // a small pennant over the head
         {
-            var top = foot + new Vector2(0, -26 * d);
+            var top = foot + new Vector2(0, -27 * d);
             DrawColoredPolygon([top + new Vector2(-5 * d, -3 * d), top + new Vector2(5 * d, -3 * d), top + new Vector2(0, 2 * d)], new Color(0, 0, 0, .8f));
             DrawColoredPolygon([top + new Vector2(-3.6f * d, -2.3f * d), top + new Vector2(3.6f * d, -2.3f * d), top + new Vector2(0, 1.2f * d)], colour);
         }
-        // the number of men left, on the colour of the side
-        var text = m.Hp.ToString();
-        var box = new Rect2(foot + new Vector2(3 * d, -6.5f * d), new Vector2((m.Hp > 9 ? 9.5f : 6) * d, 7.5f * d));
-        DrawRect(box, new Color(0, 0, 0, .75f));
-        DrawRect(box.Grow(-.7f * d), colour with { A = .8f });
-        int size = Mathf.RoundToInt(8 * d);
-        DrawString(Skin.Font, box.Position + new Vector2(1 * d, 6.4f * d), text, fontSize: size);
+        if (m.Hp >= 10)                     // unhurt: only the colour of the side
+        {
+            var pip = new Rect2(foot + new Vector2(5 * d, -3.5f * d), new Vector2(3.4f * d, 3.4f * d));
+            DrawRect(pip, new Color(0, 0, 0, .8f));
+            DrawRect(pip.Grow(-.6f * d), colour);
+        }
+        else
+        {
+            var box = new Rect2(foot + new Vector2(4 * d, -7 * d), new Vector2(6 * d, 7.5f * d));
+            DrawRect(box, new Color(0, 0, 0, .8f));
+            DrawRect(box.Grow(-.7f * d), colour with { A = .85f });
+            DrawString(Skin.Font, box.Position + new Vector2(1 * d, 6.4f * d), m.Hp.ToString(), fontSize: Mathf.RoundToInt(8 * d));
+        }
         string state = m.Has(MemberState.Sleep) ? "수면" : m.Has(MemberState.Mute) ? "침묵" : "";
         if (state != "")
             Write(foot - new Vector2(0, 24 * d), state, Skin.Yellow, 16);

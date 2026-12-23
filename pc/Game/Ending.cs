@@ -24,6 +24,8 @@ public sealed class Ending(Control screen, Theatre theatre, Texts texts)
         back.AddChild(windows);
         int turns = events.Battle.Save.Turn;
         await windows.Tell(won ? "승리!" : "GAME OVER", won ? WindowColour.Player : WindowColour.Enemy, seconds: 0);
+        if (won)
+            Sounds.Music(Sounds.MusicSettled);
         if (won && ScenarioEnd.Finish(events) is { } s)
             await windows.Tell(Summary(events.Battle, s, turns), WindowColour.Dark, seconds: 0);
         int answer = await windows.Ask(won ? "시나리오 1을 끝냈습니다.\n시험판은 여기까지입니다." : "주인공 일행이 패배했습니다.",

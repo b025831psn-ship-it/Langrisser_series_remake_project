@@ -3,7 +3,7 @@
 
 Usage: pcdata.py FILES_DIR OUT_DIR [ART_DIR]
 FILES_DIR is the output of `disc.py extract`. ART_DIR is the folder with the remastered pictures and the
-translation (portraits-lang2, menu-magic-art, other-art, translation-ko); without it only the disc's data is written.
+translation and the sounds (portraits-lang2, menu-magic-art, other-art, translation-ko, audio-lang2); without it only the disc's data is written.
 The HD-2D stage of scenario 1 (OUT_DIR/stage01) comes from elsewhere and is left alone.
 """
 import json
@@ -11,6 +11,7 @@ import os
 import shutil
 import struct
 import sys
+import zipfile
 
 from PIL import Image
 
@@ -109,6 +110,18 @@ def art(files, out, source):
     return f"art, faces of {len(names)} scenarios"
 
 
+def audio(out, source):
+    """Music, effects and voices as made by the sound work; the zip holds them in one folder."""
+    with zipfile.ZipFile(f"{source}/audio-lang2/langrisser2_audio.zip") as z:
+        names = [n for n in z.namelist() if n.endswith((".ogg", ".wav", ".csv", "audio.json"))]
+        for name in names:
+            target = f"{out}/audio/{name.split('/', 1)[1]}"
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, "wb") as f:
+                f.write(z.read(name))
+    return f"{len(names)} files of sound"
+
+
 def main():
     if len(sys.argv) not in (3, 4):
         sys.exit(__doc__)
@@ -118,6 +131,7 @@ def main():
     print(saturn_map(files, out, 1))
     if len(sys.argv) == 4:
         print(art(files, out, sys.argv[3]))
+        print(audio(out, sys.argv[3]))
 
 
 if __name__ == "__main__":

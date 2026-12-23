@@ -45,12 +45,15 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         _fight = scene.Fight;
         _members = [scene.Attacker, scene.Defender];
         _playing.Clear();
+        _heard.Clear();
+        _lost = 0;
         _skip = false;
         var stage = _fight.Stage;
         (_left, _right) = (Background(stage.LeftBackground), Background(stage.RightBackground));
         MakePanel(battle);
         Visible = true;
         await Dark(false);
+        Sounds.Effect(Sounds.Shout);
         while (!_skip && _fight.MarchIn())
             await Step();
         while (!_skip && !_fight.Over)
@@ -82,11 +85,33 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         _black.Color = Colors.Black with { A = on ? 1 : 0 };
     }
 
+    readonly HashSet<Effect> _heard = [];
+    int _lost;
+
+    /// <summary>One noise for each new thing in the air and for blows that hit; the original's exact moments were not taken over.</summary>
+    void MakeNoise()
+    {
+        int lost = _fight!.Attacker.Lost + _fight.Defender.Lost;
+        if (lost > _lost)
+            Sounds.Effect(Sounds.Blade);
+        _lost = lost;
+        foreach (var e in _fight.Effects)
+            if (_heard.Add(e) && NoiseOf(e) is { } number)
+                Sounds.Effect(number);
+    }
+
+    static int? NoiseOf(Effect e) => e switch
+    {
+        Projectile => Sounds.Arrow, Fireball or HomingBolt => 8, SkyBlast => 20, Lightning or LightColumn => 23, Laser => 24, Swarm => 25,
+        Film => 18, _ => null,
+    };
+
     double _owed;
 
     async Task Step()
     {
         Advance();
+        MakeNoise();
         ShowHp();
         QueueRedraw();
         _owed += Pace.Skipping ? StepTime / 8 : StepTime;

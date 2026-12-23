@@ -42,7 +42,7 @@ public partial class Director(Theatre stage) : Node
         switch (show)
         {
             // talking
-            case Say s: await Talk(s.Speaker, s.Text); break;
+            case Say s: await Talk(s.Speaker, s.Text, Sounds.VoicesOf(Battle.Save.Scenario, s.Text, s.Voices)); break;
             case AskYesNo q:
                 await Talk(q.Speaker, q.Text);
                 q.Answer = await stage.Windows.Ask("", [new(Texts.System(2)), new(Texts.System(3))], mayCancel: false);
@@ -56,7 +56,12 @@ public partial class Director(Theatre stage) : Node
             case Appear a: await Appear(a.Members); break;
             case Summoned s: await Appear([s.Monster]); break;
             case Vanish v: await Vanish([.. v.Unit.All.Where(m => m.Exists)]); break;
-            case Fall f: await Vanish(f.Members); break;
+            case Fall f:
+                Sounds.Effect(Sounds.Fallen);
+                foreach (var m in f.Members.Where(m => m.IsCommander))
+                    Sounds.Scream(m.Unit, Battle.Tables);
+                await Vanish(f.Members);
+                break;
             case Walk w: await Walk(w.Member, w.From, WayOf(w)); break;
             case Marched m: await Walk(m.Member, m.From, m.Way); break;
             case Teleport { Kind: not TeleportKind.Vanish } t: await Appear([t.Target[0]]); break;
@@ -83,6 +88,7 @@ public partial class Director(Theatre stage) : Node
             // the screen
             case PhaseBanner p:
                 stage.Hud.ShowTurn();
+                Sounds.Music(p.Phase == Phase.Player ? Battle.Save.PlayerMusic : Battle.Save.EnemyMusic);
                 await stage.Hud.Banner(p.Phase == Phase.Player ? $"{p.Turn}턴  아군 차례" : "적군 차례", p.Phase == Phase.Player ? Skin.Yellow : Skin.Red, 1);
                 break;
             case Camera c: await LookAt(c.To, always: true); break;
@@ -96,7 +102,7 @@ public partial class Director(Theatre stage) : Node
                 break;
             case Fade f: await Fade(f.ToBlack, 32.0 / f.Speed / 60); break;
             case WhiteScreen w: await White(w.On, w.Frames / 60.0); break;
-            case ShakeScreen: await Shake(); break;
+            case ShakeScreen: Sounds.Effect(SpellPictures.SoundOf(Spells.Earthquake)); await Shake(); break;
             case Wait w: await Pace.Seconds(this, w.Frames / 60.0); break;
             case CursorFollow or RedrawUnits or Turn: break;
 
@@ -115,14 +121,23 @@ public partial class Director(Theatre stage) : Node
                 await Message($"{NameOf(c.Unit)}{Particle(c.Unit, "은", "는")}\n{Texts.Class(c.Class)}{Texts.Particle(Texts.Class(c.Class), "이", "가")} 되었다!", c.Unit[0]);
                 break;
             case AskDiscard q: await AskDiscard(q); break;
-            case ClearBanner: await stage.Hud.Banner("시나리오 클리어", Skin.Yellow, 2); break;
+            case ClearBanner:
+                Sounds.Music(Sounds.MusicCleared);
+                await stage.Hud.Banner("시나리오 클리어", Skin.Yellow, 2);
+                break;
             case Cleared or GameOver: break;            // the end is shown by the one who asked for the battle
 
             case Question { Answered: false } q:
                 q.Answer = 0;
                 Missing.Add(show.GetType().Name);
                 break;
-            default:                                    // sound, music, voices, movies and scenes of later scenarios
+            case Music m:
+                if (m.Now)
+                    Sounds.Music(m.Number);
+                break;
+            case Sound s: Sounds.Effect(s.Number); break;
+            case Voice v: Sounds.Voice(v.Number); break;
+            default:                                    // movies and scenes of later scenarios
                 Missing.Add(show.GetType().Name);
                 break;
         }
@@ -137,12 +152,22 @@ public partial class Director(Theatre stage) : Node
 
     // ------------------------------------------------------------ talking
 
-    async Task Talk(Speaker who, int text)
+    /// <summary>As many rows as the window at the bottom covers: the speaker should stand above it.</summary>
+    const int TalkWindowRows = 3;
+
+    async Task Talk(Speaker who, int text, IReadOnlyList<int>? voices = null)
     {
-        await LookAt(who.At);
+        await LookAt(who.At is { } at ? at with { Y = at.Y + TalkWindowRows } : null);
         Scene.Selected = who.At != null && who.Unit != null ? who.Unit[0] : null;
+        int n = 0;
         foreach (var page in Texts.Pages("dialogue", text))
+        {
+            if (voices != null && n < voices.Count)
+                Sounds.Voice(voices[n]);
+            n++;
             await stage.Talk.Page(Battle.Save.Scenario, who, Texts.Name(who.Id), page);
+            Sounds.Hush();
+        }
         Scene.Selected = null;
     }
 

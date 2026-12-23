@@ -21,9 +21,7 @@ public partial class Windows : Control
         var menu = new Menu(choices, title, mayCancel, colour, start);
         if (moved != null)
             menu.Moved += moved;
-        AddChild(menu);
-        await Pace.Frame(this);
-        Place(menu, near);
+        await Open(menu, near);
         if (Pace.Automatic && Automatic != null)
         {
             await Pace.Frame(this);
@@ -34,11 +32,16 @@ public partial class Windows : Control
         return answer;
     }
 
-    void Place(Control window, Vector2? near)
+    /// <summary>The size is only known a frame later; until then the window stays unseen.</summary>
+    async Task Open(Control window, Vector2? near)
     {
+        window.Modulate = Colors.Transparent;
+        AddChild(window);
+        await Pace.Frame(this);
         window.ResetSize();
         var (screen, size) = (GetViewportRect().Size, window.Size);
         window.Position = near is { } p ? p.Clamp(new Vector2(12, 90), screen - size - new Vector2(12, 12)) : (screen - size) / 2;
+        window.Modulate = Colors.White;
     }
 
     public Task<int> Ask(string title, params string[] lines) => Ask(title, [.. lines.Select(l => new Choice(l))]);
@@ -53,9 +56,7 @@ public partial class Windows : Control
         if (picture != null)
             row.AddChild(Skin.Picture(picture, new Vector2(96, 96)));
         row.AddChild(Skin.Label(text));
-        AddChild(box);
-        await Pace.Frame(this);
-        Place(box, null);
+        await Open(box, null);
         var reader = new Reader();
         AddChild(reader);
         await Task.WhenAny(reader.Done, seconds > 0 ? Pace.Seconds(this, seconds) : reader.Done);

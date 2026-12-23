@@ -8,6 +8,7 @@ public sealed class Title(Control screen, Texts texts)
     /// <summary>False: leave the game.</summary>
     public async Task<bool> Show()
     {
+        Sounds.Music(Sounds.MusicTitle);
         var back = new ColorRect { Color = Colors.Black };
         back.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         screen.AddChild(back);

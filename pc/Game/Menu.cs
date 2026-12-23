@@ -68,7 +68,7 @@ public partial class Menu : PanelContainer
             var font = Skin.Font;
             b.CustomMinimumSize = new Vector2(font.GetStringSize(c.Text + "   " + c.Note, fontSize: Skin.TextSize).X + 60, 0);
         }
-        b.Pressed += () => _done.TrySetResult(i);
+        b.Pressed += () => Decide(i);
         b.MouseEntered += () => MoveTo(i);
         _buttons.Add(b);
         return b;
@@ -102,6 +102,7 @@ public partial class Menu : PanelContainer
                 if (!_mayCancel)
                     return;
                 GetViewport().SetInputAsHandled();
+                Sounds.Effect(Sounds.Cancel);
                 _done.TrySetResult(Cancelled);
                 break;
             case InputEventKey { Keycode: Key.Up or Key.W, Pressed: true }: Step(-1); break;
@@ -109,7 +110,7 @@ public partial class Menu : PanelContainer
             case InputEventKey { Keycode: Key.Enter or Key.KpEnter or Key.Space or Key.Z, Pressed: true, Echo: false }:
                 GetViewport().SetInputAsHandled();
                 if (_choices.Count > 0 && _choices[_at].Enabled)
-                    _done.TrySetResult(_at);
+                    Decide(_at);
                 break;
         }
     }
@@ -119,6 +120,12 @@ public partial class Menu : PanelContainer
         GetViewport().SetInputAsHandled();
         if (_choices.Count > 0)
             MoveTo((_at + by + _choices.Count) % _choices.Count);
+    }
+
+    void Decide(int i)
+    {
+        Sounds.Effect(Sounds.Decide);
+        _done.TrySetResult(i);
     }
 
     /// <summary>Chooses without a person, for checks.</summary>

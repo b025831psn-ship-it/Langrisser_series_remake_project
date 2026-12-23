@@ -17,6 +17,7 @@ public sealed class SpellPictures(Theatre stage)
 
     public async Task Play(int spell, Member caster, Cell at, IReadOnlyList<Member> hit)
     {
+        Sounds.Effect(SoundOf(spell));
         switch (spell)
         {
             case Spells.MagicArrow or Spells.Fireball or Spells.Blast:
@@ -33,6 +34,16 @@ public sealed class SpellPictures(Theatre stage)
                 break;
         }
     }
+
+    /// <summary>The effect that goes with a spell on the map.</summary>
+    public static int SoundOf(int spell) => spell switch
+    {
+        Spells.MagicArrow => 29, Spells.Blast => 42, Spells.Thunder => 39, Spells.Fireball => 48, Spells.Meteor => 35,
+        Spells.Blizzard => 25, Spells.Tornado => 36, Spells.TurnUndead => 43, Spells.Earthquake => 38, Spells.Heal1 => 47,
+        Spells.Heal2 or Spells.ForceHeal2 or Spells.Sleep or Spells.Charm => 49, Spells.ForceHeal1 => 44,
+        Spells.Protection1 or Spells.Protection2 => 41, Spells.Attack1 or Spells.Attack2 => 37,
+        Spells.Teleport or Spells.Again => 46, Spells.Decline => 50, _ => 32,
+    };
 
     static (Texture2D Picture, Vector2 Size) Piece(string name)
     {
