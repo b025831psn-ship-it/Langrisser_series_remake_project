@@ -114,6 +114,17 @@ def screen(files, out):
             part.putdata([inks[d] + (255,) if d else (0, 0, 0, 0) for d in dots[i * width * height:(i + 1) * width * height]])
             image.paste(part, (i * width, 0))
         image.save(f"{folder}/{name}.png")
+    # 0x0603E440 and its like: the large letters of menus and banners, 16 x 16 dots, sixteen in a row
+    large = Image.new("RGBA", (256, 192))
+    for block, entry in enumerate((0x1B, 0x1C, 0x1D)):
+        data = decompress(entries[entry])[0]
+        dots = [d for b in data[4 + 32 * struct.unpack_from(">H", data)[0]:] for d in (b >> 4, b & 15)]
+        for i in range(0, len(dots), 64):
+            glyph, quarter = divmod(i // 64, 4)
+            part = Image.new("RGBA", (8, 8))
+            part.putdata([common[d] + (255,) if d else (0, 0, 0, 0) for d in dots[i:i + 64]])
+            large.paste(part, (glyph % 16 * 16 + quarter % 2 * 8, block * 64 + glyph // 16 * 16 + quarter // 2 * 8))
+    large.save(f"{folder}/large_letters.png")
     save_letters(game, entries, common).save(f"{folder}/save_letters.png")
     return "letters, status bar, cursor, pictures over the map"
 

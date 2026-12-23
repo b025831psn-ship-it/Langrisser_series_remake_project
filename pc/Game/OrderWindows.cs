@@ -10,7 +10,8 @@ namespace Langrisser.Game;
 public static class OrderWindows
 {
     public const int Across = 40, LargeText = 64;
-    const int Dot = 5, Tile = Letters.Dots * Dot;
+    const int Dot = 5;
+    public const int Tile = Letters.Dots * Dot;
     /// <summary>The rows of tiles that lie above the wide screen.</summary>
     const float RowsAbove = 2.75f;
 

@@ -10,15 +10,15 @@ public partial class Hud(MapScene scene, Texts texts) : Control
 
     readonly StatusBar _bar = new(scene, texts);
     readonly PanelContainer _banner = Skin.Panel(WindowColour.Player);
-    readonly Label _announced = Skin.Label("", null, OrderWindows.LargeText);
+    readonly Control _announced = new() { MouseFilter = MouseFilterEnum.Ignore, TextureFilter = TextureFilterEnum.Nearest };
+    string _words = "";
 
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
         AddChild(_bar);
-        _announced.HorizontalAlignment = HorizontalAlignment.Center;
-        _announced.VerticalAlignment = VerticalAlignment.Center;
+        _announced.Draw += () => LargeLetters.Draw(_announced, _words, new Vector2(OrderWindows.Tile, OrderWindows.Tile) - _announced.Position, OrderWindows.Tile);
         _banner.AddChild(_announced);
         _banner.Visible = false;
         AddChild(_banner);
@@ -42,16 +42,33 @@ public partial class Hud(MapScene scene, Texts texts) : Control
         box.QueueFree();
     }
 
+    /// <summary>0x0603C728: the first thing after the opening scene, and after loading; a button ends it.</summary>
+    public async Task ScenarioBanner(int chapter)
+    {
+        const int extra = 21, longest = 120;
+        var reader = new Reader { AlsoCancel = true };
+        AddChild(reader);
+        await Task.WhenAny(Banner($"SCENARIO {(chapter > extra ? $"X{chapter - extra}" : $"{chapter,2}")}", 24, longest / 60.0), reader.Done);
+        _banner.Visible = false;
+        reader.QueueFree();
+    }
+
     /// <summary>0x0603C864, 0x0603C9A8: a window of 4 tiles' height in the middle.</summary>
+    /// <param name="words">In the large letters, each two tiles wide.</param>
     /// <param name="across">Its width in tiles.</param>
-    public async Task Banner(string text, int across, double seconds)
+    public async Task Banner(string words, int across, double seconds)
     {
         const int row = 11, down = 4;
         Sounds.Effect(Sounds.Opened);
-        _announced.Text = text;
+        _words = words;
+        _announced.QueueRedraw();
         OrderWindows.Place(_banner, (OrderWindows.Across - across) / 2, row, across, down);
         _banner.Visible = true;
+        int turn = ++_shown;
         await Pace.Seconds(this, seconds);
-        _banner.Visible = false;
+        if (turn == _shown)                     // another one may have come since
+            _banner.Visible = false;
     }
+
+    int _shown;
 }

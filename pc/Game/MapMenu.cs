@@ -176,8 +176,11 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
                     float y = 1 + step * i;
                     var (name, values, first, _) = lines[i];
                     s.Write(name, 2, y);
-                    s.Write(values[0], one, y);
-                    s.Write(values[1], other, y);
+                    foreach (var (value, at) in new[] { (values[0], one), (values[1], other) })
+                        if (values == switches)
+                            s.Capitals(value, at, y);
+                        else
+                            s.Write(value, at, y);
                     int x = (first(Settings.Now) ? one : other) - 1;
                     s.Sign(upper, x, y);
                     s.Sign(lower, x, y + 1);

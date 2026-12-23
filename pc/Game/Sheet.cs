@@ -88,6 +88,9 @@ public partial class Sheet(float column, float row, int across, int down, Action
         _signs.DrawString(Skin.Font, at, text, fontSize: size, modulate: pale ? Pale : colour ?? Colors.White);
     }
 
+    /// <summary>In the original's own large letters.</summary>
+    public void Capitals(string text, float x, float y) => LargeLetters.Draw(_signs, text, new Vector2(x, y) * Side, Side);
+
     public void Sign(int tile, float x, float y, Letters.Ink ink = Letters.Ink.Green) =>
         Letters.Draw(_signs, tile, new Vector2(x, y) * Side, Side, ink);
 

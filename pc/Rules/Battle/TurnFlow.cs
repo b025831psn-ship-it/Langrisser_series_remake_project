@@ -7,7 +7,7 @@ public sealed record PhaseBanner(Phase Phase, int Turn) : Show;
 public sealed record Recovered(IReadOnlyList<Member> Members, IReadOnlyList<int> HpBefore, bool Rested = false) : Show;
 /// <summary>A unit of the computer's did nothing; the original only tells so at the slow game speed.</summary>
 public sealed record Waited(Unit Unit) : Show;
-/// <summary>The view goes to a unit of the computer's that begins to act.</summary>
+/// <summary>The cursor goes to a unit of the computer's that begins to act, or to the hero as the player's turn begins.</summary>
 public sealed record LookAt(Unit Unit) : Show;
 /// <summary>A figure walked along a way; the last cell is where it stands now.</summary>
 /// <param name="Follows">A soldier following his commander: the original's cursor and view do not go with him.</param>
@@ -52,6 +52,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
         {
             Cursor.MoveTo(hero[0]);
             Cursor.Look();
+            yield return new LookAt(hero);
         }
         if (loaded)
             yield break;
