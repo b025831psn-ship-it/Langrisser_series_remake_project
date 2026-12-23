@@ -13,9 +13,9 @@ public static class Skin
     public static readonly Color Yellow = new(1, .97f, .1f), Green = new(.35f, 1, .4f), Grey = new(.55f, .55f, .6f),
         Red = new(1, .45f, .38f);
 
-    // the enemy's red was measured in the original: half of the map plus half of this
+    // 0x0607077C: half of the map plus half of these
     static readonly Color[] Fills =
-        [new(0, 0, .42f, .62f), new(0, .34f, .08f, .6f), new(.84f, 0, 0, .5f), new(.02f, .02f, .12f, .86f)];
+        [new(.03f, 0, .25f, .5f), new(0, .72f, 0, .5f), new(.85f, 0, 0, .5f), new(.02f, .02f, .12f, .86f)];
 
     static FontFile? _font;
     static readonly Dictionary<WindowColour, StyleBoxTexture> Boxes = [];
@@ -56,11 +56,12 @@ public static class Skin
     }
 
     /// <summary>The original's orange "next" mark in the dots of the frames, or a quarter turned as the pointer of menus.</summary>
-    public static ImageTexture Mark(bool pointer)
+    public static ImageTexture Mark(bool pointer, bool large = false)
     {
         var mark = Image.LoadFromFile(Assets.File("window/next_mark.png"));
         mark.Convert(Image.Format.Rgba8);
-        mark.Resize(mark.GetWidth() / 2, mark.GetHeight() / 2, Image.Interpolation.Nearest);
+        if (!large)
+            mark.Resize(mark.GetWidth() / 2, mark.GetHeight() / 2, Image.Interpolation.Nearest);
         if (pointer)
             mark.Rotate90(ClockDirection.Counterclockwise);
         mark.Resize(mark.GetWidth() * Enlarge, mark.GetHeight() * Enlarge, Image.Interpolation.Nearest);
@@ -106,6 +107,26 @@ public static class Skin
         var p = new PanelContainer();
         p.AddThemeStyleboxOverride("panel", Window(colour));
         return p;
+    }
+
+    /// <summary>The middle of a portrait in a silver frame.</summary>
+    public static void AddPortrait(Control to, string? name, Rect2 place)
+    {
+        const int part = 176, above = 40, edge = 12;
+        if (name == null)
+            return;
+        var picture = Assets.Texture($"portraits/{name}.png");
+        to.AddChild(new TextureRect
+        {
+            Texture = new AtlasTexture { Atlas = picture, Region = new Rect2((picture.GetWidth() - part) / 2, above, part, part) },
+            Position = place.Position + new Vector2(edge, edge), Size = place.Size - 2 * new Vector2(edge, edge),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = Control.MouseFilterEnum.Ignore,
+        });
+        var frame = new Panel { Position = place.Position, Size = place.Size, MouseFilter = Control.MouseFilterEnum.Ignore };
+        var line = (StyleBoxTexture)Window(WindowColour.Dark).Duplicate();
+        line.DrawCenter = false;
+        frame.AddThemeStyleboxOverride("panel", line);
+        to.AddChild(frame);
     }
 
     public static TextureRect Picture(Texture2D picture, Vector2 size) => new()

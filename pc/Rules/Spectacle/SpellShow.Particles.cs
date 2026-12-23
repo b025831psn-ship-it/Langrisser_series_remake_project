@@ -1,3 +1,4 @@
+#pragma warning disable CS9124    // the start values are kept on purpose: the sparks begin again
 namespace Langrisser.Rules;
 
 /// <summary>What moves. Every class is one function of the original between 0x06048224 and 0x0604A0E0.</summary>

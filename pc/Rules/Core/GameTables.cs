@@ -35,6 +35,8 @@ public sealed class GameTables
     public int ClassAt(int id) => Class(id, 4);
     public int ClassDf(int id) => Class(id, 5);
     public int ClassMove(int id) => Class(id, 6);
+    /// <summary>Experience for the next level, in steps of 8.</summary>
+    public int ExpNeeded(int id) => Class(id, 16);
 
     /// <summary>The number the game shows for a scenario, 1 to 21 (0x06073033). Chapter 21 is the last of every route.</summary>
     public int Chapter(int scenario) => U8(0x06073033 + scenario);
@@ -56,6 +58,8 @@ public sealed class GameTables
     public int MoveCost(int troopType, int terrain) => S16(0x0607120C + 2 * (29 * troopType + terrain));
     /// <summary>Percent by which a terrain lowers the enemy's hits (0x060733E6).</summary>
     public int TerrainDefence(int troopType, int terrain) => U8(0x060733E6 + 29 * troopType + terrain);
+    /// <summary>What the original's status bar shows for the ground alone (0x06070A20).</summary>
+    public int TerrainBase(int terrain) => U8(0x06070A20 + terrain);
     /// <summary>Percent on AT and DF of a troop type against another one (0x0607315E).</summary>
     public (int At, int Df) Affinity(int own, int enemy)
     {

@@ -50,7 +50,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                     break;
                 case "show": Pace.Shown = n[0] != 0; break;
                 case "settle": await Settle(); break;
-                case "cell": await Settle(); game.Give(new Act.Pick(new Cell((int)n[0], (int)n[1]))); break;
+                case "cell": await Settle(); game.PickCell(new Cell((int)n[0], (int)n[1])); break;
                 case "click": Click(new Vector2(n[0], n[1])); break;
                 case "point": Move(new Vector2(n[0], n[1])); break;
                 case "key": Press(Enum.Parse<Key>(rest)); break;
@@ -58,9 +58,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "zoom": game.View.Zoom((int)n[0]); break;
                 case "over": Move(GetViewport().GetScreenTransform() * game.View.PointOf(new Vector2(n[0], n[1]))); break;
                 case "line":
-                    while (OpenMenu == null)
-                        await Wait(.05);
-                    Choose((int)n[0]);
+                    await Line((int)n[0]);
                     break;
                 case "read": await Read(); break;
                 case "units": ListUnits(); break;
@@ -100,7 +98,11 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
             GD.Print("strike: nobody in reach");
             return;
         }
+        var from = Movement.Range(battle, pair.m).Cells.First(c => Combat.Targets(battle, pair.m, c).Contains(pair.t));
         await ClickCell(pair.m);
+        await Line(0);
+        await Settle();
+        game.PickCell(from);
         await ClickCell(pair.t, file);
     }
 
@@ -150,11 +152,11 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
             if (goal == null)
                 continue;
             await ClickCell(m);
-            await Settle();
-            Choose(Combat.Targets(battle, m, new Cell(m.X, m.Y)).Any() ? 1 : 0);
+            await Line(2);
             await Wait(.5);
             Choose(0);
             await ClickCell(goal, file);
+            await ClickCell(goal);
             return;
         }
         GD.Print("magic: nobody in reach");
@@ -177,6 +179,13 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
 
     Menu? OpenMenu => GetTree().Root.FindChildren("*", nameof(PanelContainer), true, false).OfType<Menu>()
         .LastOrDefault(m => !m.IsQueuedForDeletion() && !m.Chosen.IsCompleted);
+
+    async Task Line(int line)
+    {
+        while (OpenMenu == null)
+            await Wait(.05);
+        Choose(line);
+    }
 
     void Choose(int line) => OpenMenu!.Choose(line);
 

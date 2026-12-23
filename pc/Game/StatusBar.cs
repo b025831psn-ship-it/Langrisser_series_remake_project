@@ -1,0 +1,182 @@
+using Godot;
+using Langrisser.Rules;
+
+namespace Langrisser.Game;
+
+/// <summary>
+/// The bar along the bottom of the map: the ground under the cursor and who stands there, else scenario and turn
+/// (0x0601D840, 0x0601DED0). The original's 40 x 5 tiles, each dot as large as those of the window frames.
+/// </summary>
+public partial class StatusBar(Battle battle, Figures figures, Texts texts) : Control
+{
+    public StatusBar() : this(null!, null!, null!) { }
+
+    const int Dot = 5, Tile = Letters.Dots * Dot, TextSize = 32, Across = 40, Down = 5;
+    public const int Height = Down * Tile;
+    /// <summary>Letters stand one tile inside the frame.</summary>
+    const int Inside = 1;
+    const int Gauge = 0xC4, GaugeEnd = 0xC3, GaugeStep = 8;
+    static readonly int[] Scenario = [0x9A, 0x9B, 0x9C, 0x8D, 0x9D, 0x8C, 0x9E, 0x9F];
+
+    readonly Texture2D _frame = Assets.Texture("screen/bar.png"), _cells = Assets.Texture("screen/cells.png");
+    readonly Dictionary<string, Texture2D> _pictures = [];
+    Cell _cell;
+
+    /// <summary>During the opening scene there is no turn yet.</summary>
+    public bool ShowsTurn { get; set; }
+
+    public override void _Ready()
+    {
+        MouseFilter = MouseFilterEnum.Stop;
+        TextureFilter = TextureFilterEnum.Nearest;
+    }
+
+    /// <summary>The cell whose values are shown; it stays while there is no cursor.</summary>
+    public void Point(Cell cell)
+    {
+        if (battle.Ground.Inside(cell))
+            _cell = cell;
+    }
+
+    public override void _Process(double delta)
+    {
+        var screen = GetViewportRect().Size;
+        Size = new Vector2(Across * Tile, Height);
+        Position = new Vector2(MathF.Round((screen.X - Size.X) / 2), screen.Y - Height);
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        const float dark = .3f;             // measured: the map shows through with seven tenths
+        DrawRect(new Rect2(Tile / 2, Tile / 2, Size.X - Tile, Size.Y - Tile), new Color(0, 0, 0, dark));
+        DrawTextureRect(_frame, new Rect2(Vector2.Zero, Size), false);
+        int terrain = battle.Ground.TerrainAt(_cell);
+        if (Assets.Exists($"screen/terrain/{terrain:D2}.png"))
+            DrawTextureRect(Picture($"screen/terrain/{terrain:D2}.png"), new Rect2(Tile, 2 * Tile, 3 * Tile, 2 * Tile), false);
+        int ground = battle.Tables.TerrainBase(terrain);
+        Number(ground, 4, 1, percent: true);
+        if (battle.At(_cell) is { } m)
+            ShowFigure(m, terrain, ground);
+        else
+            ShowScenario();
+    }
+
+    void ShowScenario()
+    {
+        for (int i = 0; i < Scenario.Length; i++)
+            Sign(Scenario[i], 0xE + i, 1, Letters.Ink.Orange);
+        Number(battle.Tables.Chapter(battle.Save.Scenario), 0x17, 1);
+        if (!ShowsTurn)
+            return;
+        for (int i = 0; i < 4; i++)
+            Sign(Letters.Turn + i, 0x1C + i, 1, Letters.Ink.Yellow);
+        int turn = Math.Min(battle.Save.Turn, 999);
+        if (turn >= 100)
+            Sign(Letters.Digits + turn / 100, 0x20, 1);
+        Number(turn % 100, 0x21, 1, zeros: turn >= 100);
+    }
+
+    void ShowFigure(Member m, int terrain, int ground)
+    {
+        var u = m.Unit;
+        Number(battle.Tables.TerrainDefence(battle.TroopType(m), terrain) - ground, 3, 2, percent: true, sign: true);
+        DrawTextureRect(figures.Icon(m, Facing.Right), new Rect2(9 * Tile, Tile, 3 * Tile, 3 * Tile), false);
+        Write(texts.Class(m.Class), 0xB, 1);
+        Write(texts.Name(u.Id), 0x15, 1);
+        Sign(10, 0xB, 2);
+        Sign(Letters.Digits + u.Level, 0xC, 2);
+        var v = Combat.Values(battle, m, new Cell(m.X, m.Y));
+        Sign(1, 0xE, 2, Letters.Ink.Yellow);
+        Number(v.At, 0xF, 2);
+        if (m.IsCommander)
+        {
+            Sign(3, 0x12, 2, Letters.Ink.Yellow);
+            Number(v.Df, 0x13, 2);
+            Hp(0x16);
+            Sign(5, 0x1A, 2);
+            Sign(6, 0x1B, 2);
+            Number(u.Mp, 0x1C, 2);
+            DrawGauge(this, _cells, u, battle.Tables.ExpNeeded(m.Class), At(0x1D, 0), Tile);
+            Item(u.Item1, 0x21);
+            Item(u.Item2, 0x24);
+        }
+        else
+        {
+            Number(v.A, 0x11, 2, sign: true, zeros: true);
+            Sign(3, 0x15, 2, Letters.Ink.Yellow);
+            Number(v.Df, 0x16, 2);
+            Number(v.D, 0x18, 2, sign: true, zeros: true);
+            Hp(0x1C);
+        }
+        foreach (var (shown, tile, x, y, ink) in new[]
+        {
+            (u.Status.HasFlag(UnitStatus.Attack1), 0x25, 0, 0, Letters.Ink.Green), (u.Status.HasFlag(UnitStatus.Attack2), 0x26, 0, 0, Letters.Ink.Green),
+            (u.Status.HasFlag(UnitStatus.Protection1), 0x27, 1, 0, Letters.Ink.Green), (u.Status.HasFlag(UnitStatus.Protection2), 0x28, 1, 0, Letters.Ink.Green),
+            (u.Status.HasFlag(UnitStatus.Resist), 0x29, 2, 0, Letters.Ink.Green), (u.Status.HasFlag(UnitStatus.Quick), 0x2A, 3, 0, Letters.Ink.Green),
+            (u.Status.HasFlag(UnitStatus.Zone), 0x2C, 5, 0, Letters.Ink.Yellow), (u.Status.HasFlag(UnitStatus.Decline), 0x2F, 7, 0, Letters.Ink.Yellow),
+            (u.CharmedFrom != 0 && !u.Status.HasFlag(UnitStatus.Vampire), 0x2D, 7, 1, Letters.Ink.Yellow),
+            (m.Has(MemberState.Sleep), 0x2B, 4, 0, Letters.Ink.Yellow), (m.Has(MemberState.Mute), 0x2E, 6, 0, Letters.Ink.Yellow),
+        })
+            if (shown)
+                Sign(tile, x, y, ink);
+
+        void Hp(int x)
+        {
+            Sign(8, x, 2, Letters.Ink.Yellow);
+            Sign(9, x + 1, 2, Letters.Ink.Yellow);
+            Sign(Letters.Digits + m.Hp, x + 2, 2);
+        }
+    }
+
+    static Vector2 At(int x, int y) => new((x + Inside) * Tile, (y + Inside) * Tile);
+
+    void Sign(int tile, int x, int y, Letters.Ink ink = Letters.Ink.Green) => Letters.Draw(this, tile, At(x, y), Tile, ink);
+
+    /// <summary>0x0601DB2C: two places, before them a sign if wanted.</summary>
+    void Number(int n, int x, int y, bool percent = false, bool sign = false, bool zeros = false)
+    {
+        if (sign)
+        {
+            Sign(n < 0 ? Letters.Minus : Letters.Plus, x++, y);
+            n = Math.Abs(n);
+        }
+        if (n >= 10 || zeros)
+            Sign(Letters.Digits + n / 10, x, y);
+        Sign(Letters.Digits + n % 10, x + 1, y);
+        if (percent)
+            Sign(Letters.Percent, x + 2, y);
+    }
+
+    void Write(string text, int x, int y)
+    {
+        var at = At(x, y) + new Vector2(0, Tile - 9);
+        DrawString(Skin.Font, at + new Vector2(2, 2), text, fontSize: TextSize, modulate: Colors.Black);
+        DrawString(Skin.Font, at, text, fontSize: TextSize);
+    }
+
+    void Item(int item, int x)
+    {
+        if (item != 0)
+            DrawTextureRect(Picture($"icons/{item - 1:D2}.png"), new Rect2(At(x, 1), 2 * Tile, 2 * Tile), false);
+    }
+
+    Texture2D Picture(string file) => _pictures.TryGetValue(file, out var p) ? p : _pictures[file] = Assets.Texture(file);
+
+    /// <summary>0x0601DCE8: one tile for every eight points of experience the class needs, filled in the colour of the side.</summary>
+    public static void DrawGauge(CanvasItem on, Texture2D cells, Unit u, int needed, Vector2 at, float size)
+    {
+        const int across = 16, player = 0xC5, friend = 0xCE, enemy = 0xD7;
+        int full = u.Side switch { 1 => player, 3 => friend, _ => enemy }, exp = u.Exp;
+        Part(Gauge);
+        for (int i = 0; i < needed; i++, exp = Math.Max(0, exp - GaugeStep))
+            Part(full + Math.Min(exp, GaugeStep));
+        Part(GaugeEnd);
+
+        void Part(int tile)
+        {
+            on.DrawTextureRectRegion(cells, new Rect2(at, size, size), new Rect2(tile % across * Letters.Dots, tile / across * Letters.Dots, Letters.Dots, Letters.Dots));
+            at.X += size;
+        }
+    }
+}

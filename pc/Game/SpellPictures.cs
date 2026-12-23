@@ -63,7 +63,7 @@ public sealed class SpellPictures(Theatre stage)
         }
         _layer.Clear();
         stage.Overlay.NoBadges = false;
-        stage.Scene.SetMark(Mark.Attack, null);
+        stage.Scene.Struck = null;
         foreach (var m in poses.Keys)
             stage.Scene.Poses.Remove(m);
     }
@@ -72,7 +72,7 @@ public sealed class SpellPictures(Theatre stage)
     {
         _layer!.Show(spell, now.Picture);
         if (now.AreaShown != (before?.AreaShown ?? false))
-            stage.Scene.SetMark(Mark.Attack, now.AreaShown ? AreaOf(battle, spell, caster, at) : null);
+            stage.Scene.Struck = now.AreaShown ? [.. AreaOf(battle, spell, caster, at)] : null;
         foreach (var m in now.Gone)
             if (poses.TryGetValue(m, out var p))
                 p.Hidden = true;

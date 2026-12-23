@@ -35,7 +35,7 @@ public partial class SaturnView : Node2D, IMapView
         _center = new Vector2(half.X * 2 >= map.X ? map.X / 2 : Mathf.Clamp(cell.X, half.X, map.X - half.X),
             half.Y * 2 >= map.Y ? map.Y / 2 : Mathf.Clamp(cell.Y, half.Y, map.Y - half.Y));
         Scale = Vector2.One * _scale;
-        Position = (view / 2 - _center * Dots * _scale).Round();
+        Position = ((view - new Vector2(0, StatusBar.Height)) / 2 - _center * Dots * _scale).Round();
     }
 
     public void Pan(Vector2 pixels) => Focus(_center + pixels / (Dots * _scale));
@@ -62,32 +62,36 @@ public partial class SaturnView : Node2D, IMapView
         QueueRedraw();
     }
 
-    static readonly Dictionary<Mark, Color> Colours = new()
-    {
-        [Mark.Command] = new(1, .9f, .3f, .2f), [Mark.Move] = new(.2f, .5f, 1, .4f),
-        [Mark.Attack] = new(1, .2f, .1f, .4f), [Mark.Area] = new(.9f, .3f, 1, .4f),
-    };
+    // 0x0607077C
+    static readonly Color[] RangeColours = [Color.Color8(64, 64, 208), Color.Color8(0, 248, 0), Color.Color8(248, 0, 0)];
 
     public override void _Draw()
     {
         DrawTexture(_map, Vector2.Zero);
-        foreach (var (mark, cells) in _scene.Marks)
-            foreach (var c in cells)
-                DrawRect(Box(new Vector2(c.X, c.Y)), Colours[mark]);
+        var ground = _scene.Battle.Ground;
+        if (_scene.Open is { } open)
+            for (int y = 0; y < ground.Height; y++)
+                for (int x = 0; x < ground.Width; x++)
+                    if (!open.Contains(new Cell(x, y)))
+                        DrawRect(Box(new Vector2(x, y)), new Color(.925f, .925f, .925f, .5f));
+        foreach (var c in _scene.Struck ?? [])
+            DrawRect(Box(new Vector2(c.X, c.Y)), MapScene.StruckColour);
+        if (_scene.ShowsRange)
+            foreach (var c in _scene.CommandCells(_scene.Led!))
+                DrawRect(Box(new Vector2(c.X, c.Y)), RangeColours[(int)MapScene.SideOf(_scene.Led!)] with { A = _scene.RangeStrength });
         foreach (var m in _scene.Visible.OrderBy(m => m.Y))
         {
             var facing = _scene.FacingOf(m);
             var box = Box(_scene.PlaceOf(m));
-            if (m == _scene.Selected)
-                DrawRect(box.Grow(-.5f), Colors.White, false, 1);
             if (facing == Facing.Left)
                 box.Size = new Vector2(-Dots, Dots);   // a negative width mirrors the picture in place
-            DrawTextureRectRegion(_scene.Figures.Strip(m, fine: false), box, new Rect2(Figures.Frame(facing, _scene.PoseOf(m).Foot ?? _step) * Dots, 0, Dots, Dots),
+            DrawTextureRectRegion(_scene.Figures.Strip(m, fine: false), box,
+                new Rect2(Figures.Frame(facing, _scene.PoseOf(m).Foot ?? (_scene.LooksOut(m) ? _step : 0)) * Dots, 0, Dots, Dots),
                 _scene.IsDone(m) ? new Color(.55f, .55f, .6f) : Colors.White + new Color(3, 3, 3, 0) * _scene.PoseOf(m).Flash);
         }
-        if (_scene.Cursor is { } k)
-            DrawRect(Box(new Vector2(k.X, k.Y)).Grow(-.5f), new Color(1, .95f, .5f), false, 1);
     }
+
+    public Rect2 BoxOf(Cell cell) => new(Position + new Vector2(cell.X, cell.Y) * Dots * _scale, Vector2.One * Dots * _scale);
 
     static Rect2 Box(Vector2 cell) => new((cell * Dots).Round(), Dots, Dots);
 }
