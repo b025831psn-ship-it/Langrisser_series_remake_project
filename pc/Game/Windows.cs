@@ -16,12 +16,12 @@ public partial class Windows : Control
 
     /// <param name="near">Where the window should open; without it, in the middle.</param>
     public async Task<int> Ask(string title, IReadOnlyList<Choice> choices, bool mayCancel = true, Vector2? near = null,
-        WindowColour colour = WindowColour.Player, int start = 0, Action<int>? moved = null)
+        WindowColour colour = WindowColour.Player, int start = 0, Action<int>? moved = null, bool quiet = false)
     {
         var menu = new Menu(choices, title, mayCancel, colour, start);
         if (moved != null)
             menu.Moved += moved;
-        await Open(menu, near);
+        await Open(menu, near, quiet);
         int answer = await AnswerOf(menu, title);
         menu.QueueFree();
         return answer;
@@ -39,7 +39,8 @@ public partial class Windows : Control
     }
 
     /// <summary>The size is only known a frame later; until then the window stays unseen.</summary>
-    async Task Open(Control window, Vector2? near)
+    /// <param name="quiet">Without the sound of a window that opens.</param>
+    async Task Open(Control window, Vector2? near, bool quiet)
     {
         window.Modulate = Colors.Transparent;
         AddChild(window);
@@ -48,12 +49,13 @@ public partial class Windows : Control
         var (screen, size) = (GetViewportRect().Size, window.Size);
         window.Position = near is { } p ? p.Clamp(new Vector2(12, 90), screen - size - new Vector2(12, 12)) : (screen - size) / 2;
         window.Modulate = Colors.White;
-        Sounds.Effect(Sounds.Opened);
+        if (!quiet)
+            Sounds.Effect(Sounds.Opened);
     }
 
     public Task<int> Ask(string title, params string[] lines) => Ask(title, [.. lines.Select(l => new Choice(l))]);
 
-    /// <summary>A message in the middle; it goes away by itself unless it has to be read.</summary>
+    /// <summary>A message in the middle, silent as the original's notices (0x06040828); it goes away by itself unless it has to be read.</summary>
     public async Task Tell(string text, WindowColour colour = WindowColour.Player, Texture2D? picture = null, double seconds = 1.6)
     {
         var box = Skin.Panel(colour);
@@ -63,7 +65,7 @@ public partial class Windows : Control
         if (picture != null)
             row.AddChild(Skin.Picture(picture, new Vector2(96, 96)));
         row.AddChild(Skin.Label(text));
-        await Open(box, null);
+        await Open(box, null, quiet: true);
         var reader = new Reader();
         AddChild(reader);
         await Task.WhenAny(reader.Done, seconds > 0 ? Pace.Seconds(this, seconds) : reader.Done);

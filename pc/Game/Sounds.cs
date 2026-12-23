@@ -115,6 +115,13 @@ public partial class Sounds : Node
             _here._lower = false;
     }
 
+    /// <summary>What still sounds of the effects is cut off, as the original does after a fight or a spell.</summary>
+    public static void Silence()
+    {
+        foreach (var player in _here?._effects ?? [])
+            player.Stop();
+    }
+
     public static void Effect(int number) => Play($"sfx/se_{number:D2}.wav");
 
     static void Play(string file)

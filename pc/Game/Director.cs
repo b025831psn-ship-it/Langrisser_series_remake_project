@@ -109,6 +109,8 @@ public partial class Director(Theatre stage) : Node
                 await GoTo(goal, Comfort);
                 if (FightScenes)
                     await stage.Fights.Play(f, Battle);
+                else
+                    await FightOnMap(f);
                 break;
             case FightResultShown: break;
             case EventFight f: await FightOfScript(f); break;
@@ -455,11 +457,45 @@ public partial class Director(Theatre stage) : Node
 
     // ------------------------------------------------------------ fights and spells
 
+    /// <summary>0x060381D0 without the fight's own screen: the HP beside the figures go down as the blows fall.</summary>
+    async Task FightOnMap(FightScene f)
+    {
+        const int every = 16;                               // steps between two looks at the HP when nobody strikes
+        const double rest = 2 / 60.0;
+        var fight = f.Fight;
+        FightSound? last = null;
+        int lost = 0;
+        while (!fight.Over && fight.Time < Fight.DefaultStepLimit)
+        {
+            fight.Step();
+            bool clash = fight.Noises.Any(n => n.Sound == FightSound.Clash), fell = fight.Noises.Any(n => n.Sound == FightSound.Scream);
+            foreach (var noise in fight.Noises.Where(n => n.Sound != FightSound.Scream))
+                last = noise.Sound;
+            int now = fight.Attacker.Lost + fight.Defender.Lost;
+            bool strikes = clash || now > lost && !fell;
+            lost = now;
+            if (!strikes && fight.Time % every != 0)
+                continue;
+            if (clash)
+                Sounds.Effect(Sounds.Blade);
+            else if (strikes && last is { } sound and not (FightSound.Thunder or FightSound.Laser))
+                Sounds.Effect((int)sound);
+            Scene.HpBefore[f.Attacker] = Math.Max(0, f.Attacker.Hp - fight.Attacker.Lost);
+            Scene.HpBefore[f.Defender] = Math.Max(0, f.Defender.Hp - fight.Defender.Lost);
+            await Pace.Seconds(this, rest);
+        }
+        await Pace.Seconds(this, rest);
+        Scene.HpBefore.Clear();
+        Sounds.Silence();
+    }
+
     async Task FightOfScript(EventFight f)
     {
         var fight = Combat.Begin(Battle, f.Attacker, f.Defender, animation: true);
         if (FightScenes)
             await stage.Fights.Play(new FightScene(f.Attacker, f.Defender, fight), Battle, story: true);
+        else
+            await FightOnMap(new FightScene(f.Attacker, f.Defender, fight));
         var result = fight.Play();
         f.HpAfter = (Math.Max(0, f.Attacker.Hp - result.AttackerLost), Math.Max(0, f.Defender.Hp - result.DefenderLost));
     }
@@ -473,6 +509,7 @@ public partial class Director(Theatre stage) : Node
         await Pace.Seconds(this, c.Caster.Unit.Side == 1 ? players : computers);
         _spells.Scenes = FightScenes;
         await _spells.Play(c.Spell, c.Caster, c.At, [.. c.Hits.Select(h => h.Target)]);
+        Sounds.Silence();
         Scene.HpBefore.Clear();
     }
 

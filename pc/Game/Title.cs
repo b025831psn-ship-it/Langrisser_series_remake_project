@@ -39,7 +39,7 @@ public sealed class Title(Control screen, Texts texts)
         do
         {
             var choice = windows.Ask("", [new("처음부터"), new("불러오기", Saves.Any), new("끝내기")], mayCancel: false,
-                near: new Vector2(size.X * .62f, size.Y * .55f));
+                near: new Vector2(size.X * .62f, size.Y * .55f), quiet: true);
             if (!_seen && await Task.WhenAny(choice, Pace.Seconds(windows, Patience)) != choice)
             {
                 windows.QueueFree();                // the menu goes, its answer never comes

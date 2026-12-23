@@ -77,7 +77,7 @@ public partial class StageView : Node3D, IMapView
         _layerPicture = ImageTexture.CreateFromImage(_layers);
         AddStage();
         AddWater();
-        _camera = new Camera3D { Fov = 20, Near = 1, Far = 200 };
+        _camera = new Camera3D { Fov = 20, Near = 1, Far = 200, Current = true };
         AddChild(_camera);
         AddGrade();
         _shown = this;

@@ -7,7 +7,7 @@ namespace Langrisser.Game;
 public partial class Main : Node
 {
     /// <summary>The scenarios that are finished.</summary>
-    static bool Playable(int scenario) => scenario == 1;
+    internal static bool Playable(int scenario) => scenario == 1;
 
     const int PicturesPerStep = 32; // of each of the two walking frames, 60 a second
     const float PanSpeed = 900;     // pixels per second
@@ -69,7 +69,16 @@ public partial class Main : Node
             GD.PrintErr(e);
             await Broken(e);
         }
-        GetTree().Quit();
+        Leave(GetTree());
+    }
+
+    /// <summary>Ends the program. What is no longer used is cleared away first; otherwise Godot sometimes breaks off at the end.</summary>
+    internal static void Leave(SceneTree tree)
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        tree.Quit();
     }
 
     /// <summary>A mistake in the program should not just freeze the picture.</summary>
@@ -126,7 +135,7 @@ public partial class Main : Node
         _events = events;
         var director = Build(battle);
         var theatre = _theatre!;
-        var flow = Flow = new TurnFlow(battle, events);
+        var flow = Flow = new TurnFlow(battle, events) { FightScenes = director.FightScenes };
         _turn = new PlayerTurn(theatre, director, flow, NextInput, Now);
         theatre.Curtain.Color = Colors.Black;
         theatre.Curtain.Visible = true;
@@ -135,10 +144,14 @@ public partial class Main : Node
         else
             theatre.Curtain.Visible = false;
         await director.Play(flow.BeginTurn(loaded: from.Battle != null));
+        bool toldOfSaving = false;
         while (!flow.Over)
         {
-            if (Autopilot == null)
-                Saves.Write(Saves.Automatic, Now());
+            if (Autopilot == null && !Saves.Write(Saves.Automatic, Now()) && !toldOfSaving)
+            {
+                toldOfSaving = true;
+                await Saves.Report(theatre.Windows, done: false);
+            }
             if (Autopilot != null)
                 await Autopilot(director, flow);
             else

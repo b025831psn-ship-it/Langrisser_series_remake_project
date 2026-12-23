@@ -62,7 +62,7 @@ public static class Saves
             return new Choice($"{NameOf(place)}   비어 있음", !toLoad);
         int n = game.Save.Scenario;
         string turn = game.Battle != null ? $" {game.Save.Turn}턴" : " 준비";
-        return new Choice($"{NameOf(place)}   {tables.Chapter(n)}장 「{texts.Title(n)}」{turn}", true, $"{game.Time:M월 d일 HH:mm}");
+        return new Choice($"{NameOf(place)}   {tables.Chapter(n)}장 「{texts.Title(n)}」{turn}", !toLoad || Main.Playable(n), $"{game.Time:M월 d일 HH:mm}");
     }
 
     /// <summary>Null: nothing chosen.</summary>

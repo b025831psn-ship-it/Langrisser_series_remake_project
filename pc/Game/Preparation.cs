@@ -67,7 +67,10 @@ public partial class Preparation(Battle battle, ScenarioFile file, Figures figur
             {
                 bool hired = heroes.Any(u => Trade.Hired(u) > 0);
                 if (hired || Pace.Automatic || await _windows.Ask("용병을 한 명도 고용하지 않았습니다. 그대로 출격할까요?", "출격", "돌아가기") == 0)
+                {
+                    await Close();
                     return true;
+                }
             }
             else if (at <= heroes.Count)
                 await Hire(heroes[at - 1]);
@@ -81,12 +84,21 @@ public partial class Preparation(Battle battle, ScenarioFile file, Figures figur
                 await _windows.Tell(PlayerTurn.Objectives(texts), WindowColour.Dark, seconds: 0);
             else if (at == heroes.Count + 5)
                 await Story();
-            else
+            else if (await _windows.Ask("제목으로 돌아가시겠습니까?\n고용한 용병과 산 물건은 남지 않습니다.", "제목으로", "계속하기") == 0)
                 return false;
         }
     }
 
     List<Unit> Heroes => [.. battle.Units.Where(u => u.Side == 1 && SaveData.IsHero(u.Id) && u[0].Exists)];
+
+    /// <summary>The screen goes dark, and its music ends with it.</summary>
+    async Task Close()
+    {
+        Sounds.EndMusic();
+        await Movies.Fade(this, toBlack: true);
+        while (Sounds.MusicSounds && !Pace.Skipping && !Pace.Automatic)
+            await Pace.Frame(this);
+    }
 
     async Task Story()
     {
@@ -94,7 +106,10 @@ public partial class Preparation(Battle battle, ScenarioFile file, Figures figur
         string number = battle.Tables.Chapter(battle.Save.Scenario).ToString();
         foreach (var page in texts.Pages("briefing", 1, number))
             await _windows.Tell(page.Replace('　', ' '), WindowColour.Dark, seconds: 0);
+        await Close();
         Sounds.Music(Sounds.MusicPreparation);
+        GetChild(-1).QueueFree();
+        await Movies.Fade(this, toBlack: false);
     }
 
     void ShowParty()

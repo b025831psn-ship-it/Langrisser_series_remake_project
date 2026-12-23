@@ -124,11 +124,11 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
                 new($"소리 크기: {(Sounds.Volume == 0 ? "끔" : Sounds.Volume + "%")}"), new($"화질: {(StageView.Rich ? "높음" : "보통")}"), new("게임 끝내기")], start: line);
             switch (line)
             {
-                case 0: director.FightScenes = !director.FightScenes; break;
+                case 0: flow.FightScenes = director.FightScenes = !director.FightScenes; break;
                 case 1: Sounds.Volume = Sounds.Volume == 0 ? 100 : Sounds.Volume - 25; break;
                 case 2: StageView.Rich = !StageView.Rich; break;
                 case 3 when await stage.Windows.Ask("정말 끝내시겠습니까?\n이번 턴의 처음은 자동으로 저장되어 있습니다.", "끝내기", "계속하기") == 0:
-                    stage.Hud.GetTree().Quit();
+                    Main.Leave(stage.Hud.GetTree());
                     break;
                 case Menu.Cancelled: return;
             }
