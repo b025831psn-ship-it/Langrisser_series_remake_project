@@ -211,8 +211,40 @@ class Printer:
             return f"맵 바꾸기 {a[0]}, 묶음 {a[1]}" if len(a) > 1 else f"명령 47 {a[0]:02X}"
         if op == END:
             return "끝"
+        if self.game.n == 2 and (text := self.command_2(op, a, at)):
+            return text
         return {0x13: "쓰러진 유닛 처리", 0x28: "유닛 다시 그리기"}.get(op) or f"명령 {op:02X} {a.hex(' ')}".strip() + (
             f" -> {at[0]}" if at else "")
+
+    def command_2(self, op, a, at):
+        """Commands whose handlers were read in part II only."""
+        u = self.unit
+        if op == 0x20:
+            return "이야기 플래그 " + ", ".join(f"{x:02X}" for x in a[:4]) + " 가운데 하나를 켜기"
+        if op == 0x22:
+            return f"불 번지기, {a[0]}턴이 되기 전까지만"
+        if op == 0x23:
+            return f"화면 물들이기 {a[0]}" if a[0] else "화면 색 되돌리기"
+        if op == 0x29:
+            return f"해당 유닛의 상태 0x100이 {a[0]} 이면 {at[0]}" if at else None
+        if op in (0x32, 0x38):
+            return f"화면 {'어둡게' if op == 0x32 else '밝게'} {a[0]}"
+        if op == 0x34:
+            return f"자리 기억 {u(a[0])}"
+        if op == 0x3C:
+            return f"소리 {u16(a, 0)}" + (", 끝까지 기다림" if a[2] else "")
+        if op == 0x42:
+            return f"화면 색조 {a[0]} {a[1]} {a[2]}"
+        if op in (0x44, 0x51, 0x54):
+            return f"{'전투 장면' if op == 0x51 else '마법 연출'} {u(a[0])} 가 {u(a[1])} 에게"
+        if op == 0x45:
+            return f"되살리기 {u(a[0])}"
+        if op == 0x4A:
+            return f"주인공 기록 +{a[0]} 에 {a[1]} 더하기"
+        if op == 0x4E:
+            return f"돈 +{u16(a, 0) * 10}P"
+        return {0x2D: "홀리 로드 거두기", 0x2F: "다리 무너뜨리기", 0x31: "랑그릿사 봉인 풀기", 0x35: "기억한 자리로 되돌리기",
+                0x39: "맵 비우기", 0x41: "특수 연출", 0x4F: "클리어 경험치 받기", 0x56: "아군 숨기고 상태 기억"}.get(op)
 
 
 def listing(game, e, blocks):
