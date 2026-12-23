@@ -7,11 +7,12 @@ namespace Langrisser.Game;
 public sealed class Title(Control screen, Texts texts)
 {
     /// <summary>
-    /// 0x06010AAC: who chooses nothing for 599 pictures sees the opening, and then the title again. That goes on until it is
-    /// broken off or something is chosen; after that the title waits. (The original's fights between two openings are missing.)
+    /// 0x06010AAC: who chooses nothing for 599 pictures sees the opening, the next time the seven fights, then the
+    /// opening again, and after each the title. That goes on until one is broken off or something is chosen; after that
+    /// the title waits.
     /// </summary>
     const double Patience = 599 / 60.0;
-    static bool _seen;
+    static bool _seen, _fightsNext;
 
     /// <summary>Whether to play at all, and if so from which saved game; none is a new one.</summary>
     public async Task<(bool Play, SavedGame? From)> Show(GameTables tables, bool fromBlack = false)
@@ -43,7 +44,8 @@ public sealed class Title(Control screen, Texts texts)
             {
                 windows.QueueFree();                // the menu goes, its answer never comes
                 await Movies.Fade(back, toBlack: true);
-                _seen = await Movies.Play(back, Movies.Opening, anyButton: true);
+                _seen = _fightsNext ? await Demo.Play(back, tables) : await Movies.Play(back, Movies.Opening, anyButton: true);
+                _fightsNext = !_fightsNext;
                 back.QueueFree();
                 return await Show(tables, fromBlack: true);
             }
