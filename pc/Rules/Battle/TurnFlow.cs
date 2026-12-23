@@ -134,9 +134,11 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     /// <summary>Spell 20: sends a unit of the player's side to another place.</summary>
     public IEnumerable<Show> Send(Member caster, Unit sent, Cell to)
     {
+        battle.Cells.Follow();
         ScenarioStart.TakeAway(battle, sent);
         Placement.SetDownUnit(battle, sent, to.X, to.Y);
         Placement.Enter(battle, sent);
+        battle.Cells.Remember();
         caster.Unit.Mp = Math.Max(0, caster.Unit.Mp - battle.Tables.Spell(Spells.Teleport).Mp);
         caster.Set(MemberState.Acted);
         Cursor.MoveTo(sent[0]);
@@ -148,7 +150,10 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
 
     public IEnumerable<Show> Summon(Unit master, int monster)
     {
-        yield return new Summoned(Summoning.Call(battle, master, monster));
+        var called = Summoning.Call(battle, master, monster);
+        Cursor.HideAnew();
+        yield return new Summoned(called);
+        Cursor.Show();
         foreach (var show in Settle())
             yield return show;
     }

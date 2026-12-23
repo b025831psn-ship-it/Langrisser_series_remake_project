@@ -30,7 +30,7 @@ public class WholeGameTests
     [GameDataFact]
     public void GamesWithTheFixes() => Parallel.For(0, 40, seed =>
     {
-        var lines = GameRecord.Play(seed, Fixes.Of([.. Enumerable.Range(1, 29).Where(n => n != Fixes.FriendSpellReward)])).Lines;
+        var lines = GameRecord.Play(seed, Fixes.Decided).Lines;
         Assert.StartsWith("end ", lines[^1]);
         Assert.DoesNotContain(lines, l => l.StartsWith("unexpected "));
     });

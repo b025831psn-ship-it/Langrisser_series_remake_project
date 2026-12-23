@@ -84,6 +84,8 @@ public sealed class Unit
     public int HomeSide => CharmedFrom != 0 ? CharmedFrom : Side;
     /// <summary>The commander stands on the map (0x0601CA64).</summary>
     public bool OnMap => this[0].Alive && (Status & UnitStatus.OffMap) == 0;
+    /// <summary>He fell in this battle; who was only taken away, or has not come yet, still has his HP.</summary>
+    public bool FellHere => !OnMap && this[0] is { Exists: true, Hp: 0 };
     public bool AlliedWith(Unit other) => (Side & other.Side) != 0;
 }
 
