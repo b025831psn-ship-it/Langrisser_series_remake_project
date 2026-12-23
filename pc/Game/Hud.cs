@@ -155,6 +155,7 @@ public partial class Hud(Battle battle, Figures figures, Texts texts) : Control
         Side(f.Defender, a);
         _forecast.ResetSize();
         _forecast.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop, LayoutPresetMode.Minsize, 12);
+        _forecast.Position += new Vector2(100, 0);       // clear of the buttons on the left
 
         void Side(Member m, Odds against)
         {

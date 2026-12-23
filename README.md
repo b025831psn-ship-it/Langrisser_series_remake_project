@@ -26,6 +26,7 @@ Godot 4.8(.NET)과 .NET SDK 10이 필요합니다. 게임 데이터는 저장소
 
 ```sh
 python3 tools/pcdata.py files pc/data ART_DIR       # ART_DIR: 리마스터 그림, 번역, 소리(저장소에 없음)
+python3 tools/pcunits.py pc/data/original UNITS_DIR pc/data/units   # PC 정발판 유닛 도트(없으면 새턴판 도트로 나옴)
 dotnet test pc/Rules.Tests                           # 규칙 검사
 cd pc/Game && dotnet build && godot --path .         # 실행
 python3 tools/pcpack.py OUT.zip 1                   # 윈도우용으로 묶기. 1: 소리를 넣을 시나리오

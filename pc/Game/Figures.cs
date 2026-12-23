@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Godot;
 using Langrisser.Rules;
 
@@ -19,9 +20,20 @@ public sealed class Figures(GameTables tables)
     public const int Weapons = 229;
     static readonly int[] WarmHeroes = [3, 10, 13, 14, 15, 16, 20];
 
-    readonly Dictionary<int, byte[]> _files = [];
-    readonly Dictionary<(int, int, int, int, Colours), ImageTexture> _pieces = [];
-    readonly Dictionary<(int, Colours), ImageTexture> _strips = [];
+    /// <summary>
+    /// The user's choice (2026-12-23): the 48x48 dots of the Korean PC release, which redraw the same pictures with the same
+    /// 16 colours. False brings the Saturn's 24x24 dots back.
+    /// </summary>
+    public static bool Fine { get; set; } = Assets.Exists("units/pieces.json");
+    /// <summary>Where the PC release's sheets have the six frames, and other pieces by "entry:tile:width:height".</summary>
+    static readonly Vector2I[] FineFrames = [new(0, 0), new(64, 0), new(0, 64), new(64, 64), new(128, 64), new(192, 64)];
+    static readonly Dictionary<string, int[]> FinePieces = Assets.Exists("units/pieces.json")
+        ? JsonSerializer.Deserialize<Dictionary<string, int[]>>(File.ReadAllText(Assets.File("units/pieces.json")))! : [];
+    const int FrameTiles = 9, Side = 24;
+
+    readonly Dictionary<int, byte[]> _files = [], _sheets = [];
+    readonly Dictionary<(int, int, int, int, Colours, bool), ImageTexture> _pieces = [];
+    readonly Dictionary<(int, Colours, bool), ImageTexture> _strips = [];
 
     /// <summary>0x0601C154: heroes have pictures of their own for some classes, everyone else has that of the class.</summary>
     public (int Entry, Colours Colours) Of(int unitId, int cls, bool commander)
@@ -70,29 +82,69 @@ public sealed class Figures(GameTables tables)
         }
     }
 
+    /// <summary>The same piece in twice as many dots, if the PC release has it.</summary>
+    Image? PaintFine(int entry, int tile, int width, int height, Color[] palette)
+    {
+        Vector2I at;
+        if (tile % FrameTiles == 0 && tile / FrameTiles < FineFrames.Length && (width, height) == (Side, Side))
+            at = FineFrames[tile / FrameTiles];
+        else if (FinePieces.TryGetValue($"{entry}:{tile}:{width}:{height}", out var place))
+            at = new(place[0], place[1]);
+        else
+            return null;
+        if (!_sheets.TryGetValue(entry, out var data))
+        {
+            if (!Assets.Exists($"units/{entry:D3}.bin"))
+                return null;
+            _sheets[entry] = data = File.ReadAllBytes(Assets.File($"units/{entry:D3}.bin"));
+        }
+        const int header = 4;
+        int across = data[0] << 8 | data[1], down = data[2] << 8 | data[3];
+        var image = Image.CreateEmpty(2 * width, 2 * height, false, Image.Format.Rgba8);
+        for (int y = 0; y < 2 * height && at.Y + y < down; y++)
+            for (int x = 0; x < 2 * width && at.X + x < across; x++)
+                if (data[header + (at.Y + y) * across + at.X + x] is > 0 and var c)
+                    image.SetPixel(x, y, palette[c]);
+        return image;
+    }
+
+    /// <summary>Width and height are the original's; the picture may have twice as many dots.</summary>
     public ImageTexture Piece(int entry, int tile, int width, int height, Colours colours)
     {
-        var key = (entry, tile, width, height, colours);
+        var key = (entry, tile, width, height, colours, Fine);
         if (!_pieces.TryGetValue(key, out var t))
         {
-            var image = Image.CreateEmpty(width, height, false, Image.Format.Rgba8);
-            Paint(image, 0, entry, tile, width, height, Palette(entry, colours));
+            var palette = Palette(entry, colours);
+            var image = Fine ? PaintFine(entry, tile, width, height, palette) : null;
+            if (image == null)
+            {
+                image = Image.CreateEmpty(width, height, false, Image.Format.Rgba8);
+                Paint(image, 0, entry, tile, width, height, palette);
+            }
             _pieces[key] = t = ImageTexture.CreateFromImage(image);
         }
         return t;
     }
 
-    /// <summary>Six 24x24 frames in a row: side, front, back, two steps each.</summary>
-    public ImageTexture Strip(Member m) => Strip(Of(m));
+    /// <summary>Six frames in a row: side, front, back, two steps each. Each is 24 dots wide, or 48 in the PC release's.</summary>
+    public ImageTexture Strip(Member m, bool fine) => Strip(Of(m), fine);
 
-    public ImageTexture Strip((int Entry, Colours Colours) look)
+    ImageTexture Strip((int Entry, Colours Colours) look, bool fine)
     {
-        if (!_strips.TryGetValue(look, out var t))
+        if (!_strips.TryGetValue((look.Entry, look.Colours, fine), out var t))
         {
-            var image = Image.CreateEmpty(144, 24, false, Image.Format.Rgba8);
+            var palette = Palette(look.Entry, look.Colours);
+            var image = Image.CreateEmpty(6 * Side, Side, false, Image.Format.Rgba8);
             for (int k = 0; k < 6; k++)
-                Paint(image, 24 * k, look.Entry, 9 * k, 24, 24, Palette(look.Entry, look.Colours));
-            _strips[look] = t = ImageTexture.CreateFromImage(image);
+                Paint(image, Side * k, look.Entry, FrameTiles * k, Side, Side, palette);
+            if (fine)
+            {
+                image.Resize(12 * Side, 2 * Side, Image.Interpolation.Nearest);
+                for (int k = 0; k < 6; k++)
+                    if (PaintFine(look.Entry, FrameTiles * k, Side, Side, palette) is { } frame)
+                        image.BlitRect(frame, new Rect2I(0, 0, 2 * Side, 2 * Side), new Vector2I(2 * Side * k, 0));
+            }
+            _strips[(look.Entry, look.Colours, fine)] = t = ImageTexture.CreateFromImage(image);
         }
         return t;
     }
@@ -100,7 +152,11 @@ public sealed class Figures(GameTables tables)
     public static int Frame(Facing facing, int step) =>
         step + facing switch { Facing.Down => 2, Facing.Up => 4, _ => 0 };
 
-    /// <summary>One frame enlarged, for menus.</summary>
-    public AtlasTexture Icon(Member m) =>
-        new() { Atlas = Strip(m), Region = new Rect2(24 * Frame(Facing.Down, 0), 0, 24, 24) };
+    /// <summary>One frame, for menus.</summary>
+    public AtlasTexture Icon(Member m)
+    {
+        var strip = Strip(m, Fine);
+        int side = strip.GetHeight();
+        return new() { Atlas = strip, Region = new Rect2(side * Frame(Facing.Down, 0), 0, side, side) };
+    }
 }

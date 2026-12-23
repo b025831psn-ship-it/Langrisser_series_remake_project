@@ -8,7 +8,7 @@ namespace Langrisser.Game;
 /// Plays a list of actions for checks without a person: `Game -- --script "start; cell 20,32; shot a.png"`.
 /// Actions: start (only as the first; on to the player's first turn, with all soldiers hired), settle (waits until the player can move), hurry 0/1 (nobody has to click texts away),
 /// cell x,y (as if that cell were clicked), over x,y (mouse over that cell), line n (of the open menu),
-/// strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
+/// fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot), strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
 /// auto SEED FOLDER [strong] [quick] (plays the scenario to its end and takes pictures; strong: with heroes who win; quick: without fight scenes), wait seconds, shot file, quit.
 /// </summary>
 public static class Script
@@ -35,7 +35,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -52,6 +52,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "over": Move(GetViewport().GetScreenTransform() * game.View.PointOf(new Vector2(n[0], n[1]))); break;
                 case "line": Choose((int)n[0]); break;
                 case "strike": await Strike(rest); break;
+                case "fight": ShowFight((int)n[0], (int)n[1]); break;
                 case "magic": await Magic(rest); break;
                 case "view": game.SwitchView(); break;
                 case "turn": game.Give(new Act.EndTurn()); break;
@@ -87,6 +88,15 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         }
         await ClickCell(pair.m);
         await ClickCell(pair.t, file);
+    }
+
+    /// <summary>Only the scene of a fight between two figures, by unit and wherever they stand; nothing comes of it.</summary>
+    async void ShowFight(int attacker, int defender)
+    {
+        await Settle();
+        var battle = game.Flow!.Battle;
+        var (a, d) = (battle.Units[attacker / 10][attacker % 10], battle.Units[defender / 10][defender % 10]);
+        await game.Theatre!.Fights.Play(new FightScene(a, d, Combat.Begin(battle, a, d, animation: true)), battle);
     }
 
     /// <summary>The first figure that can hit somebody with its first spell from where it stands does so.</summary>

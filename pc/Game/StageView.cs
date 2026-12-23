@@ -293,16 +293,17 @@ public partial class StageView : Node3D, IMapView
             render_mode unshaded, cull_disabled;
             uniform sampler2D picture : source_color, filter_linear;
             uniform float frame = 0.0;
+            uniform float side = 24.0;                      // dots across one frame
             uniform float mirror = 0.0;
             uniform vec3 tint = vec3(1.0);
             uniform float flash = 0.0;
             void fragment() {
-                vec2 p = vec2(mix(UV.x, 1.0 - UV.x, mirror), UV.y) * 24.0;
+                vec2 p = vec2(mix(UV.x, 1.0 - UV.x, mirror), UV.y) * side;
                 vec2 w = max(fwidth(p), vec2(0.0001));
                 // solid dots whose borders are blended over one pixel, so that all look equally large
                 vec2 line = floor(p + 0.5);
-                p = clamp(line + clamp((p - line) / w, -0.5, 0.5), vec2(0.5), vec2(23.5));
-                vec4 c = texture(picture, (p + vec2(24.0 * frame, 0.0)) / vec2(144.0, 24.0));
+                p = clamp(line + clamp((p - line) / w, -0.5, 0.5), vec2(0.5), vec2(side - 0.5));
+                vec4 c = texture(picture, (p + vec2(side * frame, 0.0)) / vec2(6.0 * side, side));
                 if (c.a < 0.5) discard;
                 ALBEDO = mix(c.rgb / c.a * tint, vec3(1.0), flash);
             }
@@ -320,7 +321,9 @@ public partial class StageView : Node3D, IMapView
             s.Visible = true;
             var facing = _scene.FacingOf(m);
             var look = (ShaderMaterial)s.MaterialOverride;
-            look.SetShaderParameter("picture", _scene.Figures.Strip(m));
+            var strip = _scene.Figures.Strip(m, Figures.Fine);
+            look.SetShaderParameter("picture", strip);
+            look.SetShaderParameter("side", strip.GetHeight());
             look.SetShaderParameter("frame", Figures.Frame(facing, _scene.PoseOf(m).Foot ?? step));
             look.SetShaderParameter("mirror", facing == Facing.Left ? 1 : 0);
             look.SetShaderParameter("tint", _scene.IsDone(m) ? new Vector3(.45f, .45f, .5f) : Vector3.One);
