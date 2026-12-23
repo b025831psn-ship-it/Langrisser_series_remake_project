@@ -24,7 +24,8 @@ public partial class Hud(MapScene scene, Texts texts) : Control
         AddChild(_banner);
     }
 
-    public void ShowTurn() => _bar.ShowsTurn = scene.Battle.Save.Turn > 0;
+    /// <param name="always">Also before the first turn.</param>
+    public void ShowTurn(bool always = false) => _bar.ShowsTurn = always || scene.Battle.Save.Turn > 0;
 
     public void Point(Cell cell) => _bar.Point(cell);
 

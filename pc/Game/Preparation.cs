@@ -3,184 +3,396 @@ using Langrisser.Rules;
 
 namespace Langrisser.Game;
 
-/// <summary>Before a scenario: its story, and hiring soldiers, buying things and putting them on.</summary>
-public partial class Preparation(Battle battle, ScenarioFile file, Figures figures, Texts texts) : Control
+/// <summary>0x0603AD94: before a scenario, over its map: hiring soldiers, things to wear, a look at the map, and off.</summary>
+public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act>> input, Director director) : SheetScreen
 {
     public Preparation() : this(null!, null!, null!, null!) { }
 
-    readonly Windows _windows = new();
-    readonly VBoxContainer _party = new();
-    readonly Label _money = Skin.Label("", Skin.Green);
+    const int Wide = 18, Swing = 17, FarLeft = 2, FarRight = 19, Hiring = 0, Things = 1, Placing = 2, Off = 3;
+    static readonly string[] Works = ["병사 배속", "아이템 장비", "지휘관 배치", "출격"];
 
-    public override void _Ready()
-    {
-        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        var bricks = new TextureRect
-        {
-            Texture = Assets.Dots("window/bricks.png", 4), StretchMode = TextureRect.StretchModeEnum.Tile, Modulate = new Color(.55f, .55f, .6f),
-        };
-        AddChild(bricks);
-        bricks.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        AddChild(_windows);
-    }
+    Battle Battle => stage.Scene.Battle;
+    Texts Texts => stage.Texts;
+    List<Unit> _party = [];
+    Sheet? _money, _names, _works, _about;
+    int _at;
 
     /// <summary>False: back to the title.</summary>
     public async Task<bool> Run()
     {
-        await Story();
+        // 0x0603A47C: a hero may stand nowhere yet if the player is to place them
+        _party = [.. Battle.Units.Where(u => u.Side == 1 && SaveData.IsHero(u.Id) && u[0].Exists)];
         if (Windows.Automatic != null)
-            foreach (var u in Heroes)
+        {
+            foreach (var u in _party)
             {
-                while (Trade.Hire(battle, u, Trade.Hirable(battle, u)[0])) { }
+                while (Trade.Hire(Battle, u, Trade.Hirable(Battle, u)[0])) { }
                 Deploy(u);
             }
-        var box = Skin.Panel(WindowColour.Dark);
-        AddChild(box);
-        MoveChild(_windows, -1);
-        box.Position = new Vector2(60, 60);
-        box.Size = new Vector2(GetViewportRect().Size.X * .56f, 0);
-        var rows = new VBoxContainer();
-        rows.AddThemeConstantOverride("separation", 14);
-        box.AddChild(rows);
-        var head = new HBoxContainer();
-        head.AddChild(Skin.Label($"시나리오 {battle.Tables.Chapter(battle.Save.Scenario)} 「{texts.Title(battle.Save.Scenario)}」 출격 준비", Skin.Yellow));
-        _money.HorizontalAlignment = HorizontalAlignment.Right;
-        _money.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        head.AddChild(_money);
-        rows.AddChild(head);
-        rows.AddChild(_party);
-        _party.AddThemeConstantOverride("separation", 18);
-
-        var shop = new Shop(battle, texts, _windows, ShowParty);
-        AddChild(shop);
-        MoveChild(_windows, -1);
-        int at = 0;
+            return true;
+        }
+        stage.Scene.MenuOpen = true;
+        stage.Hud.ShowTurn(always: true);
+        Sounds.Music(Sounds.MusicPreparation);
+        MainWindows();
+        await Lighten();
+        int work = Hiring;
         while (true)
         {
-            ShowParty();
-            var heroes = Heroes;
-            var lines = new List<Choice> { new("출격") };
-            lines.AddRange(heroes.Select(u => new Choice($"{texts.Name(u.Id)}의 용병")));
-            lines.AddRange([new("장비"), new("물건 사기"), new("물건 팔기"), new("승리 조건"), new("이야기 다시 보기"), new("제목으로")]);
-            at = await _windows.Ask("무엇을 하시겠습니까?", lines, mayCancel: false, near: new Vector2(GetViewportRect().Size.X * .64f, 60), start: at);
-            if (at == 0)
+            work = await _works!.Choose(new(1, 1, Works.Length), Math.Max(work, 0));
+            if (work == Sheet.Cancelled)
             {
-                bool hired = heroes.Any(u => Trade.Hired(u) > 0);
-                if (hired || Pace.Automatic || await _windows.Ask("용병을 한 명도 고용하지 않았습니다. 그대로 출격할까요?", "출격", "돌아가기") == 0)
+                // the original has no way back from here
+                if (await stage.Windows.Ask("제목으로 돌아가시겠습니까?\n고용한 용병과 산 물건은 남지 않습니다.", "제목으로", "계속하기") == 0)
                 {
-                    await Close();
-                    return true;
+                    await Leave();
+                    return false;
                 }
+                continue;
             }
-            else if (at <= heroes.Count)
-                await Hire(heroes[at - 1]);
-            else if (at == heroes.Count + 1)
-                await shop.Wear();
-            else if (at == heroes.Count + 2)
-                await shop.Buy();
-            else if (at == heroes.Count + 3)
-                await shop.Sell();
-            else if (at == heroes.Count + 4)
-                await _windows.Tell(PlayerTurn.Objectives(texts), WindowColour.Dark, seconds: 0);
-            else if (at == heroes.Count + 5)
-                await Story();
-            else if (await _windows.Ask("제목으로 돌아가시겠습니까?\n고용한 용병과 산 물건은 남지 않습니다.", "제목으로", "계속하기") == 0)
-                return false;
+            if (work == Off)
+            {
+                Shut();
+                await Leave();
+                return true;
+            }
+            await SwingOver(work);
+            bool again = true;
+            while (again && await _names!.Choose(Names, _at) is >= 0 and var chosen)
+            {
+                _at = chosen;
+                again = work switch { Hiring => await Hire(_party[chosen]), Things => await Wear(), _ => await Place() };
+            }
+            if (_names != null)
+                await SwingBack();
+            else
+                MainWindows();
         }
     }
 
-    List<Unit> Heroes => [.. battle.Units.Where(u => u.Side == 1 && SaveData.IsHero(u.Id) && u[0].Exists)];
+    Sheet.Lines Names => new(1, 3, _party.Count) { Moved = i => { _at = i; _about?.Fresh(); } };
+
+    Task Lighten() => Fade(false, 2);
+
+    async Task Fade(bool on, int speed)
+    {
+        stage.Curtain.Visible = true;
+        for (double t = 0, all = speed * 8 / 60.0; t < all; t += GetProcessDeltaTime())
+        {
+            stage.Curtain.Color = Colors.Black with { A = (float)(on ? t / all : 1 - t / all) };
+            await Pace.Frame(this);
+        }
+        stage.Curtain.Color = Colors.Black with { A = on ? 1 : 0 };
+        stage.Curtain.Visible = on;
+    }
 
     /// <summary>The screen goes dark, and its music ends with it.</summary>
-    async Task Close()
+    async Task Leave()
     {
         Sounds.EndMusic();
-        await Movies.Fade(this, toBlack: true);
-        while (Sounds.MusicSounds && !Pace.Skipping && !Pace.Automatic)
+        await Fade(true, 2);
+        while (Sounds.MusicSounds && !Pace.Skipping)
             await Pace.Frame(this);
+        stage.Scene.MenuOpen = false;
+        stage.Hud.ShowTurn();
     }
 
-    async Task Story()
+    // ------------------------------------------------------------ the windows
+
+    void Shut()
     {
-        Sounds.Music(Sounds.MusicStory);
-        string number = battle.Tables.Chapter(battle.Save.Scenario).ToString();
-        foreach (var page in texts.Pages("briefing", 1, number))
-            await _windows.Tell(page.Replace('　', ' '), WindowColour.Dark, seconds: 0);
-        await Close();
-        Sounds.Music(Sounds.MusicPreparation);
-        GetChild(-1).QueueFree();
-        await Movies.Fade(this, toBlack: false);
+        foreach (var sheet in new[] { _money, _names, _works, _about })
+            sheet?.QueueFree();
+        (_money, _names, _works, _about) = (null, null, null, null);
     }
 
-    void ShowParty()
+    Sheet Purse(int column) => Open(column, 2, Wide, 4, s =>
     {
-        _money.Text = $"소지금 {battle.Save.Money * 10}P";
-        foreach (var child in _party.GetChildren())
-            child.QueueFree();
-        foreach (var u in Heroes)
+        s.Write(Texts.System(78), 1, 1);
+        s.Money(Battle.Save.Money, 16, 1);
+    });
+
+    Sheet People(int column, string title) => Open(column, 2, Wide, 2 * _party.Count + 4, s =>
+    {
+        s.Write(title, 2, 1);
+        for (int i = 0; i < _party.Count; i++)
+            s.Write(Texts.Name(_party[i].Id), 2, 3 + 2 * i, pale: _party[i][0].X != 255);
+    });
+
+    void MainWindows()
+    {
+        Shut();
+        _names = People(FarRight, "지휘관");
+        _money = Purse(FarLeft);
+        _works = Open(FarLeft, 6, Wide, 10, s =>
         {
-            var row = new HBoxContainer();
-            row.AddThemeConstantOverride("separation", 18);
-            row.AddChild(Skin.Picture(figures.Icon(u[0]), new Vector2(144, 144)));
-            var lines = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            row.AddChild(lines);
-            lines.AddChild(Skin.Label($"{texts.Name(u.Id)}  {texts.Class(u[0].Class)}  레벨 {u.Level}", Skin.Yellow));
-            var (a, d) = Combat.Bonus(battle, u);
-            lines.AddChild(Skin.Label($"AT {u.At + battle.Tables.ItemEffect(u, 0)}  DF {u.Df + battle.Tables.ItemEffect(u, 1)}  MP {u.Mp}/{u.MaxMp}  이동 {u.Move}\n장비 {Worn(u)}\n지휘 범위 {u.CommandRange}  수정 A+{a} D+{d}"));
-            var men = new HBoxContainer();
-            for (int k = 1; k <= Trade.HireLimit(battle, u); k++)
-                men.AddChild(u[k].Exists ? Skin.Picture(figures.Icon(u[k]), new Vector2(96, 96)) : Empty());
-            lines.AddChild(men);
-            _party.AddChild(row);
-        }
-    }
-
-    string Worn(Unit u) => string.Join(", ", new[] { u.Item1, u.Item2 }.Where(i => i != 0).Select(texts.Item).DefaultIfEmpty("없음"));
-
-    static Control Empty()
-    {
-        var place = new Panel { CustomMinimumSize = new Vector2(96, 96) };
-        place.AddThemeStyleboxOverride("panel", new StyleBoxFlat
-        {
-            BgColor = new Color(1, 1, 1, .05f), BorderColor = new Color(1, 1, 1, .25f), BorderWidthLeft = 2, BorderWidthRight = 2, BorderWidthTop = 2,
-            BorderWidthBottom = 2,
+            for (int i = 0; i < Works.Length; i++)
+                s.Write(Works[i], 2, 1 + 2 * i);
         });
-        return place;
     }
 
-    /// <summary>One line for every kind of soldier; choosing it again hires another one.</summary>
-    async Task Hire(Unit u)
+    /// <summary>The windows change sides, a tile every two pictures.</summary>
+    async Task SwingOver(int work)
     {
-        int at = 0;
+        await Pictures(4);
+        for (int i = 1; i <= Swing; i++)
+        {
+            _names!.Column = FarRight - i;
+            _money!.Column = _works!.Column = FarLeft + i;
+            await Pictures(2);
+        }
+        Shut();
+        _money = Purse(FarRight);
+        _about = Open(FarRight, 6, Wide, 13, DrawCommander);
+        _names = People(FarLeft, Works[work]);
+    }
+
+    async Task SwingBack()
+    {
+        await Pictures(4);
+        for (int i = 1; i <= Swing; i++)
+        {
+            _names!.Column = FarLeft + i;
+            _money!.Column = _about!.Column = FarRight - i;
+            await Pictures(2);
+        }
+        MainWindows();
+    }
+
+    /// <summary>0x0603A718.</summary>
+    void DrawCommander(Sheet s)
+    {
+        var u = _party[_at];
+        var t = Battle.Tables;
+        s.Write(Texts.Name(u.Id), 1, 1);
+        s.Write(Texts.Class(u[0].Class), 1, 3);
+        s.Signs(1, 5, Letters.Ink.Green, 10, 7);
+        s.Number(u.Level, 4, 5);
+        s.Gauge(u, t.ExpNeeded(u[0].Class), 5, 5);
+        s.Signs(1, 6, Letters.Ink.Yellow, 1, 2);
+        s.Number(u.At + t.ItemEffect(u, 0), 4, 6);
+        s.Signs(6, 6, Letters.Ink.Yellow, 3, 4);
+        s.Number(u.Df + t.ItemEffect(u, 1), 9, 6);
+        s.Signs(1, 7, Letters.Ink.Green, 5, 6);
+        s.Number(u.Mp, 4, 7);
+        s.Thing(u.Item1, 10, 6);
+        s.Thing(u.Item2, 12, 6);
+        int hired = Trade.Hired(u);
+        if (hired == 0)
+            return;
+        int troop = u[1].Class;
+        s.Write(Texts.Class(troop), 1, 9, Sheet.Small);
+        s.Sign(Times, 9, 9);
+        s.Sign(Letters.FigureHp + hired, 10, 9);
+        s.Sign(Letters.Slash, 11, 9);
+        s.Number(Trade.HireLimit(Battle, u), 12, 9);
+        s.Price(Trade.Price(Battle, troop), 12, 10, hire: true);
+        Values(s, troop, u, 11);
+    }
+
+    const int Times = 0x38;
+
+    /// <summary>A20+04 D14+02: a soldier's own values and what his commander adds.</summary>
+    void Values(Sheet s, int troop, Unit u, int y)
+    {
+        s.Sign(1, 1, y, Letters.Ink.Yellow);
+        s.Number(Battle.Tables.ClassAt(troop), 3, y);
+        s.Sign(Letters.Plus, 4, y);
+        s.Number(u.ABonus, 6, y, zeros: true);
+        s.Sign(3, 8, y, Letters.Ink.Yellow);
+        s.Number(Battle.Tables.ClassDf(troop), 10, y);
+        s.Sign(Letters.Plus, 11, y);
+        s.Number(u.DBonus, 13, y, zeros: true);
+    }
+
+    // ------------------------------------------------------------ hiring
+
+    /// <summary>0x0603BB54. True to go on with the list of commanders; the windows are closed if there is something to see.</summary>
+    async Task<bool> Hire(Unit u)
+    {
+        const int perPage = 3;
+        var kinds = Trade.Hirable(Battle, u);
+        int before = Trade.Hired(u), at = Math.Max(0, before > 0 ? kinds.IndexOf(u[1].Class) : 0);
+        bool straight = before > 0;
         while (true)
         {
-            var kinds = Trade.Hirable(battle, u);
-            int hired = Trade.Hired(u), limit = Trade.HireLimit(battle, u);
-            var lines = kinds.Select(c =>
+            var list = Open(6, 9, 26, 11, s => DrawKinds(s, kinds), sounds: true);
+            var lines = new Sheet.Lines(1, 2, kinds.Count, perPage, perPage);
+            list.Show(lines, at);
+            if (!straight)
             {
-                int price = Trade.Price(battle, c);
-                var t = battle.Tables;
-                return new Choice($"{texts.Class(c)} 고용  (AT {t.ClassAt(c)} DF {t.ClassDf(c)} 이동 {t.ClassMove(c)})",
-                    hired < limit && battle.Save.Money >= price, $"{price * 10}P");
-            }).ToList();
-            lines.Add(new Choice("한 명 해고", hired > 0, hired > 0 ? $"+{Trade.Price(battle, u[hired].Class) * 10}P" : ""));
-            lines.Add(new Choice("끝"));
-            at = await _windows.Ask($"{texts.Name(u.Id)}의 용병 {hired}/{limit}", lines, near: new Vector2(GetViewportRect().Size.X * .42f, 420), start: at);
-            if (at < 0 || at == lines.Count - 1)
-                return;
-            if (at == kinds.Count)
-                Trade.Dismiss(battle, u);
-            else
-                Trade.Hire(battle, u, kinds[at]);
-            Deploy(u);
-            ShowParty();
+                do
+                {
+                    int chosen = await list.Choose(lines, at);
+                    if (chosen < 0)
+                    {
+                        list.QueueFree();
+                        return Trade.Hired(u) == before || await ShowHired(u);
+                    }
+                    at = chosen;
+                }
+                while (!Trade.Hire(Battle, u, kinds[at]));
+                Changed(u);
+            }
+            straight = false;
+            var one = Open(8, 13, 17, 10, s => DrawHired(s, u, kinds[at]), sounds: true);
+            int line = 0;
+            while (Trade.Hired(u) > 0)
+            {
+                int answer = await one.Choose(new(1, 5, 2), line);
+                if (answer == 1)
+                {
+                    one.QueueFree();
+                    list.QueueFree();
+                    if (Trade.Hired(u) > before)
+                        return await ShowHired(u);
+                    Shut();
+                    return false;
+                }
+                line = one.At;
+                if (answer == 0)
+                {
+                    if (Trade.Hired(u) == Trade.HireLimit(Battle, u))
+                        line = 1;
+                    else
+                        Trade.Hire(Battle, u, kinds[at]);
+                }
+                else if (line == 0)
+                    Trade.Dismiss(Battle, u);
+                Changed(u);
+                one.Fresh();
+            }
+            one.QueueFree();
+            list.QueueFree();
+            await Pictures(9);
         }
+    }
+
+    void Changed(Unit u)
+    {
+        Deploy(u);
+        _money!.Fresh();
+        _about!.Fresh();
+    }
+
+    void DrawKinds(Sheet s, IReadOnlyList<int> kinds)
+    {
+        var t = Battle.Tables;
+        for (int i = 0; i < 3 && s.First + i < kinds.Count; i++)
+        {
+            int troop = kinds[s.First + i], y = 3 * i + 1;
+            s.Figure(stage.Scene.Figures.Icon(troop, Facing.Right), 2, y);
+            s.Write(Texts.Class(troop), 5, y + 1, Sheet.Small);
+            s.Price(Trade.Price(Battle, troop), 18, y + 1, hire: true);
+            s.Write(Texts.Troop(t.TroopType(troop)), 20, y + 1);
+            s.Signs(5, y + 2, Letters.Ink.Yellow, 1, 2);
+            s.Number(t.ClassAt(troop), 8, y + 2);
+            s.Signs(10, y + 2, Letters.Ink.Yellow, 3, 4);
+            s.Number(t.ClassDf(troop), 13, y + 2);
+            s.Signs(15, y + 2, Letters.Ink.Green, 5, 7);
+            s.Number(t.ClassMove(troop), 18, y + 2);
+        }
+        s.Arrows(24);
+    }
+
+    /// <summary>0x0603B6D4.</summary>
+    void DrawHired(Sheet s, Unit u, int troop)
+    {
+        s.Write(Texts.Class(troop), 1, 2, Sheet.Small);
+        s.Price(Trade.Price(Battle, troop), 14, 2, hire: true);
+        Values(s, troop, u, 3);
+        s.Figure(stage.Scene.Figures.Icon(troop, Facing.Right), 3, 4);
+        int hired = Trade.Hired(u);
+        s.Sign(Times, 7, 6);
+        s.Sign(0x80 + hired, 8, 5);
+        s.Sign(0x90 + hired, 8, 6);
+        s.Sign(Letters.Slash, 9, 6);
+        s.Number(Trade.HireLimit(Battle, u), 10, 6);
+        s.Write(Texts.Troop(Battle.Tables.TroopType(troop)), 12, 6);
+        s.Write("결정", 3, 7);
+    }
+
+    /// <summary>0x06041C88: the windows close and the cursor goes to the commander with his new soldiers.</summary>
+    async Task<bool> ShowHired(Unit u)
+    {
+        Shut();
+        stage.Scene.MenuOpen = false;
+        await director.CursorTo(new Cell(u[0].X, u[0].Y));
+        await Pictures(7);
+        stage.Scene.MenuOpen = true;
+        return false;
     }
 
     void Deploy(Unit u)
     {
         int place = file.Party.ToList().IndexOf(u.Id);
         if (place >= 0)
-            ScenarioStart.Deploy(battle, u, file.StartCells[place]);
+            ScenarioStart.Deploy(Battle, u, file.StartCells[place]);
+    }
+
+    // ------------------------------------------------------------ things and the map
+
+    async Task<bool> Wear()
+    {
+        Shut();
+        await Fade(true, 1);
+        var screen = new ItemScreen(Battle, _party, stage.Scene.Figures, Texts);
+        GetParent().AddChild(screen);
+        stage.Curtain.Visible = false;
+        await screen.Run(_at);
+        stage.Curtain.Color = Colors.Black;
+        screen.QueueFree();
+        MainWindows();
+        await Fade(false, 1);
+        return false;
+    }
+
+    /// <summary>0x06041A08, as far as every hero has his cell: a walk over the map with the cursor.</summary>
+    async Task<bool> Place()
+    {
+        Shut();
+        if (file.CellsAreFixed)
+            await Say(9, 6, sounds: true, solid: false, Texts.System(73), Texts.System(89));
+        stage.Scene.MenuOpen = false;
+        var first = file.StartCells[0];
+        stage.Scene.Cursor ??= first;
+        int next = 0;
+        while (true)
+        {
+            var act = await input();
+            if (act is Act.Next)
+            {
+                next = (next + 1) % file.StartCells.Count;
+                await director.CursorTo(file.StartCells[next]);
+                continue;
+            }
+            if (act is Act.Pick(var c) && !file.StartCells.Contains(c))
+            {
+                if (Battle.At(c) is { } m)
+                    await Describe(m);
+                else
+                    Sounds.Effect(Sounds.Mistake);
+                continue;
+            }
+            if (act is not (Act.Cancel or Act.Pick))
+                continue;
+            Sounds.Effect(Sounds.Decide);
+            if (act is Act.Cancel && stage.Scene.Cursor is { } at && Battle.At(at) is { } hero && _party.IndexOf(hero.Unit) is >= 0 and var who)
+                _at = who;
+            stage.Scene.MenuOpen = true;
+            return false;
+        }
+    }
+
+    async Task Describe(Member m)
+    {
+        Sounds.Effect(Sounds.Decide);
+        stage.Scene.MenuOpen = true;
+        var about = m.IsCommander ? new CommanderWindow(Battle, m.Unit, Texts) : null;
+        if (about != null)
+            stage.Windows.AddChild(about);
+        await PlayerTurn.Describe(stage, m, own: m.Unit.Side == 1);
+        about?.QueueFree();
+        stage.Scene.MenuOpen = false;
     }
 }

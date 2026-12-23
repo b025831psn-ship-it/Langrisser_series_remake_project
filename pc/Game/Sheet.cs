@@ -1,0 +1,276 @@
+using Godot;
+using Langrisser.Rules;
+
+namespace Langrisser.Game;
+
+/// <summary>
+/// A window of the original's preparations, filled tile by tile like there: places are tiles of 8 dots counted from the
+/// window's own corner. What it shows is drawn anew by `draw` whenever <see cref="Fresh"/> asks for it.
+/// </summary>
+public partial class Sheet(int column, int row, int across, int down, Action<Sheet> draw, bool solid = false) : Control
+{
+    public Sheet() : this(0, 0, 1, 1, _ => { }) { }
+
+    public const int Dot = 4, Tile = Letters.Dots * Dot, Large = 16 * Dot, Small = 8 * Dot;
+    static readonly Color Pale = new(1, 1, 1, .45f);
+
+    readonly PanelContainer _box = Skin.Panel(WindowColour.Player);
+    readonly Control _signs = new() { MouseFilter = MouseFilterEnum.Ignore, TextureFilter = TextureFilterEnum.Nearest };
+    float _column = column;
+
+    /// <summary>The window's left edge in tiles; windows swing sideways when a menu changes.</summary>
+    public float Column
+    {
+        get => _column;
+        set
+        {
+            _column = value;
+            Position = new Vector2(value, row) * Tile;
+        }
+    }
+
+    public override void _Ready()
+    {
+        (Column, Size) = (_column, new Vector2(across, down) * Tile);
+        MouseFilter = MouseFilterEnum.Ignore;
+        if (solid)                          // without a map behind it the colour is not mixed with anything
+            AddChild(new ColorRect
+            {
+                Color = new Color(.03f, 0, .25f), Position = new Vector2(Dot, Dot) * 4, Size = Size - new Vector2(Dot, Dot) * 8,
+                MouseFilter = MouseFilterEnum.Ignore,
+            });
+        _box.MouseFilter = MouseFilterEnum.Ignore;
+        AddChild(_box);
+        (_box.Position, _box.Size) = (Vector2.Zero, Size);
+        _signs.Draw += () =>
+        {
+            draw(this);
+            if (Pointer is { } at)
+                _signs.DrawTextureRect(Mark, new Rect2(at * Tile, new Vector2(Tile, 2 * Tile)), false);
+        };
+        AddChild(_signs);
+    }
+
+    static ImageTexture? _mark;
+    static ImageTexture Mark => _mark ??= Skin.Mark(pointer: true, large: true);
+
+    /// <summary>Where the orange pointer stands, in tiles.</summary>
+    public Vector2? Pointer
+    {
+        get;
+        set
+        {
+            field = value;
+            Fresh();
+        }
+    }
+
+    public void Fresh() => _signs.QueueRedraw();
+
+    // ------------------------------------------------------------ what stands in it
+
+    public void Write(string text, float x, float y, int size = Large, bool pale = false, bool right = false)
+    {
+        var at = new Vector2(x, y) * Tile + new Vector2(0, size * .84f + 2);
+        if (right)
+            at.X -= Skin.Font.GetStringSize(text, fontSize: size).X;
+        _signs.DrawString(Skin.Font, at + new Vector2(2, 2), text, fontSize: size, modulate: pale ? Colors.Transparent : Colors.Black);
+        _signs.DrawString(Skin.Font, at, text, fontSize: size, modulate: pale ? Pale : Colors.White);
+    }
+
+    public void Sign(int tile, float x, float y, Letters.Ink ink = Letters.Ink.Green) =>
+        Letters.Draw(_signs, tile, new Vector2(x, y) * Tile, Tile, ink);
+
+    public void Signs(float x, float y, Letters.Ink ink, params int[] tiles)
+    {
+        for (int i = 0; i < tiles.Length; i++)
+            Sign(tiles[i], x + i, y, ink);
+    }
+
+    /// <summary>The last figure stands on `end`.</summary>
+    public void Number(int n, int end, float y, bool zeros = false)
+    {
+        string s = zeros ? $"{n:D2}" : $"{n}";
+        for (int i = 0; i < s.Length; i++)
+            Sign(Letters.Digits + s[i] - '0', end - s.Length + 1 + i, y);
+    }
+
+    const int LetterP = 9, SmallP = 0x28, TallDigits = 0x80, LowerHalves = 0x10;
+
+    /// <summary>An amount as it is kept, a tenth of what is shown; the P stands on `end`.</summary>
+    public void Price(int amount, int end, float y, bool hire = false)
+    {
+        Number(amount, end - 2, y);
+        Sign(Letters.Digits, end - 1, y);
+        Sign(hire ? SmallP : LetterP, end, y, Letters.Ink.Yellow);
+    }
+
+    public void Money(int amount, int end, float y)
+    {
+        string s = amount == 0 ? "0" : $"{amount}0";
+        for (int i = 0; i < s.Length; i++)
+        {
+            Sign(TallDigits + s[i] - '0', end - s.Length + i, y);
+            Sign(TallDigits + LowerHalves + s[i] - '0', end - s.Length + i, y + 1);
+        }
+        Sign(LetterP, end, y + 1, Letters.Ink.Yellow);
+    }
+
+    /// <summary>24 x 24 dots.</summary>
+    public void Figure(Texture2D picture, float x, float y) =>
+        _signs.DrawTextureRect(picture, new Rect2(new Vector2(x, y) * Tile, new Vector2(3, 3) * Tile), false);
+
+    static readonly Dictionary<int, Texture2D> Things = [];
+
+    /// <summary>The original draws one picture for each pair of story treasures, except for the first (0x0603F61C).</summary>
+    public void Thing(int item, float x, float y)
+    {
+        if (item is < 1 or > Trade.LastItem)
+            return;
+        if (!Things.TryGetValue(item, out var picture))
+            Things[item] = picture = Assets.Texture($"icons/{(item < 14 ? item - 1 : item == 18 ? 16 : item - 2):D2}.png");
+        _signs.DrawTextureRect(picture, new Rect2(new Vector2(x, y) * Tile, new Vector2(2, 2) * Tile), false);
+    }
+
+    static Texture2D? _cells;
+
+    public void Gauge(Unit u, int needed, float x, float y) =>
+        StatusBar.DrawGauge(_signs, _cells ??= Assets.Texture("screen/cells.png"), u, needed, new Vector2(x, y) * Tile, Tile);
+
+    public void Shade(float x, float y, float wide, float high) =>
+        _signs.DrawRect(new Rect2(new Vector2(x, y) * Tile, new Vector2(wide, high) * Tile), new Color(.03f, 0, .2f, .6f));
+
+    // ------------------------------------------------------------ choosing a line
+
+    public const int Cancelled = -1, Next = -2;
+
+    /// <summary>What can be chosen: `Rows` lines on a page from `Row` on, `Step` tiles apart, the pointer in tile `Column`.</summary>
+    public sealed record Lines(int Column, int Row, int Count, int Step = 2, int PerPage = 99)
+    {
+        public int Pages => Math.Max(1, (Count + PerPage - 1) / PerPage);
+        public int On(int page) => Math.Min(PerPage, Count - page * PerPage);
+        /// <summary>The pointer has moved.</summary>
+        public Action<int>? Moved { get; init; }
+        /// <summary>The key for more about a line.</summary>
+        public Func<int, Task>? Explain { get; init; }
+        public bool HasNext { get; init; }
+    }
+
+    Lines? _lines;
+    TaskCompletionSource<int>? _done;
+    public int At { get; private set; }
+    public int Page => _lines == null ? 0 : At / _lines.PerPage;
+    public int First => _lines == null ? 0 : Page * _lines.PerPage;
+
+    /// <summary>0x0603EB28, 0x0603EE34. The line, or <see cref="Cancelled"/>, or <see cref="Next"/> for the next commander.</summary>
+    public async Task<int> Choose(Lines lines, int start = 0)
+    {
+        _lines = lines;
+        _done = new();
+        MoveTo(Math.Clamp(start, 0, Math.Max(0, lines.Count - 1)));
+        int answer = await _done.Task;
+        _done = null;
+        return answer;
+    }
+
+    /// <summary>The pointer stands at a line, but nothing can be chosen yet.</summary>
+    public void Show(Lines lines, int at)
+    {
+        _lines = lines;
+        MoveTo(at);
+    }
+
+    void MoveTo(int i)
+    {
+        At = i;
+        Pointer = new Vector2(_lines!.Column, _lines.Row + _lines.Step * (i - First));
+        _lines.Moved?.Invoke(i);
+    }
+
+    void Answer(int answer, int sound)
+    {
+        GetViewport().SetInputAsHandled();
+        Sounds.Effect(sound);
+        _done!.TrySetResult(answer);
+    }
+
+    int? LineAt(Vector2 point)
+    {
+        var at = (point - GlobalPosition) / Tile;
+        if (_lines == null || at.X < 0 || at.X > across || at.Y < _lines.Row)
+            return null;
+        int i = (int)((at.Y - _lines.Row) / _lines.Step);
+        return i < _lines.On(Page) ? First + i : null;
+    }
+
+    public override void _Input(InputEvent e)
+    {
+        if (_done is not { Task.IsCompleted: false } || _lines is not { } lines)
+            return;
+        switch (e)
+        {
+            case InputEventMouseMotion m:
+                if (LineAt(m.Position) is { } over && over != At)
+                    MoveTo(over);
+                break;
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } b:
+                GetViewport().SetInputAsHandled();
+                if (LineAt(b.Position) is { } hit)
+                {
+                    MoveTo(hit);
+                    Answer(hit, Sounds.Decide);
+                }
+                break;
+            case InputEventMouseButton { ButtonIndex: MouseButton.WheelDown, Pressed: true }: Turn(1); break;
+            case InputEventMouseButton { ButtonIndex: MouseButton.WheelUp, Pressed: true }: Turn(-1); break;
+            case var _ when Pace.IsCancel(e): Answer(Cancelled, Sounds.Cancel); break;
+            case var _ when Pace.IsConfirm(e): Answer(At, Sounds.Decide); break;
+            case InputEventKey { Keycode: Key.Up or Key.W, Pressed: true }: Step(-1); break;
+            case InputEventKey { Keycode: Key.Down or Key.S, Pressed: true }: Step(1); break;
+            case InputEventKey { Keycode: Key.Left or Key.A, Pressed: true }: Turn(-1); break;
+            case InputEventKey { Keycode: Key.Right or Key.D, Pressed: true }: Turn(1); break;
+            case InputEventKey { Keycode: Key.N, Pressed: true, Echo: false } when lines.HasNext: Answer(Next, Sounds.Cancel); break;
+            case InputEventKey { Keycode: Key.C, Pressed: true, Echo: false } when lines.Explain != null: Explain(lines); break;
+        }
+    }
+
+    void Step(int by)
+    {
+        GetViewport().SetInputAsHandled();
+        int n = _lines!.On(Page);
+        if (n < 2)
+            return;
+        Sounds.Effect(Sounds.Choose);
+        MoveTo(First + (At - First + by + n) % n);
+    }
+
+    void Turn(int by)
+    {
+        GetViewport().SetInputAsHandled();
+        if (_lines!.Pages < 2)
+            return;
+        Sounds.Effect(Sounds.Choose);
+        int page = (Page + by + _lines.Pages) % _lines.Pages;
+        MoveTo(Math.Min(page * _lines.PerPage + At - First, _lines.Count - 1));
+    }
+
+    async void Explain(Lines lines)
+    {
+        GetViewport().SetInputAsHandled();
+        var waiting = _done;
+        _done = null;
+        await lines.Explain!(At);
+        _done = waiting;
+    }
+
+    /// <summary>The small arrows of a list with several pages.</summary>
+    public void Arrows(int x)
+    {
+        if (_lines is not { Pages: > 1 } lines)
+            return;
+        if (Page > 0)
+            Write("▲", x, lines.Row, Small);
+        if (Page < lines.Pages - 1)
+            Write("▼", x, down - 2, Small);
+    }
+}

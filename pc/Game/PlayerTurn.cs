@@ -166,7 +166,7 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
             {
                 if (own && OrdersOf(m) is { Count: > 0 } orders)
                     return await AskOrder(m, orders);
-                if (!await Describe(m, own))
+                if (!await Describe(stage, m, own))
                     ShowRange(m);
                 return null;
             }
@@ -227,10 +227,10 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
     }
 
     /// <summary>For whoever takes no orders. True if the player took back instead of going on.</summary>
-    async Task<bool> Describe(Member m, bool own)
+    internal static async Task<bool> Describe(Theatre stage, Member m, bool own)
     {
         const int done = 70, enemy = 71, friend = 72, unit = 63;
-        string troop = stage.Texts.Troop(Battle.TroopType(m));
+        string troop = stage.Texts.Troop(stage.Scene.Battle.TroopType(m));
         string Sentence(string whose) => Texts.Fill(stage.Texts.System(unit), whose + " ", troop);
         if (own)
             return await OrderWindows.Say(stage.Windows, Sentence(m.Has(MemberState.Sleep) ? "잠든" : stage.Texts.System(done)), WindowColour.Player, 5, 30);

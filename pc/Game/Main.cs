@@ -107,7 +107,7 @@ public partial class Main : Node
     /// <summary>From its preparations or from the middle of its battle. Returns what to play next, null for the title.</summary>
     async Task<SavedGame?> PlayScenario(SavedGame from)
     {
-        var fixes = Fixes.Of([.. Enumerable.Range(1, 29).Where(n => n != Fixes.FriendSpellReward)]);     // as the user decided
+        var fixes = Fixes.Decided;
         int scenario = from.Save.Scenario;
         var file = ScenarioFile.Load(Assets.Original, scenario);
         var rng = new Rng(Seed ?? (int)(Time.GetTicksUsec() & 0xFFFF));
@@ -122,10 +122,22 @@ public partial class Main : Node
             battle = ScenarioStart.Create(_tables, new SaveData(from.Save.Bytes), file, rng, fixes);
             for (int i = 0; i < file.StartCells.Count; i++)
                 ScenarioStart.Deploy(battle, battle.Units[i], file.StartCells[i]);
-            var preparation = new Preparation(battle, file, _figures, _texts);
+            if (!Pace.Automatic)
+            {
+                var story = new StoryScreen(battle, from.Save.Map, _figures, _texts);
+                _screen.AddChild(story);
+                await story.Run();
+                story.QueueFree();
+            }
+            var before = Build(battle);
+            _theatre!.Curtain.Color = Colors.Black;
+            _theatre.Curtain.Visible = true;
+            var preparation = new Preparation(_theatre, file, NextInput, before);
             _screen.AddChild(preparation);
+            _screen.MoveChild(preparation, _theatre.Curtain.GetIndex());
             bool goes = await preparation.Run();
             preparation.QueueFree();
+            TakeDown();
             if (!goes)
                 return null;
             events = new ScenarioEvents(battle, file);
