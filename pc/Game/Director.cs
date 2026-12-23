@@ -256,6 +256,7 @@ public partial class Director(Theatre stage) : Node
         float row = (view.PointOf(from) - view.PointOf(from - new Vector2(0, 2))).Y / 2;
         var goal = new Vector2(to.X + .5f, to.Y + .5f + up / row);
         var off = goal - from;
+        goal = view.Inside(goal, beyond: up > 0);
         if (Math.Abs(off.X) <= comfort.X && Math.Abs(off.Y) <= comfort.Y)
             goal = from;
         var start = Scene.Cursor ?? new Cell((int)from.X, (int)from.Y);
@@ -266,7 +267,7 @@ public partial class Director(Theatre stage) : Node
             int done = (int)(t * cells);
             Scene.Cursor = new Cell(start.X + Math.Clamp(to.X - start.X, -done, done), start.Y + Math.Clamp(to.Y - start.Y, -done, done));
             if (goal != from)
-                view.Focus(from.Lerp(goal, Mathf.SmoothStep(0, 1, t)));
+                view.Focus(from.Lerp(goal, Mathf.SmoothStep(0, 1, t)), beyond: up > 0);
         });
         Scene.Cursor = to;
         if (cells > 0)

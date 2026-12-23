@@ -27,7 +27,9 @@ public partial class SaturnView : Node2D, IMapView
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
-    public void Focus(Vector2 cell)
+    public Vector2 Inside(Vector2 cell, bool beyond) => cell;
+
+    public void Focus(Vector2 cell, bool beyond = false)
     {
         var view = GetViewport().GetVisibleRect().Size;
         var map = new Vector2(_scene.Battle.Ground.Width, _scene.Battle.Ground.Height);

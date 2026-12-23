@@ -370,9 +370,22 @@ public partial class StageView : Node3D, IMapView
             m.SetShaderParameter("range_color", colour);
     }
 
-    public void Focus(Vector2 cell)
+    /// <summary>Like the original's, the view ends where the map ends; only somebody who talks at its lower edge is lifted higher.</summary>
+    public Vector2 Inside(Vector2 cell, bool beyond)
     {
-        _center = cell.Clamp(new Vector2(6, 7), new Vector2(_scene.Battle.Ground.Width - 6, _scene.Battle.Ground.Height - 2));
+        var (ground, screen) = (_scene.Battle.Ground, GetViewport().GetVisibleRect().Size);
+        var first = new Vector2(screen.X, screen.Y - StatusBar.Height) / 2 * CellsPerPixel;
+        const float slant = .6f;            // so much more the leaning camera sees below
+        var last = new Vector2(ground.Width, ground.Height - slant) - first;
+        if (beyond)
+            last.Y = ground.Height - 2;
+        return new Vector2(Between(cell.X, first.X, last.X), Between(cell.Y, first.Y, last.Y));
+        static float Between(float at, float low, float high) => low > high ? (low + high) / 2 : Mathf.Clamp(at, low, high);
+    }
+
+    public void Focus(Vector2 cell, bool beyond = false)
+    {
+        _center = Inside(cell, beyond);
         float a = Mathf.DegToRad(Pitch);
         // the status bar covers the lower part: the middle of what is left lies higher
         var target = new Vector3(_center.X, 0, (_center.Y + StatusBar.Height / 2f * CellsPerPixel) * Stretch);

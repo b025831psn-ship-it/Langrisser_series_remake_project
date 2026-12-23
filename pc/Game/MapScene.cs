@@ -143,7 +143,10 @@ public interface IMapView
     /// <summary>Pixels of the window per original dot.</summary>
     float DotSize { get; }
 
-    void Focus(Vector2 cell);
+    /// <summary>The nearest middle that the view may have.</summary>
+    Vector2 Inside(Vector2 cell, bool beyond);
+    /// <param name="beyond">It may go further down than the map's edge allows.</param>
+    void Focus(Vector2 cell, bool beyond = false);
     Vector2 Center { get; }
     void Pan(Vector2 pixels);
     void Zoom(int steps);
