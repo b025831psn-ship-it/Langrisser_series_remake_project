@@ -137,10 +137,41 @@ class Converter:
             json.dump(data, f, ensure_ascii=False)
 
 
+def original(files, out):
+    """The files the rules read directly (GameTables, ScenarioFile): numbers of the original, unpacked but unchanged."""
+    game = lg.Game(files, 2)
+    folder = f"{out}/original"
+    os.makedirs(folder, exist_ok=True)
+    for name, target in (("LANG2.BIN", "program.bin"), ("CLASS.DAT", "class.bin"), ("FIGHT.DAT", "fight.bin")):
+        with open(f"{folder}/{target}", "wb") as f:
+            f.write(game.exe if name == "LANG2.BIN" else game.file(name))
+    entries = lg.archive(game.file("SCEN.DAT"))
+    for number, entry in enumerate(entries, 1):
+        if not entry or len(entry) < 8:
+            continue
+        if not 0 < struct.unpack_from(">I", entry)[0] <= 32:
+            continue                                                  # padding, not a scenario
+        s = lg.Scenario(entry)
+        sections = []
+        for k in range(len(s.offs)):
+            try:
+                sections.append(s.raw(k) if k == 2 else s.unpack(k))
+            except (ValueError, IndexError):
+                sections.append(b"")
+        table, at = b"", 4 + 4 * len(sections)
+        for x in sections:
+            table += struct.pack(">I", at)
+            at += len(x)
+        with open(f"{folder}/scenario{number:03d}.bin", "wb") as f:
+            f.write(struct.pack(">I", len(sections)) + table + b"".join(sections))
+    return f"{len(os.listdir(folder)) - 3} scenarios"
+
+
 def main():
     if len(sys.argv) not in (3, 4):
         sys.exit(__doc__)
     files, out = sys.argv[1:3]
+    print(original(files, out))
     c = Converter(files, out)
     c.rules()
     print(c.scenario(1, {0x02, 0x25, 0x19, 0x2F, 0xD5, 0xDB}))

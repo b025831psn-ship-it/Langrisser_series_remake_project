@@ -1,0 +1,56 @@
+namespace Langrisser.Rules;
+
+public readonly record struct Cell(int X, int Y)
+{
+    public int Distance(Cell o) => Math.Abs(X - o.X) + Math.Abs(Y - o.Y);
+}
+
+/// <summary>The ground of a battle: metatile (picture) and terrain of every cell. Events and spells may change it.</summary>
+public sealed class Ground(int width, int height, byte[] tile, byte[] terrain)
+{
+    public int Width { get; } = width;
+    public int Height { get; } = height;
+    public byte[] Tile { get; } = tile;
+    public byte[] Terrain { get; } = terrain;
+
+    public bool Inside(Cell c) => c.X >= 0 && c.Y >= 0 && c.X < Width && c.Y < Height;
+    public int Index(Cell c) => c.Y * Width + c.X;
+    public int TerrainAt(Cell c) => Terrain[Index(c)];
+}
+
+/// <summary>The original's random numbers (0x06012F18). One generator for everything.</summary>
+public sealed class Rng(int seed = 0)
+{
+    public int Value { get; set; } = seed & 0xFFFF;
+    public int Next() => Value = (Value + 1) * 0x3D09 & 0xFFFF;
+    /// <summary>0 to n - 1, as `rand16() % n`.</summary>
+    public int Next(int n) => Next() % n;
+}
+
+/// <summary>Everything a battle consists of. The rules (Combat, Spells, Ai, Events, Turns) work on this.</summary>
+public sealed class Battle(GameTables tables, SaveData save, Unit[] units, Ground ground, Rng rng, Fixes? fixes = null)
+{
+    public const int UnitCount = 20;
+    public GameTables Tables { get; } = tables;
+    public SaveData Save { get; } = save;
+    public Unit[] Units { get; } = units;
+    public Ground Ground { get; set; } = ground;
+    public Rng Rng { get; } = rng;
+    public Fixes Fixes { get; } = fixes ?? Fixes.None;
+
+    /// <summary>The figure on a cell, or null. Fallen and hidden ones do not count.</summary>
+    public Member? At(Cell c)
+    {
+        foreach (var u in Units)
+            if (u.OnMap)
+                for (int k = 0; k < Unit.Members; k++)
+                    if (u[k] is { Alive: true } m && m.X == c.X && m.Y == c.Y)
+                        return m;
+        return null;
+    }
+
+    /// <summary>The first unit with this number, on the map or not (0x0601CDEC).</summary>
+    public Unit? Find(int id) => Array.Find(Units, u => u.Id == id);
+    public int TroopType(Member m) => Tables.TroopType(m.Class);
+    public int TerrainOf(Member m) => Ground.TerrainAt(new Cell(m.X, m.Y));
+}
