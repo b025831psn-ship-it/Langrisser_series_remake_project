@@ -161,6 +161,9 @@ def art(files, out, source):
     for path in glob.glob(f"{source}/translation-ko/extra/csv/*.csv"):       # 99_title.csv: the scenes outside the scenarios
         shutil.copyfile(path, f"{out}/text/scenario{os.path.basename(path).split('_')[0]}.csv")
     shutil.copyfile(f"{source}/other-art/pictures/{TITLE_PICTURE}.png", f"{out}/title.png")
+    os.makedirs(f"{out}/backdrops", exist_ok=True)
+    for name in ("00", "01", "02", "03", "04", "05", "13"):                  # behind the saved games and the settlement
+        shutil.copyfile(f"{source}/other-art/pictures/{name}.png", f"{out}/backdrops/{name}.png")
     names = portrait_names(files, f"{source}/{dots}/png")
     with open(f"{out}/portraits/scenarios.json", "w") as f:
         json.dump(names, f)

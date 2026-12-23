@@ -149,14 +149,9 @@ public partial class Main : Node
             if (!flow.Over)
                 await director.Play(flow.EndTurn());
         }
-        var (choice, saved) = await new Ending(_screen, theatre, _texts).Show(events, Playable);
+        var next = await new Ending(_screen, theatre, _texts).Show(events, Playable);
         TakeDown();
-        return choice switch
-        {
-            Ending.Choice.Again => from.FromTheStart,
-            Ending.Choice.Title => null,
-            _ => saved,
-        };
+        return next;
     }
 
     /// <summary>For checks: the start of the random numbers, and somebody who gives the orders instead of the player.</summary>
