@@ -1,0 +1,13 @@
+# 원본 게임 데이터와 추출물은 저장소에 올리지 않는다
+*.bin
+*.BIN
+*.cue
+*.iso
+*.DAT
+*.PAC
+*.CPK
+*.ADP
+*.wav
+/files/
+/extracted/
+__pycache__/

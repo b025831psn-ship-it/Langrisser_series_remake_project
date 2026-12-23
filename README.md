@@ -1,0 +1,19 @@
+# 랑그릿사 드라마틱 에디션 리메이크
+
+세가 새턴판 랑그릿사 드라마틱 에디션(T-2507G)을 분석하고 고치기 위한 도구입니다.
+게임 데이터는 들어 있지 않으며, 직접 보유한 디스크 이미지가 필요합니다.
+
+## 사용법
+
+Python 3, numpy, Pillow가 필요하고, 음성을 변환할 때는 ffmpeg도 필요합니다.
+
+```sh
+python3 tools/disc.py verify  "Track 1.bin"                 # 섹터 체크섬 검사
+python3 tools/disc.py extract "Track 1.bin" files           # 파일 꺼내기
+python3 tools/extract.py files extracted                    # 대사, 맵, 그림, 수치 추출
+python3 tools/disc.py voices  "Track 1.bin" extracted/voice --xa "Track 2.bin"
+```
+
+- `tools/lgcomp.py`: 게임 전용 압축 형식의 풀기와 다시 압축하기
+- `tools/lgdata.py`: 데이터 파일 읽기
+- `docs/FORMATS.md`: 파일 형식 정리
