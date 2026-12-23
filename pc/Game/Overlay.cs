@@ -3,7 +3,7 @@ using Langrisser.Rules;
 
 namespace Langrisser.Game;
 
-/// <summary>What lies flat over the map: HP and side of the figures, numbers that rise, and the pictures of spells.</summary>
+/// <summary>What lies flat over the map: HP and side of the figures, and numbers that rise. Spells are drawn by a <see cref="SpellLayer"/> in it.</summary>
 public partial class Overlay(MapScene scene, Func<IMapView> view) : Control
 {
     public Overlay() : this(null!, null!) { }
@@ -19,18 +19,9 @@ public partial class Overlay(MapScene scene, Func<IMapView> view) : Control
         public float Age;
     }
 
-    /// <summary>A picture that stays until it is removed. Place in cells, Lift in original dots above the feet.</summary>
-    public sealed class Sprite
-    {
-        public required Texture2D Picture;
-        public required Vector2 Cell;
-        public Vector2 Size;                // in original dots
-        public float Lift;
-        public Color Colour = Colors.White;
-    }
-
     readonly List<Rising> _rising = [];
-    public List<Sprite> Sprites { get; } = [];
+    /// <summary>In the original HP and sides disappear while a spell is seen.</summary>
+    public bool NoBadges { get; set; }
 
     public override void _Ready()
     {
@@ -53,14 +44,9 @@ public partial class Overlay(MapScene scene, Func<IMapView> view) : Control
     {
         var map = view();
         var seen = GetViewportRect().Grow(100);
-        foreach (var m in scene.Visible)
+        foreach (var m in NoBadges ? [] : scene.Visible)
             if (seen.HasPoint(map.PointOf(scene.PlaceOf(m))))
                 Badge(map, m);
-        foreach (var s in Sprites)
-        {
-            var size = s.Size * map.DotSize;
-            DrawTextureRect(s.Picture, new Rect2(map.PointOf(s.Cell) - new Vector2(size.X / 2, size.Y + s.Lift * map.DotSize), size), false, s.Colour);
-        }
         foreach (var r in _rising)
         {
             var at = map.PointOf(r.Cell) - new Vector2(0, 26 * map.DotSize + 40 * Mathf.Sqrt(r.Age / RiseTime));
