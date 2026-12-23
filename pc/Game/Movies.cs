@@ -41,11 +41,13 @@ public partial class Movies : CanvasLayer
         var screen = new Movies(anyButton);
         over.AddChild(screen);
         var player = screen.Fill(number);
+        Input.MouseMode = Input.MouseModeEnum.Hidden;
         player.Play();
         bool broken = await screen._done.Task;
         player.Stop();
         player.Visible = false;
         await Pace.Seconds(screen, BlackAfter);
+        Input.MouseMode = Input.MouseModeEnum.Visible;
         screen.QueueFree();
         return broken;
     }
