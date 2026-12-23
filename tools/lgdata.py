@@ -11,6 +11,7 @@ CLASS_NAME_BASE = 226        # class n is string 226+n of text block 3
 # Tables inside LANG1.BIN / LANG2.BIN
 MAP_ID_TABLE = {1: 0x0607094C, 2: 0x060709B4}
 PALETTE_TABLE_2 = 0x06070E7C
+NAME_TABLE = {1: 0x06072622, 2: 0x06072F76}
 SCENARIOS = {1: 20, 2: 98}
 
 
@@ -244,6 +245,15 @@ def classes(game):
 
 
 def placements(section):
-    """44-byte unit records of a scenario's unit section."""
+    """44-byte unit records of a scenario's unit section, after a count byte."""
     start = struct.unpack_from("<H", section, 6)[0]
-    return [section[i:i + 44] for i in range(start, len(section) - 43, 44)]
+    return [section[i:i + 44] for i in range(start + 1, start + 1 + section[start] * 44, 44)]
+
+
+def unit_name(game, names, unit):
+    """Unit numbers above 0xC7 repeat the lower ones; number 1 is the player."""
+    if unit > 0xC7:
+        unit -= 200
+    k = 1 if unit == 1 else game.exe_bytes(NAME_TABLE[game.n] + unit, 1)[0]
+    return names[k] if k < len(names) else ""
+

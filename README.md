@@ -11,9 +11,11 @@ Python 3, numpy, Pillow가 필요하고, 음성을 변환할 때는 ffmpeg도 �
 python3 tools/disc.py verify  "Track 1.bin"                 # 섹터 체크섬 검사
 python3 tools/disc.py extract "Track 1.bin" files           # 파일 꺼내기
 python3 tools/extract.py files extracted                    # 대사, 맵, 그림, 수치 추출
+python3 tools/events.py files extracted/events             # 이벤트 대본
 python3 tools/disc.py voices  "Track 1.bin" extracted/voice --xa "Track 2.bin"
 ```
 
 - `tools/lgcomp.py`: 게임 전용 압축 형식의 풀기와 다시 압축하기
 - `tools/lgdata.py`: 데이터 파일 읽기
+- `tools/events.py`: 이벤트 대본 읽기
 - `docs/FORMATS.md`: 파일 형식 정리
