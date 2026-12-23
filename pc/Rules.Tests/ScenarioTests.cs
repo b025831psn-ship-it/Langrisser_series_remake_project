@@ -4,7 +4,7 @@ namespace Langrisser.Rules.Tests;
 public class ScenarioTests
 {
     const int LastScenario = 98, LastScene = 107;
-    static readonly Fixes All = Fixes.Of([.. Enumerable.Range(1, 29)]);
+    static readonly Fixes All = Fixes.Of([.. Enumerable.Range(1, Fixes.Count)]);
 
     static List<Playthrough> Play(int games, Func<int, Playthrough> start)
     {

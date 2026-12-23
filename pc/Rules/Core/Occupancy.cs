@@ -53,6 +53,7 @@ public sealed class Occupancy
         Array.Fill(Owner, Nobody, 0, Size);
         Array.Fill(Slot, Nobody, 0, Size);
         Array.Clear(Side, 0, Size);
+        WayMarks.Clear();
     }
 
     public void Empty(int cell) => (Owner[cell], Slot[cell], Side[cell]) = (Nobody, Nobody, 0);

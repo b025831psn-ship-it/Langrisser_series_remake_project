@@ -32,6 +32,19 @@ public sealed class MapCursor(Battle battle)
     /// <summary>During events the cursor shows no ranges on its way.</summary>
     internal bool InEvent { get; set; }
 
+    /// <summary>
+    /// For tools that compare a loaded battle with the one it was saved from. A saved game does not hold the cursor nor the
+    /// marks in the table of cells: the original forgets them as well, so the computer may choose other cells after loading.
+    /// </summary>
+    internal void TakeOver(Battle other)
+    {
+        var c = other.Cursor;
+        (At, View, Hidden, _focus, _chosen, _dark, _follows) = (c.At, c.View, c.Hidden, c._focus, c._chosen, c._dark, c._follows);
+        _range.Clear();
+        _range.UnionWith(c._range);
+        battle.Cells.WayMarks = [.. other.Cells.WayMarks];
+    }
+
     int Owner()
     {
         if (!InEvent)               // events keep the tables by themselves

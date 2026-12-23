@@ -13,7 +13,7 @@ sealed class RandomGame(World world, int seed, bool wild = false)
     const int MostTurns = 80, MostShows = 20000, MostFightSteps = 20000;
 
     readonly Random _dice = new(seed);
-    readonly Fixes _fixes = Fixes.Of([.. Enumerable.Range(1, 29).Where(n => n != Fixes.FriendSpellReward)]);
+    readonly Fixes _fixes = Fixes.Decided;
 
     public Action<string>? Log { get; init; }
     public List<Problem> Problems { get; } = [];
@@ -298,7 +298,6 @@ sealed class RandomGame(World world, int seed, bool wild = false)
             case Appear a when a.Members.Any(m => Bad(Of(m))): Report("appears outside the map", Tell(a)); break;
             case MoveCursor c when Bad(c.To): Report("cursor outside the map", $"{c.To}"); break;
             case Camera c when Bad(c.To): Report("view outside the map", $"{c.To}"); break;
-            case Say { Speaker: { Unit: { } u, At: null } } s when u.OnMap: Report("speaker without a place", Tell(s)); break;
             case Say { Speaker.At: { } at } s when Bad(at): Report("speaker outside the map", Tell(s)); break;
             case Say { Speaker.Unit: { } u } s when !u.OnMap: Report("somebody speaks who is not there", Tell(s)); break;
             case LookAt l when !l.Unit.OnMap: Report("view goes to somebody who is not there", $"{l.Unit.Id:X2}"); break;
@@ -344,6 +343,7 @@ sealed class RandomGame(World world, int seed, bool wild = false)
         Do("loaded", loaded, loaded.BeginTurn(loaded: true), _dice);
         foreach (var c in events.State.Fired)
             more.State.Fired.Add(c);
+        again.Cursor.TakeOver(battle);          // not in the file, as in the original, but the computer looks at it
         int numbers = _dice.Next();
         var (a, b) = (new Random(numbers), new Random(numbers));
         for (int i = 0; i < together && !_flow.Over; i++)

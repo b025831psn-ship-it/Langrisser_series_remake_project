@@ -257,6 +257,8 @@ public sealed partial class ScenarioEvents
         if (partner != 0)
         {
             // original bug: nobody asks whether the first unit is still there; its old place counts
+            if (Battle.Fixes[Fixes.FallenSpeakers] && u.FellHere)
+                return false;
             if (Battle.Find(partner) is not { OnMap: true } other)
                 return false;
             var (a, b) = SignedCell(other[0]);

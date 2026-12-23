@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Rules.Tests" />
+    <InternalsVisibleTo Include="Rules.Fuzz" />
   </ItemGroup>
 </Project>

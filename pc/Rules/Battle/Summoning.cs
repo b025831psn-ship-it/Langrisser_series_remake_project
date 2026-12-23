@@ -39,12 +39,17 @@ public static class Summoning
     {
         var (cls, mp) = Monster(battle.Tables, number);
         var m = u[Unit.Monster];
+        battle.Cells.Follow();
         if (m.Alive)
-            battle.Cells.Empty(battle.Cells.Index(m));
+        {
+            m.State |= MemberState.Fallen;      // 0x06021CF4: the tables are made anew without the old one
+            battle.Cells.Rebuild();
+        }
         (m.Class, m.State, m.Hp) = (cls, MemberState.Shown, 10);
         u.MonsterMp = battle.Tables.Class(cls, 10);
         Placement.SetDown(battle, m, u[0].X, u[0].Y);
-        battle.Cells.Put(m);
+        battle.Cells.Refresh();
+        battle.Cells.Remember();
         u.Mp -= mp;
         u[0].Set(MemberState.Acted);
         return m;

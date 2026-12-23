@@ -43,7 +43,7 @@ public sealed partial class ScenarioEvents
     IEnumerable<Show> Execute(Command c) => c[0] switch
     {
         0x00 => MoveView(c),
-        0x02 => [new Say(LookAtSpeaker(c), c[5], TakeVoices())],
+        0x02 => Speak(c),
         0x03 => GiveItem(c[1]),
         0x04 => JumpIf(!IsOnMap(c[1]), c.U16(2)),
         0x05 => JumpIf(IsOnMap(c[1]), c.U16(2)),
@@ -205,6 +205,18 @@ public sealed partial class ScenarioEvents
     IEnumerable<Show> RandomFlag(Command c) => SetFlag(Battle.Save.Progress, c[1 + (Battle.Rng.Next() & 3)], true);
 
     // --- talking
+
+    /// <summary>
+    /// Original bug, put right by <see cref="Fixes.FallenSpeakers"/>: some scripts do not ask whether the speaker is still
+    /// there, and somebody who fell and said his last words speaks again. His last words are said before he is taken away.
+    /// </summary>
+    IEnumerable<Show> Speak(Command c)
+    {
+        var voices = TakeVoices();
+        if (Battle.Fixes[Fixes.FallenSpeakers] && (c[1] == TriggerUnit ? State.Trigger : Battle.Find(c[1])) is { FellHere: true })
+            return [];
+        return [new Say(LookAtSpeaker(c), c[5], voices)];
+    }
 
     /// <summary>
     /// 0x060246DC, 0x060247E4: who speaks, with which face. If he can be seen he turns to somebody or into a direction.

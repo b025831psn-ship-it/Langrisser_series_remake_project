@@ -166,6 +166,29 @@ public class RuleFixTests
     }
 
     [GameDataFact]
+    public void TheFallenAreSilentWithTheFix()
+    {
+        byte[] script = [0x02, Friend, 0, 1, 0, 25, 0xFF];
+        foreach (bool on in new[] { false, true })
+        {
+            var battle = NewBattle(Fixes.FallenSpeakers, on);
+            int Lines()
+            {
+                int said = 0;
+                new ScenarioEvents(battle, GameData.Scenario(1), new EventScript(script)).Run(ScriptAddress).Run(show => said += show is Say ? 1 : 0);
+                return said;
+            }
+            var friend = battle.Units[1];
+            friend[0].Hp = 0;
+            Assert.Equal(1, Lines());                   // the last words
+            friend[0].Set(MemberState.Fallen);
+            Assert.Equal(on ? 0 : 1, Lines());
+            friend[0].Hp = 10;
+            Assert.Equal(1, Lines());                   // only not on the map: a voice from elsewhere
+        }
+    }
+
+    [GameDataFact]
     public void AQuestionNeedsAnAnswer()
     {
         var battle = NewBattle(0, false);
