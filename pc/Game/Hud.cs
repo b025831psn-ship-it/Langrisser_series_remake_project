@@ -96,6 +96,7 @@ public partial class Hud(Battle battle, Figures figures, Texts texts) : Control
     public void ShowTurn()
     {
         _turn.Text = $"{battle.Save.Turn}턴";
+        _top.Visible = battle.Save.Turn > 0;                 // not during the opening scene
         _top.ResetSize();
     }
 
