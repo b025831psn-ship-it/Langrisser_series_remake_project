@@ -96,7 +96,7 @@ public partial class Main : Node
 
     async Task<SavedGame> NewGame()
     {
-        var questions = new Questions(_tables, _figures);
+        var questions = new Questions(_tables);
         _screen.AddChild(questions);
         var game = await questions.Run();
         questions.QueueFree();

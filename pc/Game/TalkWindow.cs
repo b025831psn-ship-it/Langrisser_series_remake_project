@@ -48,6 +48,16 @@ public partial class TalkWindow : Control
     /// <summary>0x06013504: so long after letters and voice.</summary>
     const double AfterVoice = 0x16 / 60.0;
 
+    /// <summary>The goddess's talk (0x0603CC90 for scenarios 99 and 100): along the bottom, without portrait, in large and slower letters.</summary>
+    public bool OfGoddess { get; init; }
+    const int LargeText = OrderWindows.LargeText, Tile = OrderWindows.Tile;
+    const double SlowLetters = 60 / 8.0;
+    /// <summary>How high it is there, and how far down the text begins, in tiles.</summary>
+    public float Down { get; set; } = 10;
+    public int FirstRow { get; set; } = 2;
+    public Vector2 Corner => _box.Position;
+    readonly Control _above = new();
+
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -56,7 +66,13 @@ public partial class TalkWindow : Control
         AddChild(_box);
         var rows = new VBoxContainer();
         rows.AddThemeConstantOverride("separation", 0);
+        rows.AddChild(_above);
         rows.AddChild(_name);
+        if (OfGoddess)
+        {
+            _text.AddThemeFontSizeOverride("font_size", LargeText);
+            _text.AddThemeConstantOverride("line_spacing", 2 * Tile - (int)Skin.Font.GetHeight(LargeText));
+        }
         rows.AddChild(_text);
         _box.AddChild(rows);
         _next.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
@@ -112,10 +128,27 @@ public partial class TalkWindow : Control
 
     public void Close() => Visible = false;
 
+    /// <summary>A line that is there at once and does not wait: somebody else asks.</summary>
+    public void Shows(string text, WindowColour colour)
+    {
+        _box.AddThemeStyleboxOverride("panel", Skin.Window(colour));
+        (_name.Visible, _text.Text, _text.VisibleCharacters, _picture) = (false, _whole = text, -1, null);
+        _next.Modulate = Colors.Transparent;
+        Place();
+        Visible = true;
+    }
+
     void Place()
     {
         var screen = GetViewportRect().Size;
         _face.Texture = null;
+        if (OfGoddess)
+        {
+            _above.CustomMinimumSize = new Vector2(0, FirstRow * Tile - _box.GetThemeStylebox("panel").GetMargin(Side.Top));
+            _box.Size = new Vector2(33 * Tile, Down * Tile);
+            _box.Position = new Vector2(MathF.Round((screen.X - OrderWindows.Across * Tile) / 2) + 4 * Tile, screen.Y - _box.Size.Y);
+            return;
+        }
         if (_picture != null)
         {
             _face.Texture = Assets.Dots($"portraits/{_picture}.png", FaceScale);
@@ -137,7 +170,7 @@ public partial class TalkWindow : Control
             NextLine(delta);
         else
         {
-            _letters = Pace.Skipping ? int.MaxValue : _letters + delta * LettersPerSecond;
+            _letters = Pace.Skipping ? int.MaxValue : _letters + delta * (OfGoddess ? SlowLetters : LettersPerSecond);
             if (Settings.Now.FastText)
                 _text.Text = _whole;
         }

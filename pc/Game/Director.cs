@@ -73,11 +73,11 @@ public partial class Director(Theatre stage) : Node
             case Say s: await Talk(s.Speaker, s.Text, Sounds.VoicesOf(Battle.Save.Scenario, s.Text, s.Voices)); break;
             case AskYesNo q:
                 await Talk(q.Speaker, q.Text);
-                q.Answer = await stage.Windows.Ask("", [new(Texts.System(2)), new(Texts.System(3))], mayCancel: false);
+                q.Answer = await OrderWindows.AskYesNo(stage.Windows, Texts);
                 break;
             case AskOfThree q:
                 await LookAt(q.Speaker.At);
-                q.Answer = await stage.Windows.Ask(Texts.Name(q.Speaker.Id), [.. q.Texts.Select(t => new Choice(Texts.Line("dialogue", t)))], mayCancel: false);
+                q.Answer = await OrderWindows.AskOfThree(stage.Windows, [.. q.Texts.Select(t => Texts.Line("dialogue", t))]);
                 break;
 
             // figures

@@ -25,12 +25,12 @@ public partial class Menu : PanelContainer
     public Menu() : this([], "") { }
 
     public Menu(IReadOnlyList<Choice> choices, string title, bool mayCancel = true, WindowColour colour = WindowColour.Player, int start = 0,
-        bool large = false)
+        bool large = false, bool tight = false)
     {
         (_choices, _mayCancel, _at, _large) = (choices, mayCancel, start, large);
         AddThemeStyleboxOverride("panel", Skin.Window(colour));
         var rows = new VBoxContainer();
-        rows.AddThemeConstantOverride("separation", large ? LargeGap : 2);
+        rows.AddThemeConstantOverride("separation", large && !tight ? LargeGap : large ? 0 : 2);
         AddChild(rows);
         if (title != "")
             rows.AddChild(Skin.Label(title, Skin.Yellow));

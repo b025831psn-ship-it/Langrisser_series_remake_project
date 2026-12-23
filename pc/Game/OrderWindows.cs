@@ -38,6 +38,37 @@ public static class OrderWindows
         return answer;
     }
 
+    /// <summary>"Yes" and "no" beside what somebody says (0x0603D134); 0 is yes.</summary>
+    /// <param name="at">Its upper left corner; without it the original's place in a battle.</param>
+    public static async Task<int> AskYesNo(Windows windows, Texts texts, Vector2? at = null)
+    {
+        string yes = texts.System(2), no = texts.System(3);
+        var menu = new Menu([new(yes), new(no)], "", mayCancel: false, large: true, tight: true);
+        windows.AddChild(menu);
+        Place(menu, 27, 9, 9, 6);
+        menu.Position = at ?? menu.Position;
+        Sounds.Effect(Sounds.Opened);
+        int answer = await windows.AnswerOf(menu, "");
+        menu.QueueFree();
+        return answer;
+    }
+
+    /// <summary>Three answers where the talk was, the line under the pointer is the answer (0x0603CFF0).</summary>
+    public static async Task<int> AskOfThree(Windows windows, IReadOnlyList<string> lines, Vector2? at = null)
+    {
+        var menu = new Menu([.. lines.Select(l => new Choice(l))], "", mayCancel: false, large: true);
+        windows.AddChild(menu);
+        var frame = (StyleBox)menu.GetThemeStylebox("panel").Duplicate();
+        frame.ContentMarginLeft += 2 * Tile;            // the pointer in the second column, the answers in the fourth
+        menu.AddThemeStyleboxOverride("panel", frame);
+        Place(menu, 4, 28, 33, 3 * lines.Count + 1);
+        menu.Position = at ?? menu.Position;
+        Sounds.Effect(Sounds.Opened);
+        int answer = await windows.AnswerOf(menu, lines[0]);
+        menu.QueueFree();
+        return answer;
+    }
+
     /// <summary>A line of text along the bottom that waits for a button (0x060396C0 and its like). True if it was the one that takes back.</summary>
     public static async Task<bool> Say(Windows windows, string text, WindowColour colour, int column, int across)
     {
@@ -64,6 +95,11 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
 {
     public CommanderWindow() : this(null!, null!, null!) { }
 
+    /// <summary>Its upper left corner; without it the original's place on the map.</summary>
+    public Vector2? At { get; init; }
+    /// <summary>Whose portraits are loaded, if not the running scenario's.</summary>
+    public int? Faces { get; init; }
+
     const int Tile = 40, Across = 24, Down = 13;
     readonly Texture2D _cells = Assets.Texture("screen/cells.png");
     readonly PanelContainer _box = Skin.Panel(MapScene.SideOf(unit));
@@ -75,13 +111,14 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
         MouseFilter = MouseFilterEnum.Ignore;
         AddChild(_box);
         OrderWindows.Place(_box, 14, 4, Across, Down);
+        _box.Position = At ?? _box.Position;
         _signs.Position = _box.Position;
         _signs.TextureFilter = TextureFilterEnum.Nearest;
         _signs.Draw += Values;
         AddChild(_signs);
         const int side = 8;
         var place = new Rect2(_box.Position - new Vector2(Tile, Tile), side * Tile, side * Tile);
-        Skin.AddPortrait(this, TalkWindow.PictureOf(battle.Save.Scenario, unit.Face << 8 | unit.SmallFace), place);
+        Skin.AddPortrait(this, TalkWindow.PictureOf(Faces ?? battle.Save.Scenario, unit.Face << 8 | unit.SmallFace), place);
     }
 
     void Values()
