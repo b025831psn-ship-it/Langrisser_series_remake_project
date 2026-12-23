@@ -3,8 +3,7 @@
 
 Usage: pcmovies.py MOVIES_DIR SOUND_DIR OUT_DIR [NUMBER...] [--whole]
 MOVIES_DIR holds NN_NAME.mp4, NN being the original's number of the movie. The pictures come from the
-PC-FX release; its sound has bangs and is up to four times too quiet, so the Saturn's is laid under them from
-SOUND_DIR (NAME.mp4). OUT_DIR is pc/data/movies. Without numbers all that the game plays are converted.
+PC-FX release, the sound is that of the Saturn, whose game this is, from SOUND_DIR (NAME.mp4). OUT_DIR is pc/data/movies. Without numbers all that the game plays are converted.
 --whole keeps the logos of the PC-FX release in the opening.
 
 Godot plays nothing but Ogg Theora, and takes its colours for BT.601 always.
