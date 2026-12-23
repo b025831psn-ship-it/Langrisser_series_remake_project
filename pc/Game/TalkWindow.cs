@@ -36,6 +36,13 @@ public partial class TalkWindow : Control
     int _eyes, _mouth, _eyesHeld;
     bool _mouthHeld;
     TaskCompletionSource? _read;
+    /// <summary>A line with a voice goes on by itself; whoever breaks the voice off goes on with a button.</summary>
+    bool _voiced;
+    /// <summary>Messages of the game show a portrait that does not speak.</summary>
+    bool _still;
+    double _silence;
+    /// <summary>0x06013504: so long after letters and voice.</summary>
+    const double AfterVoice = 0x16 / 60.0;
 
     public override void _Ready()
     {
@@ -62,8 +69,13 @@ public partial class TalkWindow : Control
     public bool Speaking => Visible && _read != null && _letters < _text.GetTotalCharacterCount();
 
     /// <summary>Shows one page and returns when the reader goes on.</summary>
-    public async Task Page(int scenario, Speaker who, string name, string text)
+    /// <param name="voiced">A voice goes with it (<see cref="Sounds.Voice"/> has been called).</param>
+    /// <param name="still">The mouth does not move.</param>
+    public async Task Page(int scenario, Speaker who, string name, string text, bool voiced = false, bool still = false)
     {
+        if (!Visible && !voiced)
+            Sounds.Effect(Sounds.Opened);
+        (_voiced, _still, _silence) = (voiced, still, 0);
         _picture = PictureOf(scenario, who.Face);
         _box.AddThemeStyleboxOverride("panel", Skin.Window((WindowColour)who.Colour));
         _name.Text = name;
@@ -104,11 +116,13 @@ public partial class TalkWindow : Control
         int all = _text.GetTotalCharacterCount();
         bool speaking = _letters < all;
         _text.VisibleCharacters = speaking ? (int)_letters : -1;
-        _next.Modulate = new Color(1, 1, 1, !speaking && _time % .55 < .3 ? 1 : 0);
+        _next.Modulate = new Color(1, 1, 1, !speaking && !_voiced && _time % .55 < .3 ? 1 : 0);
         for (_faceTime += delta; _faceTime >= FaceTime; _faceTime -= FaceTime)
-            Move(speaking);
+            Move(speaking && !_still);
         ShowFace();
-        if (!speaking && (Pace.Skipping || Pace.Shown && !Sounds.Speaking && _letters > all + LettersPerSecond * .9))
+        if (!speaking && _voiced && !Sounds.Speaking && (_silence += delta) >= AfterVoice)
+            GoOn();
+        if (_read != null && !speaking && (Pace.Skipping || Pace.Shown && !Sounds.Speaking && _letters > all + LettersPerSecond * .9))
             GoOn();
     }
 
@@ -148,13 +162,22 @@ public partial class TalkWindow : Control
 
     public override void _Input(InputEvent e)
     {
+        if (_read != null && _voiced && Pace.IsCancel(e))
+        {
+            GetViewport().SetInputAsHandled();
+            Sounds.Hush();
+            _voiced = false;
+        }
         if (_read == null || !Pace.IsConfirm(e))
             return;
         GetViewport().SetInputAsHandled();
         if (_letters < _text.GetTotalCharacterCount())
             _letters = int.MaxValue;
-        else
+        else if (!_voiced)
+        {
+            Sounds.Effect(Sounds.Choose);
             GoOn();
+        }
     }
 
     public void GoOn()

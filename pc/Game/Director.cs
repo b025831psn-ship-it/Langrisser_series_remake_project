@@ -21,7 +21,6 @@ public partial class Director(Theatre stage) : Node
     const float DotsPerCell = 24;
     /// <summary>After a walk, and more between soldiers who follow their commander one after the other.</summary>
     const double WalkRest = 3 / 60.0, FollowerRest = 7 / 60.0;
-    const double FallTime = .5;
     const double BannerTime = 0x7A / 60.0;
     /// <summary>How far from the middle of the view somebody may be before the view follows; closer for whoever talks.</summary>
     static readonly Vector2 Comfort = new(5, 3), TalkComfort = new(2, 1);
@@ -50,6 +49,7 @@ public partial class Director(Theatre stage) : Node
             await Play(show);
         }
         stage.Talk.Close();
+        Sounds.Louder();
         (Scene.Story, Scene.CursorHidden) = (false, false);
     }
 
@@ -77,18 +77,14 @@ public partial class Director(Theatre stage) : Node
                 break;
 
             // figures
-            case Appear a: await Appear(a.Members); break;
-            case Summoned s: await Appear([s.Monster]); break;
+            case Appear a: await Enter(a.Unit, a.Members); break;
+            case Summoned s: await Flash([s.Monster]); break;
             case Vanish v: await Vanish([.. v.Unit.All.Where(m => m.Exists)]); break;
-            case Fall f:
-                Sounds.Effect(Sounds.Fallen);
-                foreach (var m in f.Members.Where(m => m.IsCommander))
-                    Sounds.Scream(m, Battle.Tables);
-                await Vanish(f.Members);
-                break;
+            case Fall f: await Explode(f.Members); break;
             case Walk w:
                 await LookAt(w.To);
-                await Walk(w.Member, w.From, WayOf(w), story: true);
+                if (w.Way.Count > 0)
+                    await Walk(w.Member, w.From, w.Way, story: true);
                 break;
             case Marched m:
                 if (!m.Follows)                             // 0x06028670: the cursor goes ahead to where he will stand
@@ -100,9 +96,9 @@ public partial class Director(Theatre stage) : Node
                 if (m.Follows)
                     await Pace.Seconds(this, FollowerRest);
                 break;
-            case Teleport { Kind: not TeleportKind.Vanish } t: await Appear([t.Target[0]]); break;
-            case RiseAsVampire r: await Message($"{NameOf(r.Unit)}{Particle(r.Unit, "이", "가")} 뱀파이어로 되살아났다!", r.Unit[0], WindowColour.Enemy); break;
-            case Recovered r: await Recover(r.Members); break;
+            case Teleport { Kind: not TeleportKind.Vanish } t: await Flash([t.Target[0]]); break;
+            case RiseAsVampire r: await Message($"{NameOf(r.Unit)}{Particle(r.Unit, "이", "가")}\n뱀파이어로 되살아났다!", r.Unit); break;
+            case Recovered r: await Recover(r); break;
             case LookAt l:
                 await GoTo(new Cell(l.Unit[0].X, l.Unit[0].Y), Comfort);
                 break;
@@ -111,18 +107,16 @@ public partial class Director(Theatre stage) : Node
             case FightScene f:
                 var goal = new Cell(f.Defender.X, f.Defender.Y);
                 await GoTo(goal, Comfort);
-                _before = (f.Attacker.Hp, f.Defender.Hp);
                 if (FightScenes)
                     await stage.Fights.Play(f, Battle);
                 break;
-            case FightResultShown f:
-                Lose(f.Attacker, _before.Attacker - f.Attacker.Hp);
-                Lose(f.Defender, _before.Defender - f.Defender.Hp);
-                await Pace.Seconds(this, .45);
-                break;
+            case FightResultShown: break;
             case EventFight f: await FightOfScript(f); break;
             case SpellCast c: await Cast(c); break;
-            case EventSpell c: await _spells.Play(c.Spell, c.Caster[0], c.Target, c.Hit); break;
+            case EventSpell c:
+                _spells.Scenes = FightScenes;
+                await _spells.Play(c.Spell, c.Caster[0], c.Target, c.Hit);
+                break;
 
             // the screen
             case PhaseBanner p:
@@ -145,24 +139,28 @@ public partial class Director(Theatre stage) : Node
 
             // what was gained
             case ItemGained i:
-                await Message(Texts.Fill(Texts.System(49), Texts.Item(i.Item)), null, picture: Icon(i.Item));
+                await Message(Texts.Fill(Texts.System(49), Texts.Item(i.Item)), null);
                 break;
             case ItemEquipped i:
-                await Message(Texts.Fill(Texts.System(50), NameOf(i.Unit), Texts.Item(i.Item)), null, picture: Icon(i.Item));
+                await Message(Texts.Fill(Texts.System(50), NameOf(i.Unit), Texts.Item(i.Item)), null);
                 break;
             case MoneyGained m: await Message($"{m.Amount * 10}P를 얻었다!", null); break;
-            case ValueRaised v: await Message($"{NameOf(v.Unit)}의 능력치가 {v.By} 올랐다!", v.Unit[0]); break;
+            case ValueRaised v: await Message($"{NameOf(v.Unit)}의 능력치가 {v.By} 올랐다!", v.Unit); break;
             case LevelUp l: await LevelUp(l); break;
             case AskClass q: await AskClass(q); break;
             case ClassChanged c:
-                await Message($"{NameOf(c.Unit)}{Particle(c.Unit, "은", "는")}\n{Texts.Class(c.Class)}{Texts.Particle(Texts.Class(c.Class), "이", "가")} 되었다!", c.Unit[0]);
+                await Message($"{NameOf(c.Unit)}{Particle(c.Unit, "은", "는")}\n{Texts.Class(c.Class)}{Texts.Particle(Texts.Class(c.Class), "이", "가")} 되었다!", c.Unit);
                 break;
             case AskDiscard q: await AskDiscard(q); break;
             case ClearBanner:
                 Sounds.Music(Sounds.MusicCleared);
-                await stage.Hud.Banner("시나리오 클리어", 24, 2);
+                await FlyingLetters.Fly(stage.Hud, "SCENARIO", "CLEAR", 0xB6);
+                while (Sounds.MusicSounds && !Pace.Skipping)
+                    await Pace.Frame(this);
+                Sounds.Music(Sounds.MusicResult);
                 break;
-            case Cleared or GameOver: break;            // the end is shown by the one who asked for the battle
+            case GameOver: await FlyingLetters.Fly(stage.Hud, "GAME", "OVER", 0x7A); break;
+            case Cleared: break;                        // the settlement is shown by the one who asked for the battle
 
             case Question { Answered: false } q:
                 q.Answer = 0;
@@ -185,8 +183,17 @@ public partial class Director(Theatre stage) : Node
     string Particle(Unit u, string closed, string open) => Texts.Particle(NameOf(u), closed, open);
     static Texture2D Icon(int item) => Assets.Dots($"icons/{item - 1:D2}.png", 4);
 
-    Task Message(string text, Member? about, WindowColour colour = WindowColour.Player, Texture2D? picture = null) =>
-        stage.Windows.Tell(text, colour, picture ?? (about == null ? null : Scene.Figures.Icon(about)));
+    /// <summary>A message of the game in the window for talking, which waits for a button; the portrait does not speak (0x06042150).</summary>
+    async Task Message(string text, Unit? about)
+    {
+        const int linesPerPage = 4;
+        if (about is { OnMap: true })
+            await GoTo(new Cell(about[0].X, about[0].Y), Comfort, rest: 0);
+        var who = new Speaker(about, 0, about == null ? 0 : about.Face << 8 | about.SmallFace, SpeakerColour.Player, null);
+        foreach (var page in text.Split('\n').Chunk(linesPerPage))
+            await stage.Talk.Page(Battle.Save.Scenario, who, "", string.Join("\n", page), still: true);
+        stage.Talk.Close();
+    }
 
     // ------------------------------------------------------------ talking
 
@@ -208,7 +215,7 @@ public partial class Director(Theatre stage) : Node
             if (voices != null && n < voices.Count)
                 Sounds.Voice(voices[n]);
             n++;
-            await stage.Talk.Page(Battle.Save.Scenario, who, Texts.Name(who.Id), page);
+            await stage.Talk.Page(Battle.Save.Scenario, who, Texts.Name(who.Id), page, voiced: Sounds.Speaking);
             Sounds.Hush();
         }
     }
@@ -291,10 +298,28 @@ public partial class Director(Theatre stage) : Node
 
     // ------------------------------------------------------------ figures
 
-    async Task Appear(IReadOnlyList<Member> members)
+    /// <summary>0x0601CB8C: the cursor goes there and one figure after the other stands on the map; nobody waits while it is dark.</summary>
+    async Task Enter(Unit unit, IReadOnlyList<Member> members)
     {
         if (members.Count == 0)
             return;
+        bool dark = stage.Curtain.Visible;
+        const double commander = 9 / 60.0, soldier = 6 / 60.0;
+        foreach (var m in members)
+            Scene.Poses[m] = new Pose { Hidden = true };
+        if (!dark && !members[0].IsCommander)
+            Sounds.Effect(Sounds.Appearing);
+        await GoTo(new Cell(unit[0].X, unit[0].Y), Comfort, rest: 0);
+        foreach (var m in members)
+        {
+            Scene.Poses.Remove(m);
+            if (!dark)
+                await Pace.Seconds(this, m.IsCommander ? commander : soldier);
+        }
+    }
+
+    async Task Flash(IReadOnlyList<Member> members)
+    {
         foreach (var m in members)
             Scene.Poses[m] = new Pose { Flash = 1 };
         await Animate(.3, t =>
@@ -306,41 +331,73 @@ public partial class Director(Theatre stage) : Node
             Scene.Poses.Remove(m);
     }
 
-    /// <summary>They flicker and are gone.</summary>
+    /// <summary>Command 0E: the cursor goes there and one figure after the other is gone.</summary>
     async Task Vanish(IReadOnlyList<Member> members)
     {
+        const double each = 12 / 60.0;
+        var seen = members.Where(m => m.X != 255 && m.Exists).ToList();
+        if (seen.Count == 0)
+            return;
+        foreach (var m in seen)
+            Scene.Poses[m] = new Pose { StillThere = true };
+        await GoTo(new Cell(seen[0].X, seen[0].Y), Comfort, rest: 0);
+        foreach (var m in seen)
+        {
+            Scene.Poses.Remove(m);
+            if (!stage.Curtain.Visible)
+                await Pace.Seconds(this, each);
+        }
+    }
+
+    /// <summary>0x0601D0B8: the fallen explode one after the other, each picture staying for four of the screen's.</summary>
+    async Task Explode(IReadOnlyList<Member> members)
+    {
+        const int apart = 10, before = 2, perStep = 4, steps = 6, gone = 4;
         var seen = members.Where(m => m.X != 255 && m.Exists).ToList();
         if (seen.Count == 0)
             return;
         await LookAt(new Cell(seen[0].X, seen[0].Y));
         foreach (var m in seen)
             Scene.Poses[m] = new Pose { StillThere = true };
-        await Animate(FallTime, t =>
+        var shown = new Overlay.Sprite?[seen.Count];
+        int[] stepOf = [.. seen.Select(_ => -1)];
+        int all = before + apart * (seen.Count - 1) + perStep * steps;
+        await Animate(all / 60.0, t =>
         {
-            foreach (var m in seen)
-                (Scene.Poses[m].Hidden, Scene.Poses[m].Flash) = ((int)(t * 12) % 2 == 1, t * .6f);
+            for (int i = 0; i < seen.Count; i++)
+            {
+                int age = (int)(t * all) - before - apart * i, step = age < 0 ? -1 : Math.Min(age / perStep, steps);
+                if (step == stepOf[i])
+                    continue;
+                if (stepOf[i] < 0)
+                    Sounds.Effect(Sounds.Fallen);
+                stepOf[i] = step;
+                if (step >= gone)
+                    Scene.Poses[seen[i]].Hidden = true;
+                Swap(ref shown[i], step == steps ? null : step == 0 ? MapPicture("ball", new Vector2(3, 2), seen[i])
+                    : MapPicture("explosion", new Vector2(-5, -6), seen[i], step - 1));
+            }
         });
         foreach (var m in seen)
             Scene.Poses.Remove(m);
     }
 
-    /// <summary>The way of somebody who is already at its end: the shortest over ground he can walk, else straight.</summary>
-    List<Cell> WayOf(Walk w)
+    void Swap(ref Overlay.Sprite? shown, Overlay.Sprite? next)
     {
-        int type = Battle.TroopType(w.Member);
-        var before = new Dictionary<Cell, Cell> { [w.From] = w.From };
-        var queue = new Queue<Cell>([w.From]);
-        while (queue.TryDequeue(out var c) && c != w.To)
-            foreach (var n in new[] { c with { X = c.X - 1 }, c with { X = c.X + 1 }, c with { Y = c.Y - 1 }, c with { Y = c.Y + 1 } })
-                if (Movement.Playable(Battle, n) && Battle.Tables.MoveCost(type, Battle.Ground.TerrainAt(n)) > 0 && before.TryAdd(n, c))
-                    queue.Enqueue(n);
-        var way = new List<Cell>();
-        if (!before.ContainsKey(w.To))
-            return [w.To];
-        for (var c = w.To; c != w.From; c = before[c])
-            way.Add(c);
-        way.Reverse();
-        return way;
+        if (shown != null)
+            stage.Overlay.Sprites.Remove(shown);
+        if (next != null)
+            stage.Overlay.Sprites.Add(next);
+        shown = next;
+    }
+
+    /// <summary>One of the original's small pictures over the map (data/screen); they are square where there are several.</summary>
+    Overlay.Sprite MapPicture(string name, Vector2 corner, Member at, int number = -1)
+    {
+        var sheet = Assets.Texture($"screen/{name}.png");
+        int side = sheet.GetHeight();
+        Texture2D picture = number < 0 ? sheet : new AtlasTexture { Atlas = sheet, Region = new Rect2(number * side, 0, side, side) };
+        return new Overlay.Sprite(picture, Scene.PlaceOf(at), corner);
     }
 
     public async Task Walk(Member m, Cell from, IReadOnlyList<Cell> way, bool story = false)
@@ -368,24 +425,35 @@ public partial class Director(Theatre stage) : Node
 
     static Facing Direction(Vector2 d) => Math.Abs(d.X) > Math.Abs(d.Y) ? d.X < 0 ? Facing.Left : Facing.Right : d.Y < 0 ? Facing.Up : Facing.Down;
 
-    async Task Recover(IReadOnlyList<Member> members)
+    /// <summary>0x06022704: a green ring rises around everybody who gets HP back, then it sparkles.</summary>
+    async Task Recover(Recovered r)
     {
-        foreach (var m in members)
-            stage.Overlay.Rise(Scene.PlaceOf(m), "회복", Skin.Green);
-        await Pace.Seconds(this, .5);
+        var members = r.Members;
+        const int perStep = 6, rings = 5, steps = 9, better = 7;
+        const double before = 4 / 60.0, after = 7 / 60.0;
+        if (members.Count == 0)
+            return;
+        var shown = new Overlay.Sprite?[members.Count];
+        for (int i = 0; i < members.Count; i++)
+            Scene.HpBefore[members[i]] = r.HpBefore[i];
+        int last = -1;
+        await Pace.Seconds(this, before);
+        await Animate(perStep * steps / 60.0, t =>
+        {
+            int step = (int)(t * steps);
+            if (step == last)
+                return;
+            last = step;
+            if (step >= better)
+                Scene.HpBefore.Clear();
+            for (int i = 0; i < members.Count; i++)
+                Swap(ref shown[i], step == steps ? null : step < rings ? MapPicture($"heal{step}", new Vector2(-1, -2), members[i])
+                    : MapPicture("sparkle", new Vector2(3, 2), members[i]));
+        });
+        await Pace.Seconds(this, after);
     }
 
     // ------------------------------------------------------------ fights and spells
-
-    (int Attacker, int Defender) _before;
-
-    void Lose(Member m, int hp)
-    {
-        if (hp > 0)
-            stage.Overlay.Rise(Scene.PlaceOf(m), $"-{hp}", Skin.Red);
-        else
-            stage.Overlay.Rise(Scene.PlaceOf(m), "0", Colors.White);
-    }
 
     async Task FightOfScript(EventFight f)
     {
@@ -398,32 +466,30 @@ public partial class Director(Theatre stage) : Node
 
     async Task Cast(SpellCast c)
     {
-        await LookAt(new Cell(c.Caster.X, c.Caster.Y));
-        await stage.Hud.Banner(Texts.Spell(c.Spell), 24, .7);
-        await LookAt(c.At);
-        await _spells.Play(c.Spell, c.Caster, c.At, [.. c.Hits.Select(h => h.Target)]);
+        const double players = 7 / 60.0, computers = 12 / 60.0;
         foreach (var h in c.Hits)
-        {
-            int change = h.HpAfter - h.HpBefore;
-            var (text, colour) = change < 0 ? ($"{change}", Skin.Red) : change > 0 ? ($"+{change}", Skin.Green)
-                : h.Worked ? ("성공", Skin.Yellow) : ("효과 없음", Skin.Grey);
-            stage.Overlay.Rise(Scene.PlaceOf(h.Target), text, colour);
-        }
-        await Pace.Seconds(this, .7);
+            Scene.HpBefore[h.Target] = h.HpBefore;
+        await GoTo(c.At, Comfort, rest: 0);
+        await Pace.Seconds(this, c.Caster.Unit.Side == 1 ? players : computers);
+        _spells.Scenes = FightScenes;
+        await _spells.Play(c.Spell, c.Caster, c.At, [.. c.Hits.Select(h => h.Target)]);
+        Scene.HpBefore.Clear();
     }
 
     // ------------------------------------------------------------ gains
 
-    async Task LevelUp(LevelUp l)
+    /// <summary>0x06042150.</summary>
+    Task LevelUp(LevelUp l)
     {
-        await LookAt(new Cell(l.Unit[0].X, l.Unit[0].Y));
-        var lines = new List<string> { $"{NameOf(l.Unit)}{Particle(l.Unit, "은", "는")} 레벨이 올랐다!" };
-        var raised = new[] { ("AT", l.At), ("DF", l.Df), ("MP", l.Mp) }.Where(v => v.Item2 != 0).Select(v => $"{v.Item1} +{v.Item2}").ToList();
-        if (raised.Count > 0)
-            lines.Add(string.Join("  ", raised));
+        const int name = 52, raised = 53, values = 54, one = 57, learned = 51;
+        var lines = new List<string> { Texts.Fill(Texts.System(name), NameOf(l.Unit)), Texts.System(raised) };
+        int[] gains = [l.At, l.Df, l.Mp];
+        for (int i = 0; i < gains.Length; i++)
+            if (gains[i] != 0)
+                lines.Add($"{Texts.System(values + i)} {(gains[i] <= 2 ? Texts.System(one + gains[i] - 1) : Texts.System(one + 2))}");
         lines.AddRange(l.Spells.Select(s => s < Spells.Count ? Texts.Spell(s) : Texts.Monster(s - Spells.Count))
-            .Select(s => $"{s}{Texts.Particle(s, "을", "를")} 배웠다."));
-        await stage.Windows.Tell(string.Join("\n", lines), MapScene.SideOf(l.Unit), Scene.Figures.Icon(l.Unit[0]), seconds: 2.4);
+            .Select(s => Texts.Fill("[name]" + Texts.System(learned), s)));
+        return Message(string.Join("\n", lines), l.Unit);
     }
 
     async Task AskClass(AskClass q)

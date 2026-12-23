@@ -8,7 +8,9 @@ namespace Langrisser.Game;
 /// Plays a list of actions for checks without a person: `Game -- --script "start; cell 20,32; shot a.png"`.
 /// Actions: start (only as the first; on to the player's first turn, with all soldiers hired), settle (waits until the player can move), hurry 0/1 (nobody has to click texts away),
 /// cell x,y (as if that cell were clicked), over x,y (mouse over that cell), line n (of the open menu),
-/// units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot), strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
+/// units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot),
+/// spell n,a,b (only the pictures of spell n, cast by member a at where member b stands; with a fourth number every picture is kept), strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
+/// play NAME (one of the records of <see cref="RecordsOf"/>, while the script goes on), ending (settlement and what follows),
 /// auto SEED FOLDER [strong] [quick] (plays the scenario to its end and takes pictures; strong: with heroes who win; quick: without fight scenes), wait seconds, shot file, quit.
 /// </summary>
 public static class Script
@@ -35,7 +37,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "show" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -61,8 +63,11 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                     break;
                 case "read": await Read(); break;
                 case "units": ListUnits(); break;
+                case "spell": await ShowSpell((int)n[0], (int)n[1], (int)n[2], n.Length > 3); break;
                 case "strike": await Strike(rest); break;
                 case "fight": ShowFight((int)n[0], (int)n[1]); break;
+                case "play": PlayRecords(rest); break;
+                case "ending": ShowEnding(); break;
                 case "magic": await Magic(rest); break;
                 case "view": game.SwitchView(); break;
                 case "turn": game.Give(new Act.EndTurn()); break;
@@ -113,6 +118,54 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
     }
 
     /// <summary>Only the scene of a fight between two figures, by unit and as if they stood side by side; nothing comes of it.</summary>
+    async Task ShowSpell(int spell, int caster, int target, bool film)
+    {
+        var battle = game.Flow!.Battle;
+        var (c, t) = (battle.Units[caster / 10][caster % 10], battle.Units[target / 10][target % 10]);
+        var at = new Cell(t.X, t.Y);
+        var show = new SpellPictures(game.Theatre!).Play(spell, c, at, [.. Spells.Reached(battle, spell, c, at)]);
+        for (int i = 0; film && !show.IsCompleted; i++)
+            await Shot($"spell{spell:D2}_{i:D3}.png");
+        await show;
+    }
+
+    async void PlayRecords(string name)
+    {
+        await Settle();
+        var director = new Director(game.Theatre!);
+        AddChild(director);
+        await director.Play(RecordsOf(name, game.Flow!.Battle));
+        director.QueueFree();
+    }
+
+    static Show[] RecordsOf(string name, Battle battle)
+    {
+        var (hero, enemy) = (battle.Units[0], battle.Units[10]);
+        Member[] soldiers = [.. enemy.All.Where(m => m.Alive)];
+        return name switch
+        {
+            "turn" => [new PhaseBanner(Phase.Player, 12)],
+            "enemy" => [new PhaseBanner(Phase.Enemy, 1)],
+            "level" => [new LevelUp(hero, 1, 0, 1, [Spells.Fireball])],
+            "item" => [new ItemGained(1, enemy)],
+            "fall" => [new Fall(soldiers)],
+            "enter" => [new Appear(hero, [.. hero.All.Skip(1).Where(m => m.Alive)])],
+            "heal" => [new Recovered([.. hero.All.Where(m => m.Alive)], [.. hero.All.Where(m => m.Alive).Select(_ => 7)])],
+            "clear" => [new ClearBanner()],
+            "over" => [new GameOver()],
+            _ => [],
+        };
+    }
+
+    async void ShowEnding()
+    {
+        await Settle();
+        var flow = game.Flow!;
+        foreach (var m in flow.Battle.Units[10].All.Where(m => m.Alive))
+            (m.Hp, m.State) = (0, m.State | MemberState.Fallen);
+        await game.ShowEnding();
+    }
+
     async void ShowFight(int attacker, int defender)
     {
         await Settle();
@@ -239,7 +292,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 while (IsInstanceValid(t.Fights) && t.Fights.Visible)
                     await Wait(.1);
             }
-            else if (t.Overlay.Sprites.Count > 0 || t.Windows.GetChildCount() > 0)
+            else if (t.Overlay.GetChildren().OfType<SpellLayer>().Any(l => l.Busy) || t.Windows.GetChildCount() > 0)
             {
                 if (windows < 3 * most)
                     await Shot($"{_folder}/window{windows++:D2}.png");

@@ -106,7 +106,7 @@ public partial class Preparation(Battle battle, ScenarioFile file, Figures figur
         {
             var row = new HBoxContainer();
             row.AddThemeConstantOverride("separation", 18);
-            row.AddChild(Skin.Picture(figures.Icon(u[0]), new Vector2(120, 120)));
+            row.AddChild(Skin.Picture(figures.Icon(u[0]), new Vector2(144, 144)));
             var lines = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
             row.AddChild(lines);
             lines.AddChild(Skin.Label($"{texts.Name(u.Id)}  {texts.Class(u[0].Class)}  레벨 {u.Level}", Skin.Yellow));
@@ -114,7 +114,7 @@ public partial class Preparation(Battle battle, ScenarioFile file, Figures figur
             lines.AddChild(Skin.Label($"AT {u.At + battle.Tables.ItemEffect(u, 0)}  DF {u.Df + battle.Tables.ItemEffect(u, 1)}  MP {u.Mp}/{u.MaxMp}  이동 {u.Move}\n장비 {Worn(u)}\n지휘 범위 {u.CommandRange}  수정 A+{a} D+{d}"));
             var men = new HBoxContainer();
             for (int k = 1; k <= Trade.HireLimit(battle, u); k++)
-                men.AddChild(u[k].Exists ? Skin.Picture(figures.Icon(u[k]), new Vector2(72, 72)) : Empty());
+                men.AddChild(u[k].Exists ? Skin.Picture(figures.Icon(u[k]), new Vector2(96, 96)) : Empty());
             lines.AddChild(men);
             _party.AddChild(row);
         }
@@ -124,7 +124,7 @@ public partial class Preparation(Battle battle, ScenarioFile file, Figures figur
 
     static Control Empty()
     {
-        var place = new Panel { CustomMinimumSize = new Vector2(72, 72) };
+        var place = new Panel { CustomMinimumSize = new Vector2(96, 96) };
         place.AddThemeStyleboxOverride("panel", new StyleBoxFlat
         {
             BgColor = new Color(1, 1, 1, .05f), BorderColor = new Color(1, 1, 1, .25f), BorderWidthLeft = 2, BorderWidthRight = 2, BorderWidthTop = 2,

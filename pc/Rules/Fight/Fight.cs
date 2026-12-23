@@ -222,7 +222,7 @@ public sealed partial class Fight
         var party = side == 0 ? Attacker : Defender;
         var men = Soldiers.Skip(SoldiersPerSide * side).Take(SoldiersPerSide).ToArray();
         DealHp(party, men);
-        int row = FirstPlaceOf(party.Side.Class, side);
+        int row = FirstPlaceOf(party.Side.Class, side, Stage);
         foreach (var m in men.TakeWhile(m => m.Hp > 0))
         {
             var (x, z) = Data.Place(row + m.Number);
@@ -263,10 +263,10 @@ public sealed partial class Fight
     }
 
     /// <summary>Huge figures stand further back, on a wall somewhere else.</summary>
-    int FirstPlaceOf(int cls, int side) => cls switch
+    internal static int FirstPlaceOf(int cls, int side, Stage stage) => cls switch
     {
         43 or 94 or 95 or 193 or 199 or 200 or 225 or 227 =>
-            Stage.GroundAt(side == 0 ? 0 : Stage.Width - 1) == Stage.Bottom ? 10 : 11,
+            stage.GroundAt(side == 0 ? 0 : Stage.Width - 1) == Stage.Bottom ? 10 : 11,
         91 or 194 => 10,
         _ => 0,
     };

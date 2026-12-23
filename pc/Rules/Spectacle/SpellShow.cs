@@ -1,0 +1,196 @@
+namespace Langrisser.Rules;
+
+/// <summary>A piece of a spell's picture. Places are dots of the flat map, whose cells are 24 wide and high.</summary>
+/// <param name="Tile">8x8 tile inside the spell's own picture; from <see cref="SpellShow.Explosion"/> on inside the explosion's.</param>
+/// <param name="Grow">Dots by which it is stretched on every side.</param>
+/// <param name="At">Whom or what it belongs to, if it does not fly about.</param>
+public readonly record struct SpellPiece(int X, int Y, int Width, int Height, int Tile, bool FlipX, bool FlipY, int Grow, Cell? At);
+
+/// <summary>One sixtieth of a second of a spell.</summary>
+/// <param name="White">0 to 255: how much white is added to the whole screen.</param>
+/// <param name="Pieces">Later ones lie in front.</param>
+/// <param name="Tint">Added to red, green and blue of what lies behind the figures.</param>
+public sealed record SpellPicture(int White, IReadOnlyList<SpellPiece> Pieces, IReadOnlyList<int> Sounds, (int R, int G, int B) Tint = default);
+
+/// <summary>
+/// What a spell looks like on the map, with the original's movements, times and sounds (0x06046CB0 and the functions of the
+/// table at 0x06075714). Done so far are the spells that can be cast in scenario 1 and their greater forms; tools/verify/
+/// spell_show.py records the same from the original's own code, and the tests compare picture by picture.
+/// </summary>
+public sealed partial class SpellShow
+{
+    public const int Explosion = 256;
+    const int Slots = 80, CellSize = 24;
+    const int ChangeOfBolt = 0x060486A0, ArrowPoints = 0x06075658, Sines = 0x06075548, Tangents = 0x060755A4, PiecesTable = 7;
+
+    readonly GameTables _t;
+    readonly Rng _rng;
+    readonly Member _caster;
+    readonly Cell _at;
+    readonly Battle _battle;
+
+    /// <param name="rng">The original draws from the game's own numbers; which ones makes no difference to the chances.</param>
+    public SpellShow(Battle battle, int spell, Member caster, Cell at, Rng rng)
+    {
+        (_battle, _t, _caster, _at, _rng) = (battle, battle.Tables, caster, at, rng);
+        _script = ScriptOf(spell);
+    }
+
+    /// <summary>What happens around the caster on the stage of a fight; see <see cref="SpellScene"/>.</summary>
+    /// <param name="x">The middle of the caster, in dots of the Saturn's screen, and so are the places of the pieces.</param>
+    internal SpellShow(Battle battle, int spell, Member caster, int x, int y, Rng rng) : this(battle, spell, caster, default, rng) =>
+        (_onStage, _stage, _script) = (true, new(x - 1, y), StageScriptOf(spell));    // the original draws everything a dot further left
+
+    public static bool Knows(int spell) => spell is Spells.MagicArrow or Spells.Thunder or Spells.Fireball or Spells.TurnUndead
+        or Spells.Heal1 or Spells.Heal2 or Spells.ForceHeal1 or Spells.ForceHeal2 or Spells.Again or Spells.Protection1 or Spells.Protection2
+        or Spells.Attack1 or Spells.Attack2 or Spells.Resist or Spells.Quick or Spells.Charm;
+
+    /// <summary>The cells of the area are lit.</summary>
+    public bool AreaShown { get; private set; }
+    /// <summary>Not drawn any more: the undead that are banished.</summary>
+    public HashSet<Member> Gone { get; } = [];
+
+    // ------------------------------------------------------------ running
+
+    readonly IEnumerable<Wait> _script;
+    readonly bool _onStage;
+    readonly Spot _stage;
+    (int, int, int) _tint;
+    readonly Particle?[] _particles = new Particle?[Slots];
+    readonly List<SpellPiece> _pieces = [];
+    readonly List<int> _sounds = [];
+    int _started, _done, _white;
+    bool _soundPlayed;
+
+    /// <summary>What the script waits for: some pictures, or that all particles are gone.</summary>
+    readonly record struct Wait(int Pictures, bool ForAll = false);
+
+    /// <summary>0x0601E874: wait_frames(n) takes n - 1 pictures.</summary>
+    static Wait Frames(int n) => new(n - 1);
+    static readonly Wait AllGone = new(0, true);
+
+    /// <summary>In every picture the script goes first, then the particles in the order of their slots.</summary>
+    public IEnumerable<SpellPicture> Play()
+    {
+        foreach (var wait in _script)
+            for (int n = 0; wait.ForAll ? _done != _started : n < wait.Pictures; n++)
+            {
+                _soundPlayed = false;
+                for (int i = 0; i < Slots; i++)
+                    if (_particles[i] is { } p && !p.Step(this))
+                    {
+                        _particles[i] = null;
+                        _done++;
+                    }
+                yield return new SpellPicture(_white, [.. _pieces], [.. _sounds], _tint);
+                _pieces.Clear();
+                _sounds.Clear();
+            }
+    }
+
+    void Begin() => (_started, _done) = (0, 0);
+
+    T Add<T>(T particle) where T : Particle
+    {
+        int free = Array.IndexOf(_particles, null);
+        if (free >= 0)
+        {
+            _particles[free] = particle;
+            _started++;
+        }
+        return particle;
+    }
+
+    void Sound(int number) => _sounds.Add(number);
+
+    /// <summary>0x06047BA8: particles that begin together make one sound.</summary>
+    void SoundOnce(int number)
+    {
+        if (!_soundPlayed)
+            Sound(number);
+        _soundPlayed = true;
+    }
+
+    // ------------------------------------------------------------ drawing
+
+    void Draw(Spot p, int width, int height, int tile, Cell? at = null) => _pieces.Add(new(p.X, p.Y, width, height, tile, false, false, 0, at));
+
+    /// <summary>0x06047E4C: a picture made of several pieces, from FIGHT.DAT.</summary>
+    void DrawFilm(Spot p, int film, int frame, Cell? at, int tiles = 0, int grow = 0)
+    {
+        int U16(int a) => _t.Fight[a] | _t.Fight[a + 1] << 8;
+        int a = U16(U16(U16(2 * PiecesTable) + 2 * film) + 2 * frame);
+        for (int i = 0, b = a + 1; i < _t.Fight[a]; i++, b += 5)
+        {
+            int size = U16(b + 2);
+            _pieces.Add(new(p.X + (sbyte)_t.Fight[b + 1], p.Y + (sbyte)_t.Fight[b], (size >> 8 & 15) * 8, size & 0xFF, tiles + _t.Fight[b + 4],
+                (size & 0x4000) != 0, (size & 0x8000) != 0, grow, at));
+        }
+    }
+
+    // ------------------------------------------------------------ places
+
+    readonly record struct Spot(int X, int Y)
+    {
+        public static Spot operator +(Spot a, Spot b) => new(a.X + b.X, a.Y + b.Y);
+        public static Spot operator -(Spot a, Spot b) => new(a.X - b.X, a.Y - b.Y);
+    }
+
+    static Spot MiddleOf(Cell c) => new(c.X * CellSize + CellSize / 2, c.Y * CellSize + CellSize / 2);
+    static Cell CellOf(Member m) => new(m.X, m.Y);
+    Cell From => CellOf(_caster);
+
+    int Sine(int degrees) => _t.U8(Sines + degrees);
+    static int Turn(int degrees) => (degrees % 360 + 360) % 360;
+
+    /// <summary>0x060440E0: the way from a point into a direction. 0 is right, 90 up; cut to whole dots.</summary>
+    Spot Way(int degrees, int length)
+    {
+        int Part(int a) => length * Sine(a) >> 7;
+        return degrees switch
+        {
+            < 90 => new(Part(90 - degrees), -Part(degrees)),
+            < 180 => new(-Part(degrees - 90), -Part(180 - degrees)),
+            < 270 => new(-Part(270 - degrees), Part(degrees - 180)),
+            _ => new(Part(degrees - 270), Part(360 - degrees)),
+        };
+    }
+
+    int Direction(Spot from, Spot to)
+    {
+        int Steep(int x, int y)
+        {
+            if (x == 0 || y == 0)
+                return x == 0 ? 90 : 0;
+            int ratio = y * 100 / x;
+            for (int i = 0; i < 90; i++)
+                if (ratio <= _t.S16(Tangents + 2 * i))
+                    return i + 1;
+            return 90;
+        }
+        var (x, y) = to - from;
+        return x < 0 ? y < 0 ? 180 - Steep(-x, -y) : Steep(-x, y) + 180 : y > 0 ? 360 - Steep(x, y) : Steep(x, -y);
+    }
+
+    int Distance(Spot a, Spot b)
+    {
+        int x = Math.Abs(a.X - b.X), y = Math.Abs(a.Y - b.Y);
+        int angle = Direction(new(0, y), new(x, 0));
+        return y * Sine(angle) + x * Sine(90 - angle) >> 7;
+    }
+
+    // ------------------------------------------------------------ who is hit
+
+    Unit? TargetUnit => _battle.Units.FirstOrDefault(u => u.All.Any(m => IsOn(m, _at)));
+    static bool IsOn(Member m, Cell c) => m.Unit.OnMap && m.Alive && CellOf(m) == c;
+    IEnumerable<Member> TargetMembers => TargetUnit?.All.Where(m => m.Alive) ?? [];
+
+    /// <summary>0x060443A4: row by row, those for whom the spell is meant.</summary>
+    IEnumerable<Member> InArea(int size, bool friends)
+    {
+        int radius = _t.Class(_caster.Class, 3) + size + 1 + (sbyte)_caster.Unit.Level / 4;
+        return _battle.Units.SelectMany(u => u.All)
+            .Where(m => IsOn(m, CellOf(m)) && Math.Abs(m.X - _at.X) + Math.Abs(m.Y - _at.Y) < radius && m.Unit.AlliedWith(_caster.Unit) == friends)
+            .OrderBy(m => m.Y).ThenBy(m => m.X);
+    }
+}
