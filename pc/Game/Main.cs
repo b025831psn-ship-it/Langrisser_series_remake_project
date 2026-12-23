@@ -122,6 +122,7 @@ public partial class Main : Node
             battle = ScenarioStart.Create(_tables, new SaveData(from.Save.Bytes), file, rng, fixes);
             for (int i = 0; i < file.StartCells.Count; i++)
                 ScenarioStart.Deploy(battle, battle.Units[i], file.StartCells[i]);
+            BeforeStory?.Invoke();
             if (!Pace.Automatic)
             {
                 var story = new StoryScreen(battle, from.Save.Map, _figures, _texts);
@@ -190,6 +191,7 @@ public partial class Main : Node
 
     /// <summary>For checks: the start of the random numbers, and somebody who gives the orders instead of the player.</summary>
     internal int? Seed { get; set; }
+    internal Action? BeforeStory { get; set; }
     internal Func<Director, TurnFlow, Task>? Autopilot { get; set; }
     internal TurnFlow? Flow { get; private set; }
     internal Theatre? Theatre => _theatre;

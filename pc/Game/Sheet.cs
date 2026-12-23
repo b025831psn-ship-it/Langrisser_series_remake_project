@@ -33,6 +33,12 @@ public partial class Sheet(int column, int row, int across, int down, Action<She
     {
         (Column, Size) = (_column, new Vector2(across, down) * Tile);
         MouseFilter = MouseFilterEnum.Ignore;
+        // the original has one layer for all windows: under this one only the map is seen
+        AddChild(new ColorRect
+        {
+            Material = new ShaderMaterial { Shader = Nothing }, Position = Vector2.One * Dot, Size = Size - 2 * Dot * Vector2.One,
+            MouseFilter = MouseFilterEnum.Ignore,
+        });
         if (solid)                          // without a map behind it the colour is not mixed with anything
             AddChild(new ColorRect
             {
@@ -51,6 +57,7 @@ public partial class Sheet(int column, int row, int across, int down, Action<She
         AddChild(_signs);
     }
 
+    static readonly Shader Nothing = new() { Code = "shader_type canvas_item; render_mode blend_disabled; void fragment() { COLOR = vec4(0.0); }" };
     static ImageTexture? _mark;
     static ImageTexture Mark => _mark ??= Skin.Mark(pointer: true, large: true);
 

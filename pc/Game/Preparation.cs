@@ -34,6 +34,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         stage.Scene.MenuOpen = true;
         stage.Hud.ShowTurn(always: true);
         Sounds.Music(Sounds.MusicPreparation);
+        stage.Hud.Point(new Cell((int)stage.View().Center.X, (int)stage.View().Center.Y));
         MainWindows();
         await Lighten();
         int work = Hiring;
@@ -63,9 +64,9 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
                 _at = chosen;
                 again = work switch { Hiring => await Hire(_party[chosen]), Things => await Wear(), _ => await Place() };
             }
-            if (_names != null)
+            if (_about != null)
                 await SwingBack();
-            else
+            else if (_works == null)
                 MainWindows();
         }
     }

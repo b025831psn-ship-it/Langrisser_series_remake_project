@@ -7,7 +7,7 @@ namespace Langrisser.Game;
 /// <summary>
 /// Plays a list of actions for checks without a person: `Game -- --script "start; cell 20,32; shot a.png"`.
 /// Actions: start (only as the first; on to the player's first turn, with all soldiers hired), settle (waits until the player can move), hurry 0/1 (nobody has to click texts away),
-/// cell x,y (as if that cell were clicked), over x,y (mouse over that cell), line n (of the open menu),
+/// open (the same up to the opening scene), story (up to the world map before the scenario), cell x,y (as if that cell were clicked), over x,y (mouse over that cell), line n (of the open menu),
 /// units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot),
 /// spell n,a,b (only the pictures of spell n, cast by member a at where member b stands; with a fourth number every picture is kept), strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
 /// play NAME (one of the records of <see cref="RecordsOf"/>, while the script goes on), ending (settlement and what follows),
@@ -31,7 +31,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
     {
         if (actions.FirstOrDefault(a => a.StartsWith("auto")) is { } auto)
             Prepare(auto.Split(' '));
-        else if (actions.FirstOrDefault() is "start" or "open")       // before the title asks
+        else if (actions.FirstOrDefault() is "start" or "open" or "story")       // before the title asks
             (Pace.Automatic, Windows.Automatic) = (true, (_, _) => 0);
         await Wait(.5);
         foreach (var action in actions)
@@ -47,9 +47,20 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                     (Pace.Automatic, Windows.Automatic) = (false, null);
                     break;
                 case "open":            // through the preparation, then the opening scene at its own pace
-                    while (game.Theatre == null)
+                    while (game.Flow == null)
                         await Wait(.05);
                     (Pace.Automatic, Windows.Automatic, Pace.Shown) = (false, null, true);
+                    break;
+                case "story":           // from the world map on, at its own pace
+                    var reached = new TaskCompletionSource();
+                    RenderingServer.RenderLoopEnabled = false;
+                    game.BeforeStory = () =>
+                    {
+                        (Pace.Automatic, Windows.Automatic) = (false, null);
+                        reached.TrySetResult();
+                    };
+                    await reached.Task;
+                    RenderingServer.RenderLoopEnabled = true;
                     break;
                 case "show": Pace.Shown = n[0] != 0; break;
                 case "settle": await Settle(); break;

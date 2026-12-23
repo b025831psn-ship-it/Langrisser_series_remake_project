@@ -24,7 +24,7 @@ public partial class StoryScreen(Battle battle, int fromMap, Figures figures, Te
         public static Route Of(GameTables t, int from, int to)
         {
             const int table = 0x06071FEC, size = 8, routes = 52;
-            const float wide = 320 / 255f, scrolled = 2 * wide, high = 0x440 / 1024;
+            const float wide = 320 / 255f, scrolled = 2 * wide;
             var lines = Enumerable.Range(0, routes).Select(i => table + size * i).ToList();
             int line = lines.Find(a => t.U8(a) == from && t.U8(a + 1) == to);
             bool walks = line != 0;
