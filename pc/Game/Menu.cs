@@ -11,36 +11,38 @@ public partial class Menu : PanelContainer
     public const int Cancelled = -1;
 
     readonly IReadOnlyList<Choice> _choices;
-    readonly bool _mayCancel;
+    readonly bool _mayCancel, _large;
     readonly List<Button> _buttons = [];
     readonly TaskCompletionSource<int> _done = new();
     readonly TextureRect _pointer;
     int _at;
 
-    /// <summary>Off for a window that stands beside the map, where the keys move the view.</summary>
-    public bool Keys { get; init; } = true;
     /// <summary>The line under the pointer changed.</summary>
     public event Action<int>? Moved;
+    public IReadOnlyList<Choice> Choices => _choices;
     public Task<int> Chosen => _done.Task;
 
     public Menu() : this([], "") { }
 
-    public Menu(IReadOnlyList<Choice> choices, string title, bool mayCancel = true, WindowColour colour = WindowColour.Player, int start = 0)
+    public Menu(IReadOnlyList<Choice> choices, string title, bool mayCancel = true, WindowColour colour = WindowColour.Player, int start = 0,
+        bool large = false)
     {
-        (_choices, _mayCancel, _at) = (choices, mayCancel, start);
+        (_choices, _mayCancel, _at, _large) = (choices, mayCancel, start, large);
         AddThemeStyleboxOverride("panel", Skin.Window(colour));
         var rows = new VBoxContainer();
-        rows.AddThemeConstantOverride("separation", 2);
+        rows.AddThemeConstantOverride("separation", large ? LargeGap : 2);
         AddChild(rows);
         if (title != "")
             rows.AddChild(Skin.Label(title, Skin.Yellow));
         for (int i = 0; i < choices.Count; i++)
             rows.AddChild(Row(i));
-        _pointer = Skin.Picture(Skin.Mark(pointer: true), PointerSize);
+        _pointer = Skin.Picture(Skin.Mark(pointer: true, large), large ? 2 * PointerSize : PointerSize);
         _pointer.TopLevel = false;
     }
 
     static readonly Vector2 PointerSize = new(20, 40);
+    /// <summary>Lines two tiles high and one tile apart, as the original's menus on the map.</summary>
+    const int LargeRow = 80, LargeGap = 40;
 
     Button Row(int i)
     {
@@ -51,6 +53,11 @@ public partial class Menu : PanelContainer
             Icon = c.Picture, CustomMinimumSize = new Vector2(150, 0),
         };
         b.AddThemeConstantOverride("icon_max_width", 40);
+        if (_large)
+        {
+            b.AddThemeFontSizeOverride("font_size", OrderWindows.LargeText);
+            b.CustomMinimumSize = new Vector2(0, LargeRow);
+        }
         if (c.Note != "")
         {
             var note = Skin.Label(c.Note, c.Enabled ? Skin.Green : Skin.Grey);
@@ -69,8 +76,8 @@ public partial class Menu : PanelContainer
 
     public override void _Ready()
     {
-        _pointer.Position = new Vector2(6, -2);
-        _pointer.SetSize(PointerSize);
+        _pointer.Position = _large ? new Vector2(-6, 0) : new Vector2(6, -2);
+        _pointer.SetSize(_large ? 2 * PointerSize : PointerSize);
         MoveTo(Math.Clamp(_at, 0, Math.Max(0, _choices.Count - 1)));
     }
 
@@ -86,12 +93,11 @@ public partial class Menu : PanelContainer
 
     public override void _Input(InputEvent e)
     {
-        if (_done.Task.IsCompleted || !Keys || !IsVisibleInTree())
+        if (_done.Task.IsCompleted || !IsVisibleInTree())
             return;
         switch (e)
         {
-            case InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true }:
-            case InputEventKey { Keycode: Key.Escape or Key.X, Pressed: true, Echo: false }:
+            case var _ when Pace.IsCancel(e):
                 if (!_mayCancel)
                     return;
                 GetViewport().SetInputAsHandled();
@@ -112,7 +118,10 @@ public partial class Menu : PanelContainer
     {
         GetViewport().SetInputAsHandled();
         if (_choices.Count > 0)
+        {
+            Sounds.Effect(Sounds.Choose);
             MoveTo((_at + by + _choices.Count) % _choices.Count);
+        }
     }
 
     void Decide(int i)

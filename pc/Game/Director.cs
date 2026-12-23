@@ -22,6 +22,7 @@ public partial class Director(Theatre stage) : Node
     /// <summary>After a walk, and more between soldiers who follow their commander one after the other.</summary>
     const double WalkRest = 3 / 60.0, FollowerRest = 7 / 60.0;
     const double FallTime = .5;
+    const double BannerTime = 0x7A / 60.0;
     /// <summary>How far from the middle of the view somebody may be before the view follows; closer for whoever talks.</summary>
     static readonly Vector2 Comfort = new(5, 3), TalkComfort = new(2, 1);
     /// <summary>0x06017514, 0x0601D90C: outside the player's own orders the cursor takes 3 frames for a cell and then rests for 10.</summary>
@@ -40,16 +41,25 @@ public partial class Director(Theatre stage) : Node
 
     public async Task Play(IEnumerable<Show> shows)
     {
-        _cursor = null;
         foreach (var show in shows)
         {
+            if (IsStory(show) is { } story)
+                Scene.Story = story;
             if (show is not (Say or AskOfThree))
                 stage.Talk.Close();
             await Play(show);
         }
         stage.Talk.Close();
-        Scene.Cursor = null;
+        (Scene.Story, Scene.CursorHidden) = (false, false);
     }
+
+    /// <summary>Whether this belongs to an event or to the battle itself; null for what comes in both.</summary>
+    static bool? IsStory(Show show) => show switch
+    {
+        Say or AskYesNo or AskOfThree or Rules.Walk or EventFight or EventSpell or Camera or MoveCursor or Rules.Appear or Rules.Vanish or HideCursor or Rules.Fade => true,
+        PhaseBanner or Marched or FightScene or SpellCast or Recovered or Rules.LookAt or Summoned => false,
+        _ => (bool?)null,
+    };
 
     async Task Play(Show show)
     {
@@ -100,7 +110,7 @@ public partial class Director(Theatre stage) : Node
             // fights and spells
             case FightScene f:
                 var goal = new Cell(f.Defender.X, f.Defender.Y);
-                await (_cursor == null ? LookAt(goal) : GoTo(goal, Comfort));
+                await GoTo(goal, Comfort);
                 _before = (f.Attacker.Hp, f.Defender.Hp);
                 if (FightScenes)
                     await stage.Fights.Play(f, Battle);
@@ -118,15 +128,14 @@ public partial class Director(Theatre stage) : Node
             case PhaseBanner p:
                 stage.Hud.ShowTurn();
                 Sounds.Music(p.Phase == Phase.Player ? Battle.Save.PlayerMusic : Battle.Save.EnemyMusic);
-                await stage.Hud.Banner(p.Phase == Phase.Player ? $"{p.Turn}턴  아군 차례" : "적군 차례", p.Phase == Phase.Player ? Skin.Yellow : Skin.Red, 126 / 60.0);
+                await (p.Phase == Phase.Player ? stage.Hud.Banner($"TURN {p.Turn,3}", 18, BannerTime) : stage.Hud.Banner("ENEMY PHASE", 24, BannerTime));
                 break;
             case Camera c: await LookAt(c.To, always: true); break;
             case MoveCursor c:
                 await GoTo(c.To, Comfort);
                 break;
             case HideCursor h:
-                if (h.Hidden)
-                    Scene.Cursor = null;
+                Scene.CursorHidden = h.Hidden;
                 break;
             case Fade f: await Fade(f.ToBlack, f.Speed * 8 / 60.0); break;
             case WhiteScreen w: await White(w.On, w.Frames / 60.0); break;
@@ -151,7 +160,7 @@ public partial class Director(Theatre stage) : Node
             case AskDiscard q: await AskDiscard(q); break;
             case ClearBanner:
                 Sounds.Music(Sounds.MusicCleared);
-                await stage.Hud.Banner("시나리오 클리어", Skin.Yellow, 2);
+                await stage.Hud.Banner("시나리오 클리어", 24, 2);
                 break;
             case Cleared or GameOver: break;            // the end is shown by the one who asked for the battle
 
@@ -165,7 +174,8 @@ public partial class Director(Theatre stage) : Node
                 break;
             case Sound s: Sounds.Effect(s.Number); break;
             case Voice v: Sounds.Voice(v.Number); break;
-            default:                                    // movies and scenes of later scenarios
+            case Movie m: await Movies.Play(this, m.Number); break;
+            default:                                    // scenes of later scenarios
                 Missing.Add(show.GetType().Name);
                 break;
         }
@@ -188,11 +198,10 @@ public partial class Director(Theatre stage) : Node
     {
         if (who.At is { } at)
         {
-            if (at != _cursor)
+            if (at != Scene.Cursor)
                 stage.Talk.Close();
-            await GoTo(at, TalkComfort, TalkWindow.Covered / 2);
+            await GoTo(at, TalkComfort, (TalkWindow.Covered - StatusBar.Height) / 2);
         }
-        Scene.Selected = who.At != null && who.Unit != null ? who.Unit[0] : null;
         int n = 0;
         foreach (var page in Texts.Pages("dialogue", text))
         {
@@ -202,12 +211,9 @@ public partial class Director(Theatre stage) : Node
             await stage.Talk.Page(Battle.Save.Scenario, who, Texts.Name(who.Id), page);
             Sounds.Hush();
         }
-        (Scene.Selected, Scene.Cursor) = (null, null);
     }
 
     // ------------------------------------------------------------ the view
-
-    Cell? _cursor;
 
     /// <summary>The cursor walks to a cell; the view goes along so that the cell ends near its middle, or as much higher as `up` says.</summary>
     async Task GoTo(Cell to, Vector2 comfort, float up = 0, double rest = CursorRest)
@@ -219,7 +225,7 @@ public partial class Director(Theatre stage) : Node
         var off = goal - from;
         if (Math.Abs(off.X) <= comfort.X && Math.Abs(off.Y) <= comfort.Y)
             goal = from;
-        var start = _cursor ?? new Cell((int)from.X, (int)from.Y);
+        var start = Scene.Cursor ?? new Cell((int)from.X, (int)from.Y);
         int cells = Math.Max(Math.Abs(to.X - start.X), Math.Abs(to.Y - start.Y));
         double time = Math.Max(cells * CursorTime, goal == from ? 0 : (goal - from).Length() * .025);
         await Animate(time, t =>
@@ -229,10 +235,13 @@ public partial class Director(Theatre stage) : Node
             if (goal != from)
                 view.Focus(from.Lerp(goal, Mathf.SmoothStep(0, 1, t)));
         });
-        (_cursor, Scene.Cursor) = (to, to);
+        Scene.Cursor = to;
         if (cells > 0)
             await Pace.Seconds(this, rest);
     }
+
+    /// <summary>The player's cursor jumps to somebody.</summary>
+    public Task CursorTo(Cell to) => GoTo(to, Comfort, rest: 0);
 
     public async Task LookAt(Cell? to, bool always = false)
     {
@@ -390,7 +399,7 @@ public partial class Director(Theatre stage) : Node
     async Task Cast(SpellCast c)
     {
         await LookAt(new Cell(c.Caster.X, c.Caster.Y));
-        await stage.Hud.Banner(Texts.Spell(c.Spell), Colors.White, .7);
+        await stage.Hud.Banner(Texts.Spell(c.Spell), 24, .7);
         await LookAt(c.At);
         await _spells.Play(c.Spell, c.Caster, c.At, [.. c.Hits.Select(h => h.Target)]);
         foreach (var h in c.Hits)

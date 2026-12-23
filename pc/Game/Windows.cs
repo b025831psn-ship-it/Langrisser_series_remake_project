@@ -22,14 +22,20 @@ public partial class Windows : Control
         if (moved != null)
             menu.Moved += moved;
         await Open(menu, near);
+        int answer = await AnswerOf(menu, title);
+        menu.QueueFree();
+        return answer;
+    }
+
+    /// <summary>What the player chooses, or whoever plays instead of him.</summary>
+    public async Task<int> AnswerOf(Menu menu, string title)
+    {
         if (Pace.Automatic && Automatic != null)
         {
             await Pace.Frame(this);
-            menu.Choose(Automatic(title, choices));
+            menu.Choose(Automatic(title, menu.Choices));
         }
-        int answer = await menu.Chosen;
-        menu.QueueFree();
-        return answer;
+        return await menu.Chosen;
     }
 
     /// <summary>The size is only known a frame later; until then the window stays unseen.</summary>
@@ -42,6 +48,7 @@ public partial class Windows : Control
         var (screen, size) = (GetViewportRect().Size, window.Size);
         window.Position = near is { } p ? p.Clamp(new Vector2(12, 90), screen - size - new Vector2(12, 12)) : (screen - size) / 2;
         window.Modulate = Colors.White;
+        Sounds.Effect(Sounds.Opened);
     }
 
     public Task<int> Ask(string title, params string[] lines) => Ask(title, [.. lines.Select(l => new Choice(l))]);
@@ -70,6 +77,9 @@ public partial class Reader : Node
 {
     readonly TaskCompletionSource _done = new();
     public Task Done => _done.Task;
+    /// <summary>The button that takes back goes on as well.</summary>
+    public bool AlsoCancel { get; init; }
+    public bool Cancelled { get; private set; }
 
     public override void _Process(double delta)
     {
@@ -79,9 +89,10 @@ public partial class Reader : Node
 
     public override void _Input(InputEvent e)
     {
-        if (!Pace.IsConfirm(e))
+        if (!Pace.IsConfirm(e) && !(AlsoCancel && Pace.IsCancel(e)))
             return;
         GetViewport().SetInputAsHandled();
+        Cancelled = Pace.IsCancel(e);
         _done.TrySetResult();
     }
 }

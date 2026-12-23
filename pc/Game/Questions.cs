@@ -64,6 +64,8 @@ public partial class Questions(GameTables tables, Figures figures) : Control
         while (await _windows.Ask("이 모습으로 시작하시겠습니까?", [new("예"), new("아니오, 다시 대답하기")], mayCancel: false) != 0);
         await Play(ScenarioFile.AfterQuestions, save);
         _talk.Close();
+        await Movies.Fade(this, toBlack: true);
+        await Movies.Play(this, Movies.NewGame);
         (save.Scenario, save.Map) = (1, 1);
         return SavedGame.Of(save, DateTime.Now);
     }

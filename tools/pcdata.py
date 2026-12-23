@@ -64,6 +64,44 @@ def figures(files, out):
     return f"{len(FIGURES)} figures"
 
 
+def screen(files, out):
+    """The small letters and signs, the frame of the status bar and the cursor, in the original's dots."""
+    game = lg.Game(files, 2)
+    entries = lg.archive(game.file("IMG.DAT"))
+    folder = f"{out}/screen"
+    os.makedirs(folder, exist_ok=True)
+
+    def colours(address, count=16):
+        return [tuple((v >> s & 31) << 3 for s in (0, 5, 10)) for v in struct.unpack(f">{count}H", game.exe_bytes(address, 2 * count))]
+
+    def picture(entry, tile_map, across, palettes, size=8):
+        """Puts tiles side by side, `across` in a row, once for each palette; colour 0 stays clear."""
+        data = decompress(entries[entry])[0]
+        dots = [d for b in data[4 + 32 * struct.unpack_from(">H", data)[0]:] for d in (b >> 4, b & 15)]
+        cells = [dots[k:k + size * size] for k in range(0, len(dots), size * size)]
+        chosen = tile_map or range(len(cells))
+        down = -(-len(chosen) // across)
+        image = Image.new("RGBA", (across * size, down * size * len(palettes)))
+        for n, palette in enumerate(palettes):
+            for i, tile in enumerate(chosen):
+                if tile is None or tile >= len(cells):
+                    continue
+                part = Image.new("RGBA", (size, size))
+                part.putdata([palette[d] + (255,) if d else (0, 0, 0, 0) for d in cells[tile]])
+                image.paste(part, (i % across * size, (n * down + i // across) * size))
+        return image
+
+    common = colours(0x060706DC)
+    # 0x06014F7C: palettes of the letters, white and one more colour
+    letters = [[(248, 248, 248), common[1 + 4 * n], common[2 + 4 * n], common[3 + 4 * n] if n else (8, 0, 0)] * 4 for n in range(4)]
+    picture(0, None, 16, letters).save(f"{folder}/letters.png")
+    picture(1, None, 16, [common]).save(f"{folder}/cells.png")
+    bar = [t or None for t in game.exe_bytes(0x06071F14, 200)]
+    picture(1, bar, 40, [common]).save(f"{folder}/bar.png")
+    picture(2, None, 16, [colours(0x0607075C)], 16).save(f"{folder}/cursor.png")
+    return "letters, status bar, cursor"
+
+
 def saturn_map(files, out, number):
     game = lg.Game(files, 2)
     attr, meta, layout, tile = next(iter(lg.Scenario(lg.archive(game.file("SCEN.DAT"))[number - 1]).maps()))
@@ -99,7 +137,7 @@ def art(files, out, source):
     dots = "portraits-lang2/dots"
     for folder, target in ((f"{dots}/png", "portraits"), (f"{dots}/movement", "portraits/movement"),
                            (f"{dots}/small_faces", "portraits/small"), ("menu-magic-art/dot-set/icons", "icons"),
-                           ("menu-magic-art/dot-set/window", "window"), ("menu-magic-art/dot-set/font", "font"),
+                           ("menu-magic-art/dot-set/window", "window"), ("menu-magic-art/dot-set/terrain", "screen/terrain"), ("menu-magic-art/dot-set/font", "font"),
                            ("menu-magic-art/magic-dots/png", "magic"), ("unit-sprites/pc-saturn-feel/terrain", "terrain"),
                            ("other-art/goddess-dots", "goddess"),
                            ("translation-ko/csv", "text")):
@@ -132,6 +170,7 @@ def main():
     files, out = sys.argv[1:3]
     print(original(files, out))
     print(figures(files, out))
+    print(screen(files, out))
     print(saturn_map(files, out, 1))
     if len(sys.argv) == 4:
         print(art(files, out, sys.argv[3]))
