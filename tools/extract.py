@@ -153,6 +153,27 @@ def units(args):
     return f"lang{n} units: 255 classes, {len(table)} placements, {len(names)} names"
 
 
+def rules(args):
+    """Tables that only the second game's executable holds (see docs/FORMATS.md)."""
+    root, out, n = args
+    game = lg.Game(root, n)
+    text = next(scenarios(root, n))[1].text()
+    system = [lg.decode_text(s, text[4], text[1]) for s in text[0]]
+    label = [lg.decode_text(s, text[4], text[1]) for s in text[3]]
+    names = [lg.decode_text(s) for s in text[1]]
+    terrain = label[lg.TERRAIN_NAME_BASE:lg.TERRAIN_NAME_BASE + 28]
+    cost, defence = lg.terrain_tables(game)
+    rows(f"{out}/rules/lang{n}_move_cost.csv", ["troop type"] + terrain, [(i, *r[:28]) for i, r in enumerate(cost)])
+    rows(f"{out}/rules/lang{n}_terrain_defence.csv", ["troop type"] + terrain,
+         [(i, *r[:28]) for i, r in enumerate(defence)])
+    rows(f"{out}/rules/lang{n}_spells.csv", ["spell", "name", "range", "area or target kind", "MP", "on enemies", "learned at level"],
+         [(i, system[lg.SPELL_NAME_BASE + i], *r) for i, r in enumerate(lg.spells(game))])
+    tree = [(k, lg.unit_name(game, names, k), *("" if c == 0xFF else label[lg.CLASS_NAME_BASE + c] for c in r))
+            for k, choices in lg.class_changes(game).items() for r in choices]
+    rows(f"{out}/rules/lang{n}_class_changes.csv", ["unit", "name", "from", "choice 1", "choice 2"], tree)
+    return f"lang{n} rules: {len(cost)} troop types, {len(terrain)} terrains, {len(tree)} class changes"
+
+
 def call(job):
     fn, args = job
     return fn(args)
@@ -163,7 +184,7 @@ def main():
         sys.exit(__doc__)
     root, out = sys.argv[1:]
     jobs = [(maps, (root, out, 2)), (maps, (root, out, 1)), (text, (root, out, 2)), (text, (root, out, 1)),
-            (units, (root, out, 2)), (units, (root, out, 1)), (pictures, (root, out, 0)), (font, (root, out, 0))]
+            (units, (root, out, 2)), (units, (root, out, 1)), (rules, (root, out, 2)), (pictures, (root, out, 0)), (font, (root, out, 0))]
     with multiprocessing.Pool() as pool:
         for line in pool.imap_unordered(call, jobs):
             print(line)

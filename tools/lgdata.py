@@ -8,6 +8,8 @@ from lgcomp import decompress
 
 EXE_BASE = 0x06010000
 CLASS_NAME_BASE = 226        # class n is string 226+n of text block 3
+TERRAIN_NAME_BASE = 198      # terrain n is string 198+n of the same block
+SPELL_NAME_BASE = 16         # spell n is string 16+n of text block 0
 # Tables inside LANG1.BIN / LANG2.BIN
 MAP_ID_TABLE = {1: 0x0607094C, 2: 0x060709B4}
 PALETTE_TABLE_2 = 0x06070E7C
@@ -248,6 +250,30 @@ def placements(section):
     """44-byte unit records of a scenario's unit section, after a count byte."""
     start = struct.unpack_from("<H", section, 6)[0]
     return [section[i:i + 44] for i in range(start + 1, start + 1 + section[start] * 44, 44)]
+
+
+def terrain_tables(game):
+    """Move cost (-1 = impassable) and defence % of the 18 troop types on 29 terrains (Langrisser II)."""
+    cost = [struct.unpack(">29h", game.exe_bytes(0x0607120C + 58 * t, 58)) for t in range(18)]
+    defence = [tuple(game.exe_bytes(0x060733E6 + 29 * t, 29)) for t in range(18)]
+    return cost, defence
+
+
+def spells(game):
+    """(range, area or target kind, MP, on enemies, level) of the 26 spells and 6 summons (Langrisser II)."""
+    return [(*game.exe_bytes(0x06070ED8 + 4 * i, 4), game.exe_bytes(0x06075378 + i, 1)[0]) for i in range(32)]
+
+
+def class_changes(game):
+    """{unit: [(class, choice 1, choice 2 or 0xFF)]} for units 1 to 19 (Langrisser II)."""
+    out = {}
+    for unit in range(1, 20):
+        p = struct.unpack(">I", game.exe_bytes(0x0607527C + 4 * unit, 4))[0]
+        out[unit] = []
+        while (r := game.exe_bytes(p, 3))[0] != 0xFF:
+            out[unit].append(tuple(r))
+            p += 3
+    return out
 
 
 def unit_name(game, names, unit):
