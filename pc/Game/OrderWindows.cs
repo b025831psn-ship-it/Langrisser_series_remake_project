@@ -1,0 +1,147 @@
+using Godot;
+using Langrisser.Rules;
+
+namespace Langrisser.Game;
+
+/// <summary>
+/// The windows of the map as the original lays them out, in tiles of 8 dots on a screen of 40 x 28 tiles. A dot is as large
+/// as in the window frames, so the wide screen holds as many tiles across, but fewer down: windows move up by as much.
+/// </summary>
+public static class OrderWindows
+{
+    public const int Across = 40, LargeText = 64;
+    const int Dot = 5, Tile = Letters.Dots * Dot;
+    /// <summary>The rows of tiles that lie above the wide screen.</summary>
+    const float RowsAbove = 2.75f;
+
+    /// <summary>A window at a place of the original's screen, but never over the status bar.</summary>
+    public static void Place(Control window, int column, int row, int across, int down)
+    {
+        var screen = window.GetViewportRect().Size;
+        var size = new Vector2(across * Tile, down * Tile);
+        window.CustomMinimumSize = size;
+        window.Size = size;
+        window.Position = new Vector2(MathF.Round((screen.X - Across * Tile) / 2) + column * Tile,
+            Math.Max(0, Math.Min((row - RowsAbove) * Tile, screen.Y - StatusBar.Height - 10 - size.Y)));
+    }
+
+    /// <summary>A menu in large letters, a line every three tiles (0x0603956C and its like).</summary>
+    public static async Task<int> Ask(Windows windows, IReadOnlyList<string> lines, int column, int row, int across, int start = 0)
+    {
+        var menu = new Menu([.. lines.Select(l => new Choice(l))], "", start: start, large: true);
+        windows.AddChild(menu);
+        Place(menu, column, row, across, 3 * lines.Count + 1);
+        Sounds.Effect(Sounds.Opened);
+        int answer = await windows.AnswerOf(menu, lines[0]);
+        menu.QueueFree();
+        return answer;
+    }
+
+    /// <summary>A line of text along the bottom that waits for a button (0x060396C0 and its like). True if it was the one that takes back.</summary>
+    public static async Task<bool> Say(Windows windows, string text, WindowColour colour, int column, int across)
+    {
+        const int row = 17, down = 4;
+        var box = Skin.Panel(colour);
+        var label = Skin.Label(text, null, 48);
+        label.HorizontalAlignment = HorizontalAlignment.Center;
+        label.VerticalAlignment = VerticalAlignment.Center;
+        box.AddChild(label);
+        windows.AddChild(box);
+        Place(box, column, row, across, down);
+        Sounds.Effect(Sounds.Opened);
+        var reader = new Reader { AlsoCancel = true };
+        windows.AddChild(reader);
+        await reader.Done;
+        reader.QueueFree();
+        box.QueueFree();
+        return reader.Cancelled;
+    }
+}
+
+/// <summary>Portrait, name and all values of a commander (0x06038D04).</summary>
+public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Control
+{
+    public CommanderWindow() : this(null!, null!, null!) { }
+
+    const int Tile = 40, Across = 24, Down = 13;
+    readonly Texture2D _cells = Assets.Texture("screen/cells.png");
+    readonly PanelContainer _box = Skin.Panel(MapScene.SideOf(unit));
+    readonly Control _signs = new() { MouseFilter = MouseFilterEnum.Ignore };
+
+    public override void _Ready()
+    {
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        MouseFilter = MouseFilterEnum.Ignore;
+        AddChild(_box);
+        OrderWindows.Place(_box, 14, 4, Across, Down);
+        _signs.Position = _box.Position;
+        _signs.TextureFilter = TextureFilterEnum.Nearest;
+        _signs.Draw += Values;
+        AddChild(_signs);
+        const int side = 8;
+        var place = new Rect2(_box.Position - new Vector2(Tile, Tile), side * Tile, side * Tile);
+        Skin.AddPortrait(this, TalkWindow.PictureOf(battle.Save.Scenario, unit.Face << 8 | unit.SmallFace), place);
+    }
+
+    void Values()
+    {
+        var t = battle.Tables;
+        var leader = unit[0];
+        Write(texts.Name(unit.Id), 7, 1, OrderWindows.LargeText);
+        Write(texts.Class(leader.Class), 7, 3, OrderWindows.LargeText);
+        Write(texts.Troop(t.TroopType(leader.Class)), 8, 5, OrderWindows.LargeText);
+        Item(unit.Item1, 12);
+        Item(unit.Item2, 15);
+
+        var v = Combat.Values(battle, leader, new Cell(leader.X, leader.Y));
+        Signs(3, 7, Letters.Ink.Green, 10, 7);
+        Number(unit.Level, 6, 7);
+        StatusBar.DrawGauge(_signs, _cells, unit, t.ExpNeeded(leader.Class), new Vector2(10, 7) * Tile, Tile);
+        Signs(3, 8, Letters.Ink.Yellow, 1, 2);
+        Number(v.At, 6, 8);
+        Signs(10, 8, Letters.Ink.Green, 5, 6);
+        Number(unit.Mp, 13, 8);
+        Signs(15, 8, Letters.Ink.Green, Letters.Slash);
+        Number(unit.MaxMp, 16, 8);
+        Signs(3, 9, Letters.Ink.Yellow, 3, 4);
+        Number(v.Df, 6, 9);
+        Signs(10, 9, Letters.Ink.Green, 5, 7);
+        Number(unit.Move + t.ItemEffect(unit, 2) + (unit.Status.HasFlag(UnitStatus.Quick) ? 3 : 0), 13, 9);
+        Write("지휘 범위", 3, 10, Skin.TextSize);
+        Write("수정치", 10, 10, Skin.TextSize);
+        int range = (unit.CommandRange != 0 ? unit.CommandRange + 1 : 0) + t.ItemEffect(unit, 3);
+        Number(Math.Max(0, range - 1), 6, 11);
+        Signs(10, 11, Letters.Ink.Yellow, 1);
+        Signs(11, 11, Letters.Ink.Green, Letters.Plus);
+        Number(unit.ABonus + t.ItemEffect(unit, 4), 12, 11, zeros: true);
+        Signs(15, 11, Letters.Ink.Yellow, 3);
+        Signs(16, 11, Letters.Ink.Green, Letters.Plus);
+        Number(unit.DBonus + t.ItemEffect(unit, 5), 17, 11, zeros: true);
+    }
+
+    void Signs(int x, int y, Letters.Ink ink, params int[] tiles)
+    {
+        for (int i = 0; i < tiles.Length; i++)
+            Letters.Draw(_signs, tiles[i], new Vector2(x + i, y) * Tile, Tile, ink);
+    }
+
+    void Number(int n, int x, int y, bool zeros = false)
+    {
+        if (n >= 10 || zeros)
+            Signs(x, y, Letters.Ink.Green, Letters.Digits + n / 10 % 10);
+        Signs(x + 1, y, Letters.Ink.Green, Letters.Digits + n % 10);
+    }
+
+    void Write(string text, int x, int y, int size)
+    {
+        var at = new Vector2(x, y) * Tile + new Vector2(0, size * .84f + 2);
+        _signs.DrawString(Skin.Font, at + new Vector2(2, 2), text, fontSize: size, modulate: Colors.Black);
+        _signs.DrawString(Skin.Font, at, text, fontSize: size);
+    }
+
+    void Item(int item, int x)
+    {
+        if (item != 0)
+            _signs.DrawTextureRect(Assets.Texture($"icons/{item - 1:D2}.png"), new Rect2(new Vector2(x, 5) * Tile, 2 * Tile, 2 * Tile), false);
+    }
+}

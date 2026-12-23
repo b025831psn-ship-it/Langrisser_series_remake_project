@@ -9,7 +9,7 @@ namespace Langrisser.Game;
 public partial class Sounds : Node
 {
     // effects, as named in the original's test menu
-    public const int Choose = 1, Decide = 2, Cancel = 3, Mistake = 6, Fallen = 11, Blade = 12, Arrow = 13, Shout = 17, Counted = 33, Appearing = 46;
+    public const int Opened = 0, Choose = 1, Decide = 2, Cancel = 3, Mistake = 6, Fallen = 11, Blade = 12, Arrow = 13, Shout = 17, Counted = 33, Appearing = 46;
     // pieces of music that belong to no scenario
     public const int MusicSettled = 0, MusicPreparation = 21, MusicStory = 22, MusicCleared = 31, MusicTitle = 33;
     const int NoVoice = 65535, MostEffects = 10;
