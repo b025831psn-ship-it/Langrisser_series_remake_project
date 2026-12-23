@@ -22,7 +22,7 @@ for n,i in enumerate(B[1:],1):
     q=bytes.fromhex(E[j-1]['raw']);aibits=1
     for u in G.u:
         if q[104*u.i+76]!=u.ai:print('  event changed ai of',u.i,hex(u.ai),hex(q[104*u.i+76]))
-    G.late={u:q[104*u+76] for u in range(20)}
+    G.light=True;G.late={u:q[104*u+76] for u in range(20)}
     G.rest=any(e['k']=='order4' and e['me']==me for e in E[i:j])
     try:G.act(G.u[me])
     except Exception as x:G.log.append(repr(x))
