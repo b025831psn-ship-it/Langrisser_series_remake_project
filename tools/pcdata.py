@@ -149,7 +149,7 @@ def original(files, out):
     for number, entry in enumerate(entries, 1):
         if not entry or len(entry) < 8:
             continue
-        if not 0 < struct.unpack_from(">I", entry)[0] <= 32:
+        if struct.unpack_from(">I", entry)[0] % 4 or not 0 < struct.unpack_from(">I", entry)[0] <= 256:
             continue                                                  # padding, not a scenario
         s = lg.Scenario(entry)
         sections = []

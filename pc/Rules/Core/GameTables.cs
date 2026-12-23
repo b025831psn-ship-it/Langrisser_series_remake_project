@@ -36,6 +36,22 @@ public sealed class GameTables
     public int ClassDf(int id) => Class(id, 5);
     public int ClassMove(int id) => Class(id, 6);
 
+    /// <summary>The number the game shows for a scenario, 1 to 21 (0x06073033). Chapter 21 is the last of every route.</summary>
+    public int Chapter(int scenario) => U8(0x06073033 + scenario);
+    public const int LastChapter = 21;
+    /// <summary>What a hero adds to A, D and movement of his class (0x06070F90).</summary>
+    public (int A, int D, int Move) HeroBonus(int id)
+    {
+        int a = 0x06070F90 + 4 * (id - 1);
+        return SaveData.IsHero(id) ? (U8(a), U8(a + 1), U8(a + 2)) : (0, 0, 0);
+    }
+    /// <summary>A spell's row of four bytes at 0x06070ED8: range, area or kind of target, MP, side it is meant for.</summary>
+    public (int Range, int Area, int Mp, int For) Spell(int id)
+    {
+        int a = 0x06070ED8 + 4 * id;
+        return (U8(a), U8(a + 1), U8(a + 2), U8(a + 3));
+    }
+
     /// <summary>Movement points to enter a terrain (0x0607120C); -1 = not possible.</summary>
     public int MoveCost(int troopType, int terrain) => S16(0x0607120C + 2 * (29 * troopType + terrain));
     /// <summary>Percent by which a terrain lowers the enemy's hits (0x060733E6).</summary>
