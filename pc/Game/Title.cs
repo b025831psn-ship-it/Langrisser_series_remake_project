@@ -25,7 +25,7 @@ public sealed class Title(Control screen, Texts texts)
         var size = screen.GetViewportRect().Size;
         int answer;
         do
-            answer = await windows.Ask($"시험판 2   시나리오 1 「{texts.Title(1)}」", [new("시작"), new("끝내기")], mayCancel: false,
+            answer = await windows.Ask($"시험판 3   시나리오 1 「{texts.Title(1)}」", [new("시작"), new("끝내기")], mayCancel: false,
                 near: new Vector2(size.X * .62f, size.Y * .55f));
         while (answer < 0);
         back.QueueFree();
