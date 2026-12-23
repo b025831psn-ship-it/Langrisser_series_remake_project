@@ -74,8 +74,10 @@ public sealed class MapScene(Battle battle, Figures figures)
     public bool MenuOpen { get; set; }
     /// <summary>The story hides the cursor now and then.</summary>
     public bool CursorHidden { get; set; }
-    public bool ShowsCursor => Cursor != null && !MenuOpen && !CursorHidden;
-    public bool ShowsRange => Led is { OnMap: true } && !Story && !MenuOpen && Struck == null;
+    /// <summary>A spell is seen: the original takes HP, sides, cursor and command range away.</summary>
+    public bool Casting { get; set; }
+    public bool ShowsCursor => Cursor != null && !MenuOpen && !CursorHidden && !Casting;
+    public bool ShowsRange => Led is { OnMap: true } && !Story && !MenuOpen && !Casting;
 
     /// <summary>Counts up when <see cref="Open"/> or <see cref="Struck"/> changes.</summary>
     public int LayerVersion { get; private set; }

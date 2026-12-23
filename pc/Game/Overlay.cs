@@ -14,8 +14,6 @@ public partial class Overlay(MapScene scene, Func<IMapView> view) : Control
     public sealed record Sprite(Texture2D Picture, Vector2 Cell, Vector2 Corner);
 
     public List<Sprite> Sprites { get; } = [];
-    /// <summary>In the original HP and sides disappear while a spell is seen.</summary>
-    public bool NoBadges { get; set; }
     readonly Texture2D _cursor = Assets.Texture("screen/cursor.png");
     double _time;
 
@@ -37,7 +35,7 @@ public partial class Overlay(MapScene scene, Func<IMapView> view) : Control
     {
         var map = view();
         var seen = GetViewportRect().Grow(100);
-        if (!scene.Story && !NoBadges)
+        if (!scene.Story && !scene.Casting)
             foreach (var m in scene.Visible)
                 if (scene.PoseOf(m).Cell == null && seen.HasPoint(map.PointOf(scene.PlaceOf(m))))
                     Signs(map, m);
