@@ -33,6 +33,7 @@ SIDES = {0xF0: "아군 지휘관", 0xF1: "아군 유닛", 0xF2: "적 지휘관",
 PHASES = {1: "아군", 2: "우군", 4: "적군"}
 FIELDS = {3: "HP", 72: "장비", 74: "마법 내성", 75: "행동 유형", 83: "AT", 84: "DF", 86: "MP", 77: "소속", 78: "AI 공격 목표",
           79: "AI 목표 x", 80: "AI 목표 y", 81: "AI 상대 유닛", 82: "AI 거리", 88: "마법 확률", 89: "레벨"}
+RECORD = {1: "클래스", 2: "MP", 4: "AT", 5: "DF", 6: "고용 가능한 용병 수", 7: "A 수정", 8: "D 수정", 9: "이동력"}
 FACING = {0xF4: "아래", 0xF5: "위", 0xF6: "왼쪽", 0xF7: "오른쪽"}
 
 
@@ -88,7 +89,12 @@ class Printer:
         self.game = game
         self.names = [lg.decode_text(s) for s in blocks[1]]
         self.items = [lg.decode_text(s) for s in blocks[2]]
+        self.classes = [lg.decode_text(s, blocks[4], blocks[1]) for s in blocks[3][lg.CLASS_NAME_BASE:]]
+        self.spells = [lg.decode_text(s) for s in blocks[0][lg.SPELL_NAME_BASE:]]
         self.lines = [lg.decode_text(s, blocks[4], blocks[1]) for s in blocks[5]]
+
+    def klass(self, n):
+        return f"{self.classes[n]}#{n:02X}"
 
     def unit(self, n):
         if n == CURRENT:
@@ -240,7 +246,15 @@ class Printer:
         if op == 0x45:
             return f"되살리기 {u(a[0])}"
         if op == 0x4A:
-            return f"주인공 기록 +{a[0]} 에 {a[1]} 더하기"
+            return f"주인공 {RECORD.get(a[0], a[0])} {a[1] - 256 if a[1] > 127 else a[1]:+}"
+        if op == 0x49:
+            return f"주인공 {RECORD.get(a[0], a[0])} = {self.klass(a[1]) if a[0] == 1 else a[1]}"
+        if op == 0x4B:
+            return f"주인공이 고용할 수 있는 용병 추가 {self.klass(a[0])}"
+        if op == 0x4C:
+            return f"주인공이 배운 마법 추가 {self.spells[a[0]]}"
+        if op == 0x48:
+            return f"질문 화면 {a[0]}"
         if op == 0x4E:
             return f"돈 +{u16(a, 0) * 10}P"
         return {0x2D: "홀리 로드 거두기", 0x2F: "다리 무너뜨리기", 0x31: "랑그릿사 봉인 풀기", 0x35: "기억한 자리로 되돌리기",
@@ -275,7 +289,9 @@ def main():
         game = lg.Game(root, n)
         os.makedirs(f"{out}/lang{n}", exist_ok=True)
         done, failed = 0, []
-        for i, x in enumerate(lg.archive(game.file("SCEN.DAT"))[:lg.SCENARIOS[n]]):
+        entries = list(enumerate(lg.archive(game.file("SCEN.DAT"))))
+        # part II: entry 98 holds the opening questions, 100 to 106 are scenes that are only watched
+        for i, x in entries[:lg.SCENARIOS[n]] + (entries[98:99] + entries[100:107] if n == 2 else []):
             sc = lg.Scenario(x)
             try:
                 text = listing(game, sc.unpack(0), sc.text())
