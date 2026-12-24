@@ -66,6 +66,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
             yield break;
         var before = battle.Units.SelectMany(u => u.All).ToDictionary(m => m, m => m.Hp);
         var healed = Turns.Start(battle, sides);
+        battle.Cells.Renew();
         if (healed.Count > 0)
             yield return new Recovered(healed, [.. healed.Select(m => before[m])]);
         foreach (var show in Settle())
@@ -125,6 +126,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     /// <summary>A move without an attack is confirmed.</summary>
     public IEnumerable<Show> Stay(Member m)
     {
+        battle.Cells.RenewSides();
         m.Set(MemberState.Acted);
         Cursor.MoveTo(m);
         Cursor.ShowRange(m.Unit);

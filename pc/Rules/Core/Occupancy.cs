@@ -147,6 +147,19 @@ public sealed class Occupancy
         RefreshSides();
     }
 
+    /// <summary>
+    /// The original writes both tables anew when a side begins (end of 0x06022C24) and around every spell: whoever was
+    /// overwritten by somebody passing in an event is entered again, and the mark 15 of a walk gives way to the side.
+    /// </summary>
+    internal void Renew()
+    {
+        Follow();
+        Refresh();
+    }
+
+    /// <summary>0x06020918: the sides alone, when the player begins to move somebody.</summary>
+    internal void RenewSides() => UnmarkEscorted();
+
     /// <summary>The present places count as entered in the tables.</summary>
     public void Remember()
     {
