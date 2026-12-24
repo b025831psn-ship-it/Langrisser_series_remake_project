@@ -191,23 +191,30 @@ public static partial class Spells
     public static List<Member> Reached(Battle battle, int spell, Member caster, Cell at)
     {
         var row = battle.Tables.Spell(spell);
-        var hit = HasRadius(row.Area) ? WithinRadius(battle, at, Radius(battle, spell, caster)) : Aimed(battle, row.Area, caster, at);
+        battle.Cells.Follow();
+        var marked = HasRadius(row.Area) ? WithinRadius(battle, at, Radius(battle, spell, caster)) : Aimed(battle, row.Area, caster, at);
         bool forFriends = row.For == 0;
-        return hit.Where(m => m.Unit.AlliedWith(caster.Unit) == forFriends
-                && !(row.For == 1 && Ai.Leader(battle, m.Unit) != null) && Movement.Playable(battle, Combat.Of(m)))
-            .OrderByDescending(m => m.Y * battle.Ground.Width + m.X).ToList();
+        // 0x06019214 goes over the marked cells and asks the tables who is there: a mark left behind counts like the figure
+        return marked.OrderByDescending(c => c.Y).ThenByDescending(c => c.X).Select(battle.Cells.Found).OfType<Member>()
+            .Where(m => m.Unit.AlliedWith(caster.Unit) == forFriends && !(row.For == 1 && Ai.Leader(battle, m.Unit) != null)).ToList();
     }
 
-    static IEnumerable<Member> WithinRadius(Battle battle, Cell at, int radius) =>
-        battle.Units.Where(u => u.OnMap).SelectMany(u => u.All).Where(m => m.Alive && Combat.Of(m).Distance(at) <= radius);
-
-    static IEnumerable<Member> Aimed(Battle battle, int kind, Member caster, Cell at)
+    static IEnumerable<Cell> WithinRadius(Battle battle, Cell at, int radius)
     {
-        if (battle.At(at) is not { } m || m.Unit.AlliedWith(caster.Unit) != kind is OwnCommander or OwnUnit)
+        for (int y = Math.Max(1, at.Y - radius); y <= Math.Min(battle.Ground.Height - 2, at.Y + radius); y++)
+            for (int x = Math.Max(1, at.X - radius); x <= Math.Min(battle.Ground.Width - 2, at.X + radius); x++)
+                if (new Cell(x, y).Distance(at) <= radius)
+                    yield return new Cell(x, y);
+    }
+
+    /// <summary>0x06017D04: the cells of whoever is aimed at.</summary>
+    static IEnumerable<Cell> Aimed(Battle battle, int kind, Member caster, Cell at)
+    {
+        if (battle.Cells.Found(at) is not { } m || m.Unit.AlliedWith(caster.Unit) != kind is OwnCommander or OwnUnit)
             return [];
         if (kind is OwnCommander or EnemyCommander && !m.IsCommander || kind == EnemyCaster && !CanCast(m))
             return [];
-        return kind is OwnUnit or EnemyUnit ? m.Unit.All.Where(x => x.Alive) : [m];
+        return (kind is OwnUnit or EnemyUnit ? m.Unit.All.Where(x => x.Alive) : [m]).Select(Combat.Of).Distinct();
     }
 
     // ------------------------------------------------------------ the whole cast
@@ -230,7 +237,7 @@ public static partial class Spells
     {
         var targets = Reached(battle, spell, caster, at);
         var broken = BreakGround(battle, spell, caster, at);
-        battle.Cells.UnmarkEscorted();
+        battle.Cells.Renew();
         int exp = 0, kills = 0;
         var hits = new List<SpellHit>();
         foreach (var m in targets)
@@ -238,13 +245,20 @@ public static partial class Spells
             int before = m.Hp;
             var states = (m.State, m.Unit.Status, m.Unit.Side);
             int worth = Apply(battle, spell, caster, m, out bool fell);
+            if (spell == TurnUndead && fell)
+                battle.Cells.Leave(m);                      // 0x060185CC writes the same mark as a teleport
             exp = fell ? Math.Min(255, exp + worth) : exp + worth & 255;
             kills += fell ? 1 : 0;
             hits.Add(new SpellHit(m, before, m.Hp, before != m.Hp || states != (m.State, m.Unit.Status, m.Unit.Side)));
         }
         if (spell == TurnUndead && !byPlayer)
+        {
             foreach (var m in battle.Units.SelectMany(u => u.All).Where(m => m.Hp == 0))
                 m.Set(MemberState.Fallen);
+            battle.Cells.Rebuild();
+            battle.Cursor.ClearRange();
+        }
+        battle.Cells.Renew();
         Pay(caster, battle.Tables.Spell(spell).Mp);
         caster.Set(MemberState.Acted);
         if (byPlayer || battle.Fixes[Fixes.FriendSpellReward] && (caster.Unit.HomeSide & 1) != 0)

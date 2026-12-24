@@ -43,6 +43,8 @@ public sealed class MapCursor(Battle battle)
         _range.Clear();
         _range.UnionWith(c._range);
         battle.Cells.WayMarks = [.. other.Cells.WayMarks];
+        battle.Cells.LeftMarks.Clear();
+        battle.Cells.LeftMarks.UnionWith(other.Cells.LeftMarks);
     }
 
     int Owner()
@@ -119,6 +121,9 @@ public sealed class MapCursor(Battle battle)
 
     /// <summary>The player chooses a unit, or (null) opens the menu of the map.</summary>
     internal void Choose(Unit? unit) => _chosen = unit != null ? Array.IndexOf(battle.Units, unit) : _focus;
+
+    /// <summary>0x06017A1C, when a commander falls, until the next range is shown.</summary>
+    internal void ClearRange() => _range.Clear();
 
     internal void ShowRange(Unit u) => ShowRange(Array.IndexOf(battle.Units, u));
     /// <summary>0x060381D0, after a fight.</summary>

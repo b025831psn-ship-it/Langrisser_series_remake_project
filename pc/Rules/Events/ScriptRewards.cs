@@ -75,6 +75,7 @@ public sealed partial class ScenarioEvents
         if (Battle.Find(id) is not { } u)
             yield break;
         State.Acting = u[0];
+        Battle.CommanderTakesOver = true;
         for (int left = amount + u.Exp; left > 0;)
         {
             u.Exp = Math.Min(left, 255);
@@ -141,6 +142,7 @@ public sealed partial class ScenarioEvents
         if (Battle.Find(attacker) is not { } a || Battle.Find(defender) is not { } d)
             yield break;            // the original would crash
         SetActing(a[0], d[0]);
+        Battle.CommanderTakesOver = true;
         var fight = new EventFight(a[0], d[0]);
         yield return fight;
         (a[0].Hp, d[0].Hp) = fight.HpAfter;
@@ -164,6 +166,7 @@ public sealed partial class ScenarioEvents
         if (caster == null)
             return [];
         State.Target = State.Target?.Unit[0];
+        Battle.CommanderTakesOver = true;
         var hit = MembersHit(spell, caster, target).ToList();
         foreach (var m in hit)
             m.Hp -= Spells.Damage(Battle, spell, caster[0], m);
