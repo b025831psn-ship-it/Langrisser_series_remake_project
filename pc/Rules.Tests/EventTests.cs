@@ -52,6 +52,7 @@ public sealed class EventCaseResults
             case CaseKind.Check:
                 return events.Check((EventRequests)c.Arguments[0]);
             case CaseKind.Command:
+                battle.Cursor.InEvent = true;
                 return events.Run(ScriptAddress);
             case CaseKind.Levels:
                 return Growth.LevelUps(battle);

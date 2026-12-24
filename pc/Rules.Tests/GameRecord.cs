@@ -55,7 +55,7 @@ sealed class GameRecord
             return;
         var g = _battle.Ground;
         var all = Enumerable.Range(0, g.Width * g.Height).Select(i => new Cell(i % g.Width, i / g.Width)).ToList();
-        Lines.Add($"marks {Array.IndexOf(_battle.Units, u)} cursor {_battle.Cursor.At.X},{_battle.Cursor.At.Y}");
+        Lines.Add($"marks {Array.IndexOf(_battle.Units, u)} cursor {_battle.Cursor.At.X},{_battle.Cursor.At.Y} view {_battle.Cursor.View.X},{_battle.Cursor.View.Y}");
         _battle.Cells.Follow();
         Lines.Add($"sides {string.Join(' ', all.Where(c => _battle.Cells.Side[_battle.Cells.Index(c.X, c.Y)] != 0 || _battle.Cells.Owner[_battle.Cells.Index(c.X, c.Y)] != 255).Select(c => $"{c.X},{c.Y}:{_battle.Cells.Owner[_battle.Cells.Index(c.X, c.Y)]}.{_battle.Cells.Slot[_battle.Cells.Index(c.X, c.Y)]}.{_battle.Cells.Side[_battle.Cells.Index(c.X, c.Y)]}"))}".TrimEnd());
         Lines.Add($"range {string.Join(' ', all.Where(_battle.Cursor.Range.Contains).Select(c => $"{c.X},{c.Y}"))}".TrimEnd());

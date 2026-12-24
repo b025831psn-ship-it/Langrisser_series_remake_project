@@ -31,7 +31,7 @@ class World:
     def __init__(s,units,save,e,placed,W,H,tile,terrain,owner,member,side,attr,layout,ask,change_map=None):
         s.u,s.save,s.e,s.placed,s.W,s.H,s.tile,s.ter,s.owner,s.member,s.side,s.attr,s.layout,s.ask,s.change_map=units,save,e,placed,W,H,tile,terrain,owner,member,side,attr,layout,ask,change_map
         s.trigger=s.cur=s.target=None;s.cur_m=s.target_m=0;s.phase=1;s.start=False;s.hidden=None;s.end=s.next=0;s.rng=0
-        s.first=[(0,0)]*20;s.kept=[];s.stack=[];s.counter=0;s.view=(0,0);s.seen=set();s.turned=set();s.fired=[]
+        s.first=[(0,0)]*20;s.kept=[];s.stack=[];s.counter=0;s.view=(0,0);s.seen=set();s.turned=set();s.fired=[];s.follows=True
         s.table=ev.conditions(e)
         for z in(owner,member,side,tile,terrain):z.append(0)      # one spare cell for places outside the map, see cell()
     # --- access
@@ -331,6 +331,7 @@ class World:
     def op_3e(s,a):
         i=s.find(a[0])
         if i is not None:s.face(i,a[1])
+    def op_3d(s,a):s.follows=bool(a[0])
     def op_3f(s,a):
         i=s.find(a[0])
         if i is None:return
@@ -434,6 +435,7 @@ class World:
     def appear(s,j,x,y,shown):
         """0x06027DEC and 0x060464E8, part of the scene: the commander near x,y, everybody around the cursor, which is on him.
         shown: the unit whose picture appears, the one that vanished before"""
+        if not s.follows:raise Undefined('the cursor does not follow (command 3D)')
         s.put_down(j,0,x,y);s.side[s.cell(*s.pos(j))]=0
         s.settle(j,*s.pos(j),0);s.refresh()
         for k in range(8 if shown is not None else 0):

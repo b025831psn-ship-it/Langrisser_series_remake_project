@@ -157,13 +157,16 @@ public static partial class Spells
             }
         }
 
-        /// <summary>The original looks for "thunder on water" on the cell of the cursor, which is on the caster, not on the target.</summary>
+        /// <summary>
+        /// The original looks for "thunder on water" on the cell where the last spell stopped counting (0x06093DFC), which is
+        /// just before the map: the computer never expects the bonus.
+        /// </summary>
         int ExpectedDamage(int spell, Member m)
         {
             int resistance = Resistance(battle, m);
             if (resistance >= 100)
                 return 0;
-            int bonus = PlaceBonus(battle, spell, spell == Thunder ? _caster : m);
+            int bonus = spell == Thunder ? 0 : PlaceBonus(battle, spell, m);
             return Math.Min(m.Hp, Math.Max(1, Power(battle, spell, u) * (100 - resistance) / 100 + bonus + DamageItemBonus(battle, _caster, m)));
         }
 

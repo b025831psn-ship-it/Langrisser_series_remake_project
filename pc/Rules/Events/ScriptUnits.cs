@@ -274,7 +274,7 @@ public sealed partial class ScenarioEvents
             State.SceneFrom = State.SceneTo = Battle.Cursor.At;
             AppearAt(target, c.Cell(4), target);
         }
-        else if (kind == TeleportKind.ShowOnly)
+        else if (kind == TeleportKind.Move)
         {
             Battle.Cursor.MoveInside(caster);
             State.SceneFrom = State.SceneTo = Combat.Of(caster[0]);
