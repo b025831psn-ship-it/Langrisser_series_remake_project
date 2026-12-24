@@ -32,9 +32,9 @@ public sealed partial class Texts
     }
 
     public string System(int n) => _common.GetValueOrDefault(("system", n), "");
-    /// <summary>The letter at the end tells apart classes of the same name; the game does not show it.</summary>
+    /// <summary>The letters at the end tell apart classes of the same name; the game does not show them (its own names are at 0x06072674).</summary>
     public string Class(int n) =>
-        _common.GetValueOrDefault(("sound_test_and_classes", FirstClass + n), $"병종 {n}").TrimEnd('N', 'G', 'T', 'C');
+        _common.GetValueOrDefault(("sound_test_and_classes", FirstClass + n), $"병종 {n}").TrimEnd([.. "ABCDEFGHIJKLMNOPQRSTUVWXYZ"]);
     public string Item(int n) => _common.GetValueOrDefault(("items", n - 1), $"물건 {n}");
     /// <summary>Three lines: what a thing is and what it does.</summary>
     public string About(int item) =>
@@ -93,8 +93,12 @@ public sealed partial class Texts
     {
         var rows = Rows(File.ReadAllText(file, Encoding.UTF8)).ToList();
         int block = rows[0].IndexOf("block"), index = rows[0].IndexOf("index"), text = rows[0].IndexOf(column);
-        return rows.Skip(1).Where(r => r.Count > text).ToDictionary(r => (r[block], int.Parse(r[index])), r => r[text]);
+        return rows.Skip(1).Where(r => r.Count > text).ToDictionary(r => (r[block], int.Parse(r[index])), r => Points().Replace(r[text], "· ").Replace('・', '·'));
     }
+
+    /// <summary>The Japanese point is not in the font; at the beginning of a line it stands before an item of a list.</summary>
+    [GeneratedRegex(@"(?<=^|\n|\]|\s)・")]
+    private static partial Regex Points();
 
     static IEnumerable<List<string>> Rows(string csv)
     {
