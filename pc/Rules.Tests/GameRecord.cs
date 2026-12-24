@@ -33,6 +33,8 @@ sealed class GameRecord
     /// <summary>LANG_GROUND=1 writes down the map as well, here and in check_game.py: "ground" and a sum over tiles and terrain.</summary>
     static readonly bool WithGround = Environment.GetEnvironmentVariable("LANG_GROUND") != null;
 
+    static string Odds(FightSide side) => $"{side.Hit} {side.Base} {(side.CanStrike ? 1 : 0)}";
+
     void WriteState()
     {
         if (WithGround)
@@ -298,13 +300,18 @@ sealed class GameRecord
                 break;
             case FightScene f:
                 Lines.Add($"fight {Name(f.Attacker)} {Name(f.Defender)} hp {f.Attacker.Hp} {f.Defender.Hp} rng {_battle.Rng.Value:X4}");
+                if (WithGround)
+                    Lines.Add($"odds {Odds(f.Fight.Attacker.Side)} {Odds(f.Fight.Defender.Side)}");
                 break;
             case FightResultShown f:
                 Lines.Add($"result hp {f.Attacker.Hp} {f.Defender.Hp} rng {_battle.Rng.Value:X4}");
                 break;
             case EventFight f:
                 Lines.Add($"fight {Name(f.Attacker)} {Name(f.Defender)} hp {f.Attacker.Hp} {f.Defender.Hp} rng {_battle.Rng.Value:X4}");
-                var result = Combat.Begin(_battle, f.Attacker, f.Defender, animation: true).Play();
+                var fight = Combat.Begin(_battle, f.Attacker, f.Defender, animation: true);
+                if (WithGround)
+                    Lines.Add($"odds {Odds(fight.Attacker.Side)} {Odds(fight.Defender.Side)}");
+                var result = fight.Play();
                 f.HpAfter = (Math.Max(0, f.Attacker.Hp - result.AttackerLost), Math.Max(0, f.Defender.Hp - result.DefenderLost));
                 Lines.Add($"result hp {f.HpAfter.Attacker} {f.HpAfter.Defender} rng {_battle.Rng.Value:X4}");
                 break;

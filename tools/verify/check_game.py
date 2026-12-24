@@ -147,6 +147,7 @@ class Game:
             if s.fight and arg(0)==0xFFFFFFFF:s.fight[1]=rd(RNG,2)
             return 'go'
         if q==FIGHT_DONE:
+            if GROUND:s.say('odds',*(x for a in(0x0609F1A0,0x0609F1E0) for x in(struct.unpack('>h',rd(a+10,2))[0],r8(a+12),r8(a+8))))
             s.say('result hp',*(r8(r32(u)+8*r32(m)+3) for u,m in((CUR,MEMBER),(TARGET,TARGET_MEMBER))),'rng',s.fight[1].hex().upper());return 'go'
         if s.fight and q==s.fight[0]:wr(RNG,s.fight[1]);s.fight=None;s.mark([q],0);s.mark(IN_FIGHT,0);return 'go'
         if q==SPELL_SCENE:

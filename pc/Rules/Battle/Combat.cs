@@ -58,7 +58,7 @@ public static class Combat
         if (m.IsCommander)
         {
             var (attack, defence) = SpellBonus(u);
-            return (u.At + t.ItemEffect(u, 0) + attack, u.Df + t.ItemEffect(u, 1) + defence, 0, 0);
+            return (AsByte(battle, u.At + t.ItemEffect(u, 0) + attack), AsByte(battle, u.Df + t.ItemEffect(u, 1) + defence), 0, 0);
         }
         bool led = stands.Distance(new Cell(u[0].X, u[0].Y)) < CommandRange(battle, u);
         var (a, d) = led ? Bonus(battle, u) : (0, 0);
