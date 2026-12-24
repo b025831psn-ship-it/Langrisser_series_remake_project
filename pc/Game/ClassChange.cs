@@ -59,7 +59,7 @@ public partial class ClassChange(Battle battle, AskClass question, Figures figur
     // ------------------------------------------------------------ one class
 
     // tiles of the small letters
-    const int A = 1, T = 2, D = 3, F = 4, M = 5, P = 6, V = 7, Range = 0x30, RangeLetters = 5;
+    const int A = 1, T = 2, D = 3, F = 4, M = 5, P = 6, V = 7;
 
     /// <summary>0x060427F4. False: back to the list.</summary>
     async Task<bool> About(int cls)
@@ -67,15 +67,15 @@ public partial class ClassChange(Battle battle, AskClass question, Figures figur
         // this window is nearly as large as the whole screen, so its tiles are smaller than those of the others
         const int side = Sheet.Tile, column = 1, row = 3, across = 38, down = 19, face = 8;
         float left = (OrderWindows.Across * Side - OrderWindows.Across * side) / 2f / side;
-        var page = new Control();
+        float middle = MathF.Round((GetViewportRect().Size.X - OrderWindows.Across * Side) / 2) + left * side;
+        var page = new CanvasGroup { FitMargin = 40, ClearMargin = 40, Position = new Vector2(middle, 0) };
         AddChild(page);
-        page.Position = new Vector2(MathF.Round((GetViewportRect().Size.X - OrderWindows.Across * Side) / 2), 0);
-        var window = new Sheet(left + column, row, across, down, s => Describe(s, cls)) { Side = side };
-        var frame = new Sheet(left + column, row - 1, face, face, _ => { }) { Side = side };
-        page.AddChild(window);
-        page.AddChild(frame);
-        Skin.AddPortrait(page, TalkWindow.PictureOf(battle.Save.Scenario, Who.Face << 8 | Who.SmallFace),
-            new Rect2(frame.Position + Vector2.One * side / 2, Vector2.One * (face - 1) * side));
+        page.AddChild(new Sheet(column, row, across, down, s => Describe(s, cls)) { Side = side });
+        page.AddChild(new Sheet(column, row - 1, face, face, _ => { }) { Side = side });
+        var portrait = new Control { Position = page.Position };
+        AddChild(portrait);
+        Skin.AddPortrait(portrait, TalkWindow.PictureOf(battle.Save.Scenario, Who.Face << 8 | Who.SmallFace),
+            new Rect2(new Vector2(column + .5f, row - .5f) * side, Vector2.One * (face - 1) * side));
         Sounds.Effect(Sounds.Opened);
         var reader = new Reader { AlsoCancel = true };
         AddChild(reader);
@@ -84,6 +84,7 @@ public partial class ClassChange(Battle battle, AskClass question, Figures figur
         Sounds.Effect(on ? Sounds.Decide : Sounds.Cancel);
         reader.QueueFree();
         page.QueueFree();
+        portrait.QueueFree();
         return on;
     }
 
@@ -94,7 +95,7 @@ public partial class ClassChange(Battle battle, AskClass question, Figures figur
         s.Figure(figures.Icon(Who.Id, cls), 8, 1);
         s.Write(texts.Name(Who.Id), left, 1, colour: Skin.Yellow);
         s.Write(texts.Class(cls), left, 3);
-        s.Signs(27, 2, Letters.Ink.Green, [.. Enumerable.Range(Range, RangeLetters)]);
+        s.Write("지휘 범위", 27, 2, Sheet.Small);
         s.Number(t.Class(cls, 7), 33, 2);
 
         void Value(int column, int first, int second, Letters.Ink ink, int amount, bool plus = true)

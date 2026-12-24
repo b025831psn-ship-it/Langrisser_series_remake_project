@@ -35,6 +35,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             }
             return true;
         }
+        stage.Scene.PlacingOn = file.CellsAreFixed ? [] : file.StartCells;
         Bag.ReturnFromAbsent(Battle.Save, [.. _party.Select(u => u.Id)]);
         stage.Scene.MenuOpen = true;
         stage.View().Focus(new Vector2(file.StartCells[0].X + .5f, file.StartCells[0].Y + .5f));
@@ -67,6 +68,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             {
                 Shut();
                 await Leave();
+                stage.Scene.PlacingOn = [];
                 return true;
             }
             await SwingOver(work);

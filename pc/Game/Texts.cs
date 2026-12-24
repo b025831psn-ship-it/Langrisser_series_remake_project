@@ -23,7 +23,12 @@ public sealed partial class Texts
         _scenario = scenario <= ScenarioFile.AfterQuestions || File.Exists(file) ? Read(file, "ko") : [];
         // and so do the words of the scenes after the last chapter, whose own block of talk is empty (ScenarioFile.Text)
         if (after || scenario > ScenarioFile.AfterQuestions && !_scenario.Keys.Any(k => k.Block == "dialogue"))
-            _scenario = _scenario.Where(l => l.Key.Block == "objectives").ToDictionary(l => ("dialogue", l.Key.Index), l => l.Value);
+        {
+            foreach (var own in _scenario.Keys.Where(k => k.Block == "dialogue").ToList())
+                _scenario.Remove(own);
+            foreach (var (key, text) in _scenario.Where(l => l.Key.Block == "objectives").ToList())
+                _scenario[("dialogue", key.Index)] = text;
+        }
     }
 
     public string System(int n) => _common.GetValueOrDefault(("system", n), "");

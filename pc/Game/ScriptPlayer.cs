@@ -38,7 +38,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" or "learn" or "movie" or "finale" or "smash" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" or "learn" or "movie" or "finale" or "smash" or "last" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -109,6 +109,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "play": PlayRecords(rest); break;
                 case "event": PlayCommands(rest); break;
                 case "ending": ShowEnding(); break;
+                case "last": ShowLastPages((int)n[0], n.Length > 1 ? (int)n[1] : 0); break;
                 case "movie": ShowMovie((int)n[0]); break;
                 case "finale": ShowFinale((int)n[0], [.. n.Skip(1).Select(f => (int)f)]); break;
                 case "magic": await Magic(rest); break;
@@ -205,7 +206,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         GD.Print("event over");
     }
 
-    static Show[] RecordsOf(string name, Battle battle)
+    static IEnumerable<Show> RecordsOf(string name, Battle battle)
     {
         var (hero, enemy) = (battle.Units[0], battle.Units[10]);
         Member[] soldiers = [.. enemy.All.Where(m => m.Alive)];
@@ -218,10 +219,34 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
             "fall" => [new Fall(soldiers)],
             "enter" => [new Appear(hero, [.. hero.All.Skip(1).Where(m => m.Alive)])],
             "heal" => [new Recovered([.. hero.All.Where(m => m.Alive)], [.. hero.All.Where(m => m.Alive).Select(_ => 7)])],
+            "class" => NewClass(battle, hero),
+            "bag" => FullBag(battle),
             "clear" => [new ClearBanner()],
             "over" => [new GameOver()],
-            _ => [],
+            _ => new Show[0],
         };
+    }
+
+    /// <summary>Over whatever is there, the title too: the way through a battle would take long.</summary>
+    async void ShowLastPages(int ending, int skipped)
+    {
+        var tables = GameTables.Load(Assets.Original);
+        await LastPages.Show(game.Screen, tables, ScenarioStart.NewGame(tables), ending, skipped);
+        GD.Print("last pages over");
+    }
+
+    static IEnumerable<Show> NewClass(Battle battle, Unit hero)
+    {
+        hero.Level = Growth.MaxLevel;
+        return Growth.LevelUps(battle, hero);
+    }
+
+    static IEnumerable<Show> FullBag(Battle battle)
+    {
+        const int things = 30, gained = 5;
+        for (int i = 0; i < Bag.Size; i++)
+            battle.Save.Bag[i] = (1 + i % things, Bag.Nobody);
+        return Bag.Add(battle, gained);
     }
 
     async void ShowEnding()

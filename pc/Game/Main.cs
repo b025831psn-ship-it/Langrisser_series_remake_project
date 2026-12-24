@@ -219,7 +219,7 @@ public partial class Main : Node
             Sounds.Music(-1);
             TakeDown();
         }
-        // here follows Epilogue.Show(_screen, _tables, save, ending): what became of everybody, the staff, the last picture
+        await LastPages.Show(_screen, _tables, save, ending);
     }
 
     /// <summary>For checks: as if the scenario had just been won.</summary>
@@ -235,6 +235,7 @@ public partial class Main : Node
     internal Func<Director, TurnFlow, Task>? Autopilot { get; set; }
     internal TurnFlow? Flow { get; private set; }
     internal Theatre? Theatre => _theatre;
+    internal Control Screen => _screen;
 
     /// <param name="unattended">Nobody has to turn the pages.</param>
     Director Build(Battle battle, bool unattended = false)

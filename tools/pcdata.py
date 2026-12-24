@@ -98,6 +98,10 @@ def screen(files, out):
     picture(1, None, 16, [common]).save(f"{folder}/cells.png")
     bar = [t or None for t in game.exe_bytes(0x06071F14, 200)]
     picture(1, bar, 40, [common]).save(f"{folder}/bar.png")
+    # 0x06036F28: the frame under fights and the epilogue, 40 tiles wide
+    panel = decompress(lg.archive(game.file("MAP.DAT"))[5])[0]
+    panel = [t or None for t in struct.unpack(f">{(len(panel) - 2) // 2}H", panel[2:])]
+    picture(1, panel, 40, [common]).save(f"{folder}/fight_panel.png")
     picture(2, None, 16, [colours(0x0607075C)], 16).save(f"{folder}/cursor.png")
 
     # pictures that move over the map, side by side in one row each
@@ -126,7 +130,18 @@ def screen(files, out):
             large.paste(part, (glyph % 16 * 16 + quarter % 2 * 8, block * 64 + glyph // 16 * 16 + quarter // 2 * 8))
     large.save(f"{folder}/large_letters.png")
     save_letters(game, entries, common).save(f"{folder}/save_letters.png")
+    staff(game, out)
     return "letters, status bar, cursor, pictures over the map"
+
+
+def staff(game, out):
+    """0x06013678: the names of the staff, three entries of BG.DAT one below the other, 128 dots wide."""
+    entries = lg.archive(game.file("BG.DAT"))[68:71]
+    colours = [tuple((v >> s & 31) * 255 // 31 for s in (0, 5, 10)) for v in struct.unpack(">16H", entries[-1][:32])]
+    dots = [d for e in entries for b in e[32:32 + 0x20000] for d in (b >> 4, b & 15)]
+    image = Image.new("RGBA", (128, len(dots) // 128))
+    image.putdata([colours[d] + (255,) if d else (0, 0, 0, 0) for d in dots])
+    image.save(f"{out}/screen/staff.png")
 
 
 def save_letters(game, entries, common):
@@ -188,7 +203,8 @@ def art(files, out, source):
         shutil.copyfile(path, f"{out}/text/scenario{os.path.basename(path).split('_')[0]}.csv")
     shutil.copyfile(f"{source}/other-art/pictures/{TITLE_PICTURE}.png", f"{out}/title.png")
     os.makedirs(f"{out}/backdrops", exist_ok=True)
-    for name in ("00", "01", "02", "03", "04", "05", "13", "worldmap"):                  # behind the saved games and the settlement
+    # behind the saved games and the settlement, the last pages, "the end" and the portraits beside the staff
+    for name in ("00", "01", "02", "03", "04", "05", "13", "worldmap", "06", "07", "08", "09", *map(str, range(36, 68))):
         shutil.copyfile(f"{source}/other-art/pictures/{name}.png", f"{out}/backdrops/{name}.png")
     names = portrait_names(files, f"{source}/{dots}/png")
     with open(f"{out}/portraits/scenarios.json", "w") as f:

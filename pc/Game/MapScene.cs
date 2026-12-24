@@ -72,6 +72,8 @@ public sealed class MapScene(Battle battle, Figures figures)
     public IReadOnlyList<Cell> Secrets { get; set; } = [];
     /// <summary>0x0601AF20: start cells nobody has been given yet; a flag waves on each.</summary>
     public IReadOnlyList<Cell> Flags { get; set; } = [];
+    /// <summary>While the player places the commanders: the original does not count them as standing there yet (0x0601DED0).</summary>
+    public IReadOnlyList<Cell> PlacingOn { get; set; } = [];
     /// <summary>Pictures of data/screen/flags.png, one every 16 pictures.</summary>
     static readonly int[] Waving = [0, 1, 2, 1];
     public static int FlagPicture => Waving[Time.GetTicksMsec() * 60 / 1000 / 16 % 4];
@@ -105,7 +107,7 @@ public sealed class MapScene(Battle battle, Figures figures)
     /// <summary>What a spell adds to the colours of the ground, 1 being full brightness.</summary>
     public Vector3 Tint { get; set; }
     public bool ShowsCursor => Cursor != null && !MenuOpen && !CursorHidden && !Casting;
-    public bool ShowsRange => Led is { OnMap: true } && !Story && !CursorHidden && !MenuOpen && !Casting;
+    public bool ShowsRange => Led is { OnMap: true } && PlacingOn.Count == 0 && !Story && !CursorHidden && !MenuOpen && !Casting;
 
     /// <summary>Counts up when <see cref="Open"/> or <see cref="Struck"/> changes.</summary>
     public int LayerVersion { get; private set; }
