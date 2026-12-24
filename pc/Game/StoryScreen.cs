@@ -72,10 +72,10 @@ public partial class StoryScreen(Battle battle, int fromMap, Figures figures, Te
         Sounds.Music(Sounds.MusicStory);
         await Lighten(2);
         await Travel(Route.Of(battle.Tables, fromMap, battle.Save.Map));
-        await Pictures(76);
+        await Pictures(38);
         const float half = 124 / 255f;
         _shadow.Visible = true;
-        await Shadow(64, 0, half);
+        await Shadow(32, 0, half);
         await Heading();
         string number = Texts.Chapter(battle.Tables.Chapter(battle.Save.Scenario));
         var pages = texts.Pages("briefing", 1, number);
@@ -83,7 +83,7 @@ public partial class StoryScreen(Battle battle, int fromMap, Figures figures, Te
         float widest = pages.SelectMany(p => p.Split('\n')).Max(l => Skin.Font.GetStringSize(l, fontSize: LargeText).X) / Tile;
         foreach (var page in pages)
             await Tell(page, Math.Min(Left, (Across - widest) / 2));
-        await Shadow(32, .5f, 0);
+        await Shadow(17, .5f, 0);
         Sounds.EndMusic();
         await Darken(4);
         while (Sounds.MusicSounds && !Pace.Skipping)
@@ -96,31 +96,34 @@ public partial class StoryScreen(Battle battle, int fromMap, Figures figures, Te
         _shadow.Color = new Color(v, v, v);
     });
 
-    /// <summary>0x0601F3F8: the map moves two dots at a time, both ways at once; then somebody stands, goes and stands.</summary>
+    /// <summary>
+    /// 0x0601F3F8: the map moves two dots with every picture, both ways at once; then somebody stands, goes and stands. The
+    /// times were taken from the running original, whose wait of 2 is one picture.
+    /// </summary>
     async Task Travel(Route way)
     {
-        const int perStep = 2, stands = 120, walks = 128, rests = 32;
+        const int stands = 60, walks = 64, rests = 31, perFoot = 5, perFootStanding = 30;
         var from = new Vector2(0, MapTop);
         var far = (way.Map - from).Abs();
         int steps = (int)(Math.Max(far.X, far.Y) / 2);
-        await Over(steps * perStep, t => Scroll(new Vector2(Mathf.MoveToward(from.X, way.Map.X, (int)(t * steps) * 2),
+        await Over(steps, t => Scroll(new Vector2(Mathf.MoveToward(from.X, way.Map.X, (int)(t * steps) * 2),
             Mathf.MoveToward(from.Y, way.Map.Y, (int)(t * steps) * 2))));
         var off = way.To - way.From;
         bool goes = off != Vector2.Zero;
         _facing = !goes ? Facing.Down : Math.Abs(off.X) < Math.Abs(off.Y) ? off.Y > 0 ? Facing.Down : Facing.Up : off.X > 0 ? Facing.Right : Facing.Left;
-        await Stand(stands, slow: true);
+        await Stand(stands);
         await Over(walks, t =>
         {
-            _foot = (int)(t * walks / 10) % 2;
-            _hero = way.From + off * (int)(t * walks / 2) / (walks / 2);
+            _foot = (int)(t * walks / perFoot) % 2;
+            _hero = way.From + off * (int)(t * walks) / walks;
             _over.QueueRedraw();
         });
         _facing = Facing.Down;
-        await Stand(rests, slow: true);
+        await Stand(rests);
 
-        Task Stand(int pictures, bool slow) => Over(pictures, t =>
+        Task Stand(int pictures) => Over(pictures, t =>
         {
-            _foot = (int)(t * pictures / 60) % 2;
+            _foot = (int)(t * pictures / perFootStanding) % 2;
             _hero = _hero.X < -90 ? way.From : _hero;
             _over.QueueRedraw();
         });

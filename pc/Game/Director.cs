@@ -595,7 +595,7 @@ public partial class Director(Theatre stage) : Node
     async Task FightOnMap(FightScene f)
     {
         const int every = 16;                               // steps between two looks at the HP when nobody strikes
-        const double rest = 2 / 60.0;
+        const double rest = 1 / 60.0;
         var fight = f.Fight;
         FightSound? last = null;
         int lost = 0;

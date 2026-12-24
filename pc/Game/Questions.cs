@@ -13,8 +13,8 @@ public partial class Questions(GameTables tables) : Control
 
     const int Enlarge = 2, FaceX = 160, FaceY = 48, EyesX = 112, EyesY = 80, MouthY = 112;     // in the pictures' dots
     const int FrameWidth = 640, FrameHeight = 448;
-    /// <summary>The steps are the original's; how long one of its drawings took was not measured.</summary>
-    const double Drawing = 2 / 60.0;
+    /// <summary>The original draws her with every picture (timed while it ran).</summary>
+    const double Drawing = 1 / 60.0;
     static readonly int[] Steps = [0, 1, 2, 1];
 
     readonly TextureRect _face = new() { MouseFilter = MouseFilterEnum.Ignore };
