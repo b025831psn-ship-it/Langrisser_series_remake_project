@@ -183,7 +183,7 @@ class Game:
             if q==ASK:
                 l=s.lines.pop();w32(0x0609FEC8,s.answer());s.lines.append(l)
             return
-        if q==LEVEL:s.say('level',(arg(0)-UNITS)//104,r8(0x060A70F1),r8(0x060A70F2),r8(0x060A70F3),','.join(str(x) for x in rd(0x060A70F4,4) if x!=255));s.sub(HIDE_CURSOR);s.sub(SHOW_CURSOR);return
+        if q==LEVEL:s.say('level',(arg(0)-UNITS)//104,*(struct.unpack('b',rd(0x060A70F1+i,1))[0] for i in range(3)),','.join(str(x) for x in rd(0x060A70F4,4) if x!=255));s.sub(HIDE_CURSOR);s.sub(SHOW_CURSOR);return
         if q==ITEM:s.say('item',r32(0x0609FC40));s.sub(HIDE_CURSOR);return
         if q==CLASS:
             n=s.answer();a,b,c=rd(0x060A70F0,3);s.say('class',(arg(0)-UNITS)//104,*(x for x in(b,c) if x!=255));wr(0x060A70F0,bytes([n]));return

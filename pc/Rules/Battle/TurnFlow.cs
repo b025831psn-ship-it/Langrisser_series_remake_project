@@ -219,7 +219,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
             AimAt(attacker, defender);
         if (Over)
             yield break;
-        if (attacker.Unit.OnMap && defender.Unit.OnMap && attacker.Alive && defender.Alive)
+        if (battle.StillFights(attacker.Unit) && battle.StillFights(defender.Unit) && attacker.Alive && defender.Alive)
         {
             var left = battle.Fixes[Fixes.CounterAfterScene] ? (null, null) : (events.State.SceneFrom, events.State.SceneTo);
             var fight = Combat.Begin(battle, attacker, defender, FightScenes, left.Item1 ?? meantFrom, meantAt: left.Item2);
