@@ -71,6 +71,7 @@ public static class Placement
             {
                 battle.Cells.Put(m);
                 battle.Cells.WayMarks.Remove(new Cell(m.X, m.Y));
+                battle.Cells.LeftMarks.Remove(new Cell(m.X, m.Y));
             }
     }
 

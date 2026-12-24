@@ -40,10 +40,11 @@ public static class Summoning
         var (cls, mp) = Monster(battle.Tables, number);
         var m = u[Unit.Monster];
         battle.Cells.Follow();
-        if (m.Alive)
+        if (!m.Has(MemberState.Fallen))         // also if he never had one
         {
             m.State |= MemberState.Fallen;      // 0x06021CF4: the tables are made anew without the old one
             battle.Cells.Rebuild();
+            battle.Cursor.ClearRange();
         }
         (m.Class, m.State, m.Hp) = (cls, MemberState.Shown, 10);
         u.MonsterMp = battle.Tables.Class(cls, 10);

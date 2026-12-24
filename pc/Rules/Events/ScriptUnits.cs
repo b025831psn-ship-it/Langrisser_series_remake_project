@@ -280,24 +280,11 @@ public sealed partial class ScenarioEvents
         return [new Teleport(caster, target, kind)];
     }
 
-    /// <summary>
-    /// 0x060463AC: whoever the tables have on the cell is taken out of them with all his troops, after command 56 the
-    /// commander alone. The original writes F0 as the mark, so the computer takes the cells for ones of its way.
-    /// </summary>
+    /// <summary>0x060463AC: whoever the tables have on the cell; after command 56 the commander alone.</summary>
     void VanishFrom(int cell)
     {
-        var cells = Battle.Cells;
-        if (cells.Owner[cell] >= Battle.UnitCount)
-            return;                 // the original goes on with whatever lies behind the units
-        foreach (var m in Battle.Units[cells.Owner[cell]].All.Take(State.Hidden != null ? 1 : Unit.Members).Where(m => m.Alive))
-        {
-            int at = cells.Index(m);
-            if (cells.Owner[at] >= Battle.UnitCount)
-                continue;
-            Battle.Units[cells.Owner[at]][cells.Slot[at]].Set(MemberState.Shown, false);
-            cells.Empty(at);
-            cells.WayMarks.Add(new Cell(m.X, m.Y));
-        }
+        if (Battle.Cells.Owner[cell] < Battle.UnitCount)        // the original goes on with whatever lies behind the units
+            Battle.Cells.Vanish(Battle.Units[Battle.Cells.Owner[cell]], State.Hidden != null ? 1 : Unit.Members);
     }
 
     /// <summary>0x06027DEC, 0x060464E8: the commander comes to the nearest free cell and his living troops around the cursor.</summary>

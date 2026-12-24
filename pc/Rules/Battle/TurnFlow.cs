@@ -141,6 +141,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     public IEnumerable<Show> Send(Member caster, Unit sent, Cell to)
     {
         battle.Cells.Follow();
+        battle.Cells.Vanish(sent);
         ScenarioStart.TakeAway(battle, sent);
         Placement.SetDownUnit(battle, sent, to.X, to.Y);
         Placement.Enter(battle, sent);
