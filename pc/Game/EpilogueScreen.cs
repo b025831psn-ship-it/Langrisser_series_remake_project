@@ -88,16 +88,18 @@ public partial class EpilogueScreen(GameTables tables, SaveData save, int ending
         var panel = new OrnateFrame();
         AddChild(panel);
         base._Ready();
-        (panel.Position, panel.Size) = (_scene.PanelBox.Position, _scene.PanelBox.Size);
+        const float higher = 20;                // over the scene's lowest edge, where nobody stands
+        (panel.Position, panel.Size) = (_scene.PanelBox.Position - new Vector2(0, higher), _scene.PanelBox.Size + new Vector2(0, higher));
         AddChild(_face);
         AddChild(_told);
         AddChild(_dark);
         _dark.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        const float lines = 4;
-        float margin = OrnateFrame.Edge * panel.Dot;
-        float height = _scene.PanelBox.Size.Y - 2 * margin;
+        // four lines are the most there are; like everywhere in the PC version they keep a little away from the frame
+        const float lines = 4, room = 16;
+        float margin = OrnateFrame.Edge * panel.Dot + room;
+        float height = panel.Size.Y - 2 * margin;
         _told.AddThemeConstantOverride("line_spacing", (int)(height / lines - Skin.Font.GetHeight(OrderWindows.LargeText)));
-        _told.Position = new Vector2(5 * Side, _scene.PanelBox.Position.Y + margin);
+        _told.Position = new Vector2(5 * Side, panel.Position.Y + margin);
     }
 
     public async Task Run()
