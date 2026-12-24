@@ -47,6 +47,8 @@ public partial class StoryScreen(Battle battle, int fromMap, Figures figures, Te
     {
         base._Ready();
         _paper.Size = _over.Size = _shadow.Size = new Vector2(Across, Down) * Tile;
+        // a little larger than the paper that cuts it off, or a bright line stays at the edges on screens of other sizes
+        (_shadow.Position, _shadow.Size) = (-Vector2.One * Dot, _shadow.Size + 2 * Vector2.One * Dot);
         _shadow.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Sub };
         _shadow.Visible = false;
         AddChild(_paper);

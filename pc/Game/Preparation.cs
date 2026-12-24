@@ -52,7 +52,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             if (work == Sheet.Cancelled)
             {
                 // the original has no way back from here
-                if (await Sure(Texts, false, "제목으로 돌아가시겠습니까?", "고용과 구입은 없던 일이 됩니다."))
+                if (await Sure(Texts, false, "타이틀로 돌아가시겠습니까?", "고용과 구입은 없던 일이 됩니다."))
                 {
                     await Leave();
                     return false;

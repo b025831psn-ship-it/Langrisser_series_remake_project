@@ -83,7 +83,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "key": Press(Enum.Parse<Key>(rest)); break;
                 case "pad": Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = Enum.Parse<JoyButton>(rest), Pressed = true }); await Wait(.1);
                     Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = Enum.Parse<JoyButton>(rest) }); break;
-                case "look": game.View.Focus(new Vector2(n[0], n[1])); break;
+                case "look": game.View.Focus(new Vector2(n[0], n[1]), n.Length > 2); break;     // a third number: as far down as for somebody who talks
                 case "zoom": game.View.Zoom((int)n[0]); break;
                 case "over": Move(GetViewport().GetScreenTransform() * (game.View.PointOf(new Vector2(n[0], n[1])) - new Vector2(0, 8 * game.View.DotSize))); break;
                 case "line":

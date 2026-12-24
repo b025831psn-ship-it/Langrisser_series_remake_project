@@ -144,6 +144,7 @@ public partial class TalkWindow : Control
         _letters = _time = _lineWaits = 0;
         _lines = 0;
         (_eyes, _mouth) = (0, 0);
+        _next.Modulate = Colors.Transparent;            // not the last page's sign over the new, still empty one
         Place();
         Visible = true;
         _read = new TaskCompletionSource();

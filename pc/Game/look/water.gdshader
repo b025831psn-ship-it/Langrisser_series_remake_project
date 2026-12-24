@@ -26,7 +26,7 @@ void fragment() {
 		vec2 e = q + vec2(0.0, drop);
 		if (e.x < inner.x) e.x = 2.0 * inner.x - e.x; else if (e.x > inner.z) e.x = 2.0 * inner.z - e.x;
 		float d = texture(shore, e / area.zw).r * 2.0;            // cells from the bank
-		bool out_ = q.x < inner.x || q.x > inner.z || e.y < inner.y || e.y > inner.w;
+		bool out_ = q.x < inner.x || q.x > inner.z || e.y < inner.y || q.y > inner.w;
 		if (out_) d = 2.0;
 		float wob = (n(q * 3.0 + TIME * .25) - .5) * .16;
 		vec3 tone_ = max(tone.r, max(tone.g, tone.b)) < .012 ? max(tone, vec3(.002, .014, .020)) : tone;

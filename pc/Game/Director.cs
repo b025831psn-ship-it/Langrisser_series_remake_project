@@ -329,7 +329,7 @@ public partial class Director(Theatre stage) : Node
         var goal = new Vector2(to.X + .5f, to.Y + .5f + up / row);
         var off = goal - from;
         goal = view.Inside(goal, beyond: up > 0);
-        if (Math.Abs(off.X) <= comfort.X && Math.Abs(off.Y) <= comfort.Y)
+        if (Math.Abs(off.X) <= comfort.X && Math.Abs(off.Y) <= comfort.Y && (up > 0 || Seen(to)))
             goal = from;
         var start = Scene.Cursor ?? new Cell((int)from.X, (int)from.Y);
         int cells = Math.Max(Math.Abs(to.X - start.X), Math.Abs(to.Y - start.Y));
@@ -351,6 +351,8 @@ public partial class Director(Theatre stage) : Node
     /// <summary>Nobody sees anything: what is prepared behind it takes no time.</summary>
     bool Dark => stage.Curtain.Visible && stage.Curtain.Color == Colors.Black;
 
+    bool Seen(Cell c) => stage.View().Beyond(c, GetViewport().GetVisibleRect().Size).Length() < 1;
+
     /// <summary>The player's cursor jumps to somebody.</summary>
     public Task CursorTo(Cell to) => GoTo(to, Comfort, rest: 0);
 
@@ -360,7 +362,7 @@ public partial class Director(Theatre stage) : Node
             return;
         var (from, goal) = (stage.View().Center, new Vector2(c.X + .5f, c.Y + .5f));
         var off = goal - from;
-        if (!always && Math.Abs(off.X) <= Comfort.X && Math.Abs(off.Y) <= Comfort.Y)
+        if (!always && Math.Abs(off.X) <= Comfort.X && Math.Abs(off.Y) <= Comfort.Y && Seen(c))
             return;
         double time = Dark ? 0 : Math.Clamp(off.Length() * .025, .12, .5);
         await Animate(time, t => stage.View().Focus(from.Lerp(goal, Mathf.SmoothStep(0, 1, t))));

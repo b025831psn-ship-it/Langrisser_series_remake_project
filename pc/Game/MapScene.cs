@@ -183,6 +183,15 @@ public interface IMapView
     /// <summary>Pixels of the window per original dot.</summary>
     float DotSize { get; }
 
+    /// <summary>By how many pixels a cell sticks out of what the window shows of the map; the status bar covers the lowest part.</summary>
+    Vector2 Beyond(Cell cell, Vector2 window)
+    {
+        var box = BoxOf(cell);
+        box.End += new Vector2(0, 3 * DotSize);         // the cursor's frame and the numbers reach a little further down
+        return new Vector2(MathF.Min(box.Position.X, 0) + MathF.Max(box.End.X - window.X, 0),
+            MathF.Min(box.Position.Y, 0) + MathF.Max(box.End.Y - (window.Y - StatusBar.Height), 0));
+    }
+
     /// <summary>The nearest middle that the view may have.</summary>
     Vector2 Inside(Vector2 cell, bool beyond);
     /// <param name="beyond">It may go further down than the map's edge allows.</param>

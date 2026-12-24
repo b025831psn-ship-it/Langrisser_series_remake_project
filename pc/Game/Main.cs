@@ -323,6 +323,7 @@ public partial class Main : Node
     public override void _Process(double delta)
     {
         Hasten();
+        RestMouse(delta);
         if (_theatre is not { } t)
             return;
         _time += delta;
@@ -392,8 +393,23 @@ public partial class Main : Node
     double _pushed;
     Vector2 _seenAt;
 
+    /// <summary>The arrow of a mouse that is not used goes away, or it would lie over fights and talk; the first touch brings it back.</summary>
+    const double MouseStays = 2;
+    double _mouseRests;
+
+    void RestMouse(double delta)
+    {
+        if (Movies.Showing)
+            return;
+        var mode = (_mouseRests += delta) < MouseStays || _behind ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Hidden;
+        if (Input.MouseMode != mode)
+            Input.MouseMode = mode;
+    }
+
     public override void _Input(InputEvent e)
     {
+        if (e is InputEventMouse)
+            _mouseRests = 0;
         if (e is InputEventMouseMotion m)
             (_pointer, _pushes, _outside) = (m.Position, true, false);
     }
@@ -482,6 +498,8 @@ public partial class Main : Node
         var beyond = off - off.Clamp(new Vector2(-far, -high), new Vector2(far, high));
         if (beyond != Vector2.Zero)
             _view.Focus(_view.Center + beyond);
+        if (_view.Beyond(to, GetViewport().GetVisibleRect().Size) is var hidden && hidden != Vector2.Zero)
+            _view.Pan(hidden);          // the lowest row stands right above the status bar, as in the original, also when enlarged
     }
 
     public override void _UnhandledInput(InputEvent e)

@@ -223,11 +223,13 @@ public partial class StageView : Node3D, IMapView
             ["cut"] = Surface("cut"),
             ["mountain"] = Surface("cut"),
             ["rock"] = Surface("tree"),
+            ["around"] = Surface("cut", new Color(.26f, .29f, .34f)),        // cliffs of the dim land
         };
         materials["mountain"].SetShaderParameter("low_cut", .06f);
-        var pictureSizes = new[] { "cut", "rock" }.ToDictionary(n => n, n => materials[n].GetShaderParameter("picture").As<Texture2D>().GetSize());
+        var pictureSizes = new[] { "cut", "rock", "around" }.ToDictionary(n => n, n => materials[n].GetShaderParameter("picture").As<Texture2D>().GetSize());
 
         using var json = JsonDocument.Parse(File.ReadAllBytes(Assets.File($"{Folder}/scene.json")));
+        _landAround = json.RootElement.TryGetProperty("edge", out var around) && around.GetProperty("p").GetArrayLength() > 0;
         foreach (var part in json.RootElement.EnumerateObject())
         {
             float[] Floats(string key) => [.. part.Value.GetProperty(key).EnumerateArray().Select(x => x.GetSingle())];
@@ -239,7 +241,7 @@ public partial class StageView : Node3D, IMapView
                 AddTrees(p, u);
                 continue;
             }
-            if (part.Name is "cut" or "rock")
+            if (part.Name is "cut" or "rock" or "around")
                 KeepInside(u, pictureSizes[part.Name]);
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
@@ -259,7 +261,39 @@ public partial class StageView : Node3D, IMapView
                 CastShadow = part.Name is "ground" or "edge" ? GeometryInstance3D.ShadowCastingSetting.Off
                     : GeometryInstance3D.ShadowCastingSetting.DoubleSided,
             });
+            if (part.Name is "ground" or "edge")
+                AddMirrored(p, n, arrays, materials["edge"]);
         }
+    }
+
+    /// <summary>The stage has dim land beside the map, the map's own ground mirrored.</summary>
+    bool _landAround;
+
+    /// <summary>
+    /// That land goes on above and below the map too: the leaning camera sees a little above it, and the view goes further down
+    /// when somebody at the lower edge talks. Harbours, ships and castles by the water have none in the stage and get it here on
+    /// all sides.
+    /// </summary>
+    void AddMirrored(float[] p, float[] n, Godot.Collections.Array arrays, Material dim)
+    {
+        if (!_landAround && _info.Water == null)
+            return;
+        var (left, top, right, bottom) = (_info.Inner[0], _info.Inner[1], _info.Inner[2], _info.Inner[3]);
+        var indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+        var turned = indices.Chunk(3).SelectMany(t => new[] { t[0], t[2], t[1] }).ToArray();
+        foreach (float? x in _landAround ? new float?[] { null } : [null, left, right])
+            foreach (float? z in new float?[] { null, top, bottom })
+            {
+                if (x == null && z == null)
+                    continue;
+                arrays[(int)Mesh.ArrayType.Vertex] = p.Chunk(3)
+                    .Select(v => new Vector3(x is { } a ? 2 * a - v[0] : v[0], v[1] - .01f, z is { } b ? 2 * b - v[2] : v[2])).ToArray();
+                arrays[(int)Mesh.ArrayType.Normal] = n.Chunk(3).Select(v => new Vector3(x == null ? v[0] : -v[0], v[1], z == null ? v[2] : -v[2])).ToArray();
+                arrays[(int)Mesh.ArrayType.Index] = x == null || z == null ? turned : indices;
+                var beyond = new ArrayMesh();
+                beyond.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+                _ground.AddChild(new MeshInstance3D { Mesh = beyond, MaterialOverride = dim, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            }
     }
 
     /// <summary>
@@ -346,7 +380,9 @@ public partial class StageView : Node3D, IMapView
         m.SetShaderParameter("tone", new Vector3(tone.R, tone.G, tone.B));
         m.SetShaderParameter("area", new Vector4(0, 0, _info.Width, _info.Height));
         m.SetShaderParameter("inner", new Vector4(_info.Inner[0], _info.Inner[1], _info.Inner[2], _info.Inner[3]));
-        var (x0, z0, x1, z1) = (water.Area[0], water.Area[1], water.Area[2], water.Area[3]);
+        const int far = 9;
+        var (x0, z0, x1, z1) = (Math.Min(water.Area[0], _info.Inner[0] - far), Math.Min(water.Area[1], _info.Inner[1] - far),
+            Math.Max(water.Area[2], _info.Inner[2] + far), water.Area[3] + far);
         _ground.AddChild(new MeshInstance3D
         {
             Mesh = new PlaneMesh { Size = new Vector2(x1 - x0, z1 - z0) }, MaterialOverride = m,
