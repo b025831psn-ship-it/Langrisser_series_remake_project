@@ -10,6 +10,10 @@ namespace Langrisser.Rules.Tests;
 sealed class GameRecord
 {
     const int MostTurns = 40;
+    /// <summary>In games from this seed on the player's side can hardly lose, so that the late events are seen as well.</summary>
+    const int Unbeaten = 1000;
+    /// <summary>From here on most enemies fall at the first blow as well, and the player hunts them without rest.</summary>
+    const int Conquering = 2000;
 
     readonly Battle _battle;
     readonly ScenarioEvents _events;
@@ -89,16 +93,27 @@ sealed class GameRecord
             ScenarioStart.Deploy(battle, battle.Units[i], cells[i]);
         }
         // without this nobody would ever see how the scenario is won; the original gets the same units
-        int gift = (seed % 4) switch { 0 => 0, 1 => 12, 2 => 25, _ => 45 };
+        int gift = seed is >= Unbeaten and < FirstWish ? 99 : (seed % 4) switch { 0 => 0, 1 => 12, 2 => 25, _ => 45 };
         foreach (var u in battle.Units.Where(u => u[0].Exists && (u.Side == 1 || seed % 8 == 7 && u.Side == 3)))
             (u.At, u.Df) = (Math.Min(99, u.At + gift), Math.Min(99, u.Df + gift));
         MakeRareThingsLikely(battle, seed, random);
         var wish = seed >= FirstWish && file.Events.Conditions is { Count: > 0 } all ? all[(seed - FirstWish) % all.Count] : null;
         if (wish != null)
             WishFor(battle, wish, random);
+        if (seed is >= Unbeaten and < FirstWish)
+            foreach (var u in battle.Units)
+                if (u.Side == 1)
+                    (u.At, u.Df, u.Resistance) = (99, 99, 100);
+                else
+                    (u.At, u.Df) = (0, seed % 2 == 0 ? 0 : u.Df);
+        bool hunts = seed is >= Conquering and < FirstWish;
+        if (hunts)
+            foreach (var u in battle.Units.Where(u => (u.Side & 12) != 0 && random.Next(5) > 0))
+                foreach (var m in u.All.Where(m => m.Exists))
+                    (u.Df, m.Hp) = (0, Math.Min(m.Hp, 1));
         var game = new GameRecord(battle, random.Next);
         game.Lines.AddRange([before, created, "start " + State(battle)]);
-        var plan = new GamePlan(game, random, wish);
+        var plan = new GamePlan(game, random, hunts, wish);
         game.Show(ScenarioStart.Begin(game._events).Concat(game._flow.BeginTurn()));
         while (!game._flow.Over && battle.Save.Turn < MostTurns)
             plan.Turn();
@@ -431,14 +446,14 @@ sealed class GameRecord
 
 /// <summary>Orders for the player's side. Every unit has an aim drawn at the start, so that many games see many events.</summary>
 /// <param name="wish">what the player tries to bring about</param>
-sealed class GamePlan(GameRecord game, Random random, EventCondition? wish = null)
+sealed class GamePlan(GameRecord game, Random random, bool hunts, EventCondition? wish)
 {
     readonly Battle _battle = game.Flow.Battle;
     readonly Dictionary<Unit, Cell?> _places = [];
     readonly Dictionary<Unit, int> _aims = [];
     /// <summary>0: hardly anybody moves, 1: only the commanders fight, 2: everybody.</summary>
-    readonly int _spirit = wish != null ? 2 : random.Next(6) switch { 0 => 0, 1 => 1, _ => 2 };
-    readonly int _restless = wish != null ? 0 : random.Next(3) * 10;
+    readonly int _spirit = hunts || wish != null ? 2 : random.Next(6) switch { 0 => 0, 1 => 1, _ => 2 };
+    readonly int _restless = hunts || wish != null ? 0 : random.Next(3) * 10;
 
     /// <summary>The areas in which something happens when somebody steps into them.</summary>
     readonly IReadOnlyList<EventCondition> _areas = [.. game.Flow.Events.Scenario.Events.Conditions.Where(c => c.Table == ConditionTable.Place)];
@@ -446,7 +461,8 @@ sealed class GamePlan(GameRecord game, Random random, EventCondition? wish = nul
     public void Turn()
     {
         foreach (var m in _battle.Units.SelectMany(u => u.All.Reverse()).ToList())
-            if (!game.Flow.Over && TurnFlow.CanAct(m) && !(_spirit == 0 && random.Next(5) > 0) && !(_spirit == 1 && !m.IsCommander))
+            // a teleport may set a soldier down on the border of the map, where the cursor cannot reach him
+            if (!game.Flow.Over && Movement.Playable(_battle, new Cell(m.X, m.Y)) && TurnFlow.CanAct(m) && !(_spirit == 0 && random.Next(5) > 0) && !(_spirit == 1 && !m.IsCommander))
                 game.Do(m, () => Choose(m));
         if (!game.Flow.Over)
             game.EndTurn();
@@ -458,7 +474,7 @@ sealed class GamePlan(GameRecord game, Random random, EventCondition? wish = nul
             return ["none"];
         if (Wished(m) is { } wished)
             return wished;
-        if (m.IsCommander && (m.Hp < random.Next(8) || m.Unit.Mp < m.Unit.MaxMp && random.Next(4) == 0))
+        if (!hunts && m.IsCommander && (m.Hp < random.Next(8) || m.Unit.Mp < m.Unit.MaxMp && random.Next(4) == 0))
             return ["rest"];
         if (m.IsCommander && random.Next(3) == 0 && Summon(m) is { } summon)
             return summon;
@@ -570,11 +586,14 @@ sealed class GamePlan(GameRecord game, Random random, EventCondition? wish = nul
                 return place;
             _places[m.Unit] = random.Next(2) == 0 ? SomeArea(m) : null;
         }
-        if (aim is >= 20 and < 40 && _battle.Units[aim - 20] is { OnMap: true, Side: not 1 } u)
+        if (aim is >= 20 and < 40 && _battle.Units[aim - 20] is { OnMap: true, Side: not 1 } u && Inside(u))
             return new Cell(u[0].X, u[0].Y);
-        var others = _battle.Units.Where(e => e.OnMap && (e.Side & 12) != 0).ToList();
+        var others = _battle.Units.Where(e => e.OnMap && (e.Side & 12) != 0 && Inside(e)).ToList();
         return others.Count == 0 ? null : others.Select(e => new Cell(e[0].X, e[0].Y)).MinBy(c => c.Distance(new Cell(m.X, m.Y)));
     }
+
+    /// <summary>In the leftovers from 93 on some units stand nowhere.</summary>
+    bool Inside(Unit u) => _battle.Ground.Inside(new Cell(u[0].X, u[0].Y));
 
     Cell? SomeArea(Member m)
     {

@@ -12,7 +12,7 @@ public class WholeGameTests
     static string GoldenFile => GameData.WholeGames;
 
     /// <summary>93 to 98 are leftovers without an end.</summary>
-    const int LastScenario = 92;
+    const int LastScenario = 98;
     static readonly int[] Scenarios = [.. Enumerable.Range(1, LastScenario)];
 
     static void Each(IEnumerable<int> scenarios, int first, int count, Action<int, int> play) =>
