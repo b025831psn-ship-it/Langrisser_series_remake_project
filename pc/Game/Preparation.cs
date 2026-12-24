@@ -21,14 +21,15 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
     public async Task<bool> Run()
     {
         // 0x0603A47C: a hero may stand nowhere yet if the player is to place them
-        _party = [.. Battle.Units.Where(u => u.Side == 1 && SaveData.IsHero(u.Id) && u[0].Exists)];
+        _party = [.. Battle.Units.Where(u => u.Side == 1 && u[0].Exists && !u.Status.HasFlag(UnitStatus.OffMap))];   // not those who join later
         if (!file.CellsAreFixed)
             _party.ForEach(u => ScenarioStart.TakeAway(Battle, u));
         if (Windows.Automatic != null)
         {
             foreach (var u in _party)
             {
-                while (Trade.Hire(Battle, u, Trade.Hirable(Battle, u)[0])) { }
+                if (Trade.Hirable(Battle, u) is [var troops, ..])           // some have nobody to hire
+                    while (Trade.Hire(Battle, u, troops)) { }
                 ScenarioStart.PlaceAt(Battle, u, file.StartCells[file.Party.ToList().IndexOf(u.Id)]);
                 Deploy(u);
             }
