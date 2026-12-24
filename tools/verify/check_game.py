@@ -1,6 +1,6 @@
-"""Whole games of scenario 1: the original's own turn loop (0x06020020) against pc/Rules, line by line.
+"""Whole games of every scenario: the original's own turn loop (0x06020020) against pc/Rules, line by line.
 
-    LANG_GAMES="FOLDER FIRST COUNT" dotnet test pc/Rules.Tests --filter GamesForTheOriginal     plays games in C#
+    LANG_GAMES="FOLDER FIRST COUNT [SCENARIO [LAST SCENARIO]]" dotnet test pc/Rules.Tests --filter GamesForTheOriginal   plays games in C#
     check_game.py FOLDER/game*.txt [-v]            gives the same orders to the original and compares
     check_game.py FOLDER/game*.txt -o OUT.json.gz  also keeps what the original did, for WholeGameTests
 
@@ -14,7 +14,7 @@ import lgdata as lg
 VR=(ctypes.c_uint8*(1<<24)).in_dll(L,'VR');ROM=(ctypes.c_uint8*(1<<19)).in_dll(L,'ROM');AT=(ctypes.c_uint8*(1<<20)).in_dll(L,'at')
 HB,LB=open(RAM+'/hi.bin','rb').read(),open(RAM+'/lo.bin','rb').read()
 REG=(U*16).in_dll(L,'R');NAMES=('PC','PR','GBR','MACH','MACL','T','S','Q','M');REST=[g(n) for n in NAMES];END=0x0FFFFFF0
-HELD=0x0602BBFC;DEBUG='LANG_DEBUG' in os.environ
+HELD=0x0602BBFC;TELEPORT=20;DEBUG='LANG_DEBUG' in os.environ
 HIDE_CURSOR,SHOW_CURSOR=0x0602070C,0x06020760
 UNITS,SAVE,SAVE_SIZE,EVENTS,TEXT=0x0609CDB0,0x0609C960,0x42C,0xE7F000,0x20299000
 SCENARIO,RNG,TURN,PHASE,RESULT,NEXT,START_MODE=0x0609C960,0x06081158,0x0609C968,0x0609FC4C,0x0609FBB4,0x0609EFE4,0x0609EFE0
@@ -23,6 +23,7 @@ PAD,CX,CY,GX,GY,CURSOR_FRAMES,CURSOR_TASK,PAD_HELD=0x060811BC,0x06099A44,0x06099
 WAIT,CREATE,FINISH_TASK,FIGHT,FIGHT_DONE,GO_HOME,AI_TASK=0x0601E874,0x0601E728,0x0601E7F0,0x060381D0,0x06021338,0x06037560,0x06029BD4
 SAY,ASK,MOVE_CURSOR,WALK,LEVEL,ITEM,MENU,PAGED,HEAL,SPELL_SCENE,CURSOR_UPDATE=0x0603CFD0,0x0603CFB0,0x0601D90C,0x0601A3A4,0x06042150,0x06027FF4,0x0603EB94,0x0603EE80,0x06022914,0x06046CB0,0x06017928
 TURN_BANNER,ENEMY_BANNER,CLASS=0x0603C864,0x0603C9A8,0x06042C64
+THREE,DISCARD,DISCARD_LIST,SORT_BAG,LIST_SOURCE,LIST_COUNT=0x0603CFF0,0x0603FC08,0x0603FB6C,0x0603F568,0x060A7090,0x060A708C
 OPS=sorted({struct.unpack_from('>I',HB,0x7370C+4*i)[0] for i in range(87)})
 # drawing, sound, disc: never run
 QUIET=(0x0601D794,0x0601AEE0,0x0601DED0,0x06012D58,0x06012D70,0x06014DDC,0x06014E10,0x06011818,0x060125BC,0x06014BC0,0x06014B9C,0x06017064,0x0601C420,
@@ -33,14 +34,14 @@ QUIET=(0x0601D794,0x0601AEE0,0x0601DED0,0x06012D58,0x06012D70,0x06014DDC,0x06014
     0x06011C8C,0x0601CA14,0x0601C154,0x06014EF4,0x06016AB0,0x0601C80C,0x060172EC,0x06011F8C,0x06036F28,0x060134D4,0x06036CE0,0x06015158,0x060373FC,
     0x06037454,0x06015F84,0x06012EE8,0x06012E88,0x06035F44,0x06012010,0x06036A00,0x06036AC4,0x06036BA0,0x060372B0,0x0604D7A0,0x06014C00)
 IN_FIGHT=(0x06011378,0x0601158C)          # unpacking of pictures; the scenario needs these two before
-STOPS=(WAIT,CREATE,FINISH_TASK,FIGHT,FIGHT_DONE,GO_HOME,SAY,ASK,WALK,LEVEL,ITEM,MENU,PAGED,HEAL,SPELL_SCENE,*((HELD,) if DEBUG else ()),TURN_BANNER,ENEMY_BANNER,CLASS,*OPS)
-DISC=lg.Game(os.environ['LANG_FILES'],2);SCEN=lg.archive(DISC.file('SCEN.DAT'))[0];FIGHT_DATA=DISC.file('FIGHT.DAT')
+STOPS=(WAIT,CREATE,FINISH_TASK,FIGHT,FIGHT_DONE,GO_HOME,SAY,ASK,WALK,LEVEL,ITEM,MENU,PAGED,HEAL,SPELL_SCENE,*((HELD,) if DEBUG else ()),TURN_BANNER,ENEMY_BANNER,CLASS,THREE,DISCARD,*OPS)
+DISC=lg.Game(os.environ['LANG_FILES'],2);SCEN=lg.archive(DISC.file('SCEN.DAT'));FIGHT_DATA=DISC.file('FIGHT.DAT')
 half=lambda a:struct.unpack('>h',rd(a,2))[0]
 class Finished(Exception):pass
 class Game:
     def __init__(s,lines):
         s.lines=[];s.orders=[l[2:].split() for l in lines if l.startswith('> ') and not l.startswith('> answer')];s.answers=[int(l.split()[2]) for l in lines if l.startswith('> answer')]
-        s.raw=[l for l in lines if l.startswith('> ')];s.start=next(l for l in lines if l.startswith('start ')).split();s.order=None;s.step=None;s.other=None;s.inside=False;s.fight=None;s.idle=s.seen=0
+        s.raw=[l for l in lines if l.startswith('> ')];s.start=next(l for l in lines if l.startswith('start ')).split();s.before=next(l for l in lines if l.startswith('before ')).split();s.number=int(s.before[1][:8],16);s.order=None;s.step=None;s.other=None;s.inside=False;s.fight=None;s.idle=s.seen=0
     # ---- running
     def mark(s,l,k):
         for a in l:AT[a&0xFFFFF]=k
@@ -81,6 +82,8 @@ class Game:
     def talk(s):
         at=r32(0x060A5484);voices=','.join(str(half(0x060A5530+2*i)) for i in range(6)) if at else '';w32(0x060A5484,0)
         return f'{r32(0x0609FED0)} face {r32(0x0609FEBC)} colour {r32(0x0609FC58)} text {VR[(r32(0x0609FEB0)&0xFFFFFF)+4]} voices {voices}'
+    def answer(s):
+        n=s.answers.pop(0);s.say(f'> answer {n}');return n
     # ---- the player
     def press(s,button,x,y):
         """the cursor goes there as it does by itself: what it passes on the way changes the command range on the screen"""
@@ -145,11 +148,17 @@ class Game:
         if q in(SAY,ASK):
             s.say('say' if q==SAY else 'ask',s.talk())
             if q==ASK:
-                n=s.answers.pop(0);s.lines.insert(-1,f'> answer {n}');w32(0x0609FEC8,n)
+                l=s.lines.pop();w32(0x0609FEC8,s.answer());s.lines.append(l)
             return
         if q==LEVEL:s.say('level',(arg(0)-UNITS)//104,r8(0x060A70F1),r8(0x060A70F2),r8(0x060A70F3),','.join(str(x) for x in rd(0x060A70F4,4) if x!=255));s.sub(HIDE_CURSOR);s.sub(SHOW_CURSOR);return
         if q==ITEM:s.say('item',r32(0x0609FC40));s.sub(HIDE_CURSOR);return
-        if q==CLASS:s.say('class',*(x for x in rd(0x060A70F0,3)));wr(0x060A70F0,b'\0');return
+        if q==CLASS:
+            n=s.answer();a,b,c=rd(0x060A70F0,3);s.say('class',(arg(0)-UNITS)//104,*(x for x in(b,c) if x!=255));wr(0x060A70F0,bytes([n]));return
+        if q==THREE:w32(0x0609FEC8,s.answer());s.say('choice');return
+        if q==DISCARD:                                                  # as 0x0603FC08 without its windows
+            n=s.answer();s.sub(DISCARD_LIST);new=r8(0x0609FC43);places=rd(LIST_SOURCE,r32(LIST_COUNT));s.say('discard',new,*(-1 if x==254 else x for x in places))
+            if n:wr(0x0609CCE8+4*places[n],bytes([new,255]))
+            s.sub(SORT_BAG,0);return
         if q==TURN_BANNER:s.say('phase 1',r32(TURN));return
         if q==HELD:s.debug();return 'go'
         if q==ENEMY_BANNER:s.say('phase 4',r32(TURN));return
@@ -159,15 +168,15 @@ class Game:
     def choose(s,q):
         if s.order[0]=='end':w32(0x060A5584,4);return
         if q==PAGED:
-            n=int(s.order[3]);i=list(rd(0x060A5560,40)).index(n);w32(0x060A5594,i%5);w32(0x060A6EA0,i//5);w32(0x060A5584,i%5);return
-        want={'move':0,'attack':0,'cast':2,'rest':4}.get(s.order[2]);commands=list(rd(0x060A5450,r32(0x060A53E8)))
+            n=int(s.order[3]) if s.order[2]!='send' else TELEPORT;i=list(rd(0x060A5560,40)).index(n);w32(0x060A5594,i%5);w32(0x060A6EA0,i//5);w32(0x060A5584,i%5);return
+        want={'move':0,'attack':0,'cast':2,'send':2,'summon':3,'rest':4}.get(s.order[2]);commands=list(rd(0x060A5450,r32(0x060A53E8)))
         w32(0x060A5584,0xFFFFFFFF if want is None or s.chosen else commands.index(want));s.chosen=True
     # ---- a game
     def play_game(s):
         load(HB,LB);ctypes.memset(VR,0,1<<24);ctypes.memmove(ROM,bytes([6]*32+[0]*(len(ROM)-32)),len(ROM));ctypes.memmove(ctypes.addressof(VR)+0xE7C000,FIGHT_DATA,len(FIGHT_DATA))
         ctypes.memset(AT,0,1<<20);s.mark(QUIET,2);s.mark(STOPS,1);w32(0x06099CF8,0);w32(0x0609F2F0,0);w32(0x0609A940,0)
-        s.run(0x0601FC64);wr(RNG,bytes.fromhex(s.start[3]));wr(TEXT,SCEN);w32(0x0609433C,1);w32(RESULT,0)
-        s.run(0x06016F18);s.run(0x06016DB8);s.run(0x0601C8D8);s.run(0x060237FC);w32(TURN,0);s.lines.append('created '+s.state())
+        s.run(0x0601FC64);wr(SAVE,bytes.fromhex(s.before[1]));wr(RNG,bytes.fromhex(s.before[2]));wr(TEXT,SCEN[s.number-1]);w32(0x0609433C,s.number);w32(RESULT,0)
+        s.run(0x06016F18);s.run(0x06016DB8);s.run(0x0601C8D8);s.run(0x060237FC);w32(TURN,0);s.lines+=[' '.join(s.before),'created '+s.state()]
         wr(UNITS,bytes.fromhex(s.start[1]));wr(SAVE,bytes.fromhex(s.start[2]));wr(RNG,bytes.fromhex(s.start[3]));s.lines.append(' '.join(s.start))
         w32(TURN,1);s.run(0x0601B5F8);s.run(0x0601FD2C);wr(PHASE,bytes([r8(PHASE)|0x80]))
         try:s.run(0x060244CC);s.run(0x06020020)
