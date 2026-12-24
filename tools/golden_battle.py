@@ -64,7 +64,8 @@ def spellbits(r):k=r.random();return 1<<r.randrange(26)|(0 if k<.6 else r.getran
 def choose(r):
     us=units(r,spells=spellbits,ailist=(0,1,2,0x40,0x20,0x80,0x10,8));G=game(us);out=[]
     for i in range(10):
-        u=G.u[i];x,y=u.m[0][3:5];c=y*W+x;out.append(sc.choose(G,u,(TILE[c],TERRAIN[c])) if u.mp else None)
+        # in play 0x06093DFC stands just before the map when the computer weighs its spells: no thunder on water
+        u=G.u[i];out.append(sc.choose(G,u,(0,0)) if u.mp else None)
     return dict(units=join(us).hex(),out=out)
 def heal(r):
     us=units(r,spells=lambda r:r.getrandbits(14)|r.choice([0,0x200,0x400,0x800,0x1000]))
