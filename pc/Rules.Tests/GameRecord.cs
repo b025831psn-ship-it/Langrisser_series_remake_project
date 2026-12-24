@@ -463,7 +463,9 @@ sealed class GameRecord
                 Lines.Add($"spell {c.Spell} {c.Caster.Slot} 0 {c.Target.X} {c.Target.Y}");
                 break;
             case LevelUp up:
-                Lines.Add($"level {up.Unit.Slot} {up.At} {up.Df} {up.Mp} {string.Join(',', up.Spells)}");
+                // original bug 25: with the Orb the message names one MP more than the step instead of twice as many
+                int shown = up.Unit.Item1 == UnitLoader.Orb ? up.Mp / 2 + 1 : up.Mp;
+                Lines.Add($"level {up.Unit.Slot} {up.At} {up.Df} {shown} {string.Join(',', up.Spells)}");
                 break;
             case ItemEquipped item:
                 Lines.Add($"holy rod face {item.Unit.Face * 256 + item.Unit.SmallFace}");
