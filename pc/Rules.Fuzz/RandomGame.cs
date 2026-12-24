@@ -205,12 +205,18 @@ sealed class RandomGame(World world, int seed, bool wild = false)
             Do($"{Name(m)} rests", flow, flow.Rest(m.Unit), dice);
             return;
         }
+        if (m.IsCommander && known.Count > 0 && m.Unit.Mp >= TurnFlow.SearchMp && !flow.Events.State.Searched && dice.Next(15) == 0 && flow.Events.HiddenPlaces().Any())
+        {
+            Do($"{Name(m)} searches", flow, flow.Search(m.Unit), dice);
+            return;
+        }
         var hits = cells.SelectMany(c => Combat.Targets(battle, m, c).Select(t => (Cell: c, Target: t))).ToList();
         if (hits.Count > 0 && dice.Next(100) < _brave)
         {
             var (c, t) = hits[dice.Next(hits.Count)];
             CheckWay(battle, m, from, c, Movement.Path(battle, m, c));
             TurnFlow.Put(m, c);
+            Aids(flow, m, t);
             Do($"{Name(m)} attacks {Name(t)}", flow, flow.Attack(m, t), dice);
             return;
         }
@@ -224,6 +230,29 @@ sealed class RandomGame(World world, int seed, bool wild = false)
         TurnFlow.Put(m, goal);
         Do($"{Name(m)} stays", flow, flow.Stay(m), dice);
     }
+
+    /// <summary>What helps the player to decide must not change anything. Tells also how a fight was foreseen.</summary>
+    void Aids(TurnFlow flow, Member m, Member t)
+    {
+        var battle = flow.Battle;
+        int State() => battle.Units.SelectMany(u => u.Bytes).Concat(battle.Save.Bytes).Aggregate(battle.Rng.Value * 31 + 7, (h, b) => h * 31 + b);
+        int before = State();
+        var end = Combat.Foresee(battle, m, t, flow.FightScenes);
+        if (end.Attacker.Hp > m.Hp || end.Defender.Hp > t.Hp || end.Attacker.Hp < 0 || end.Defender.Hp < 0)
+            Report("forecast out of range", $"{Name(m)} {Name(t)} {end}");
+        var struck = Combat.Threatened(battle, battle.Units.Where(u => (u.Side & 12) != 0));
+        if (struck.Any(c => !battle.Ground.Inside(c)))
+            Report("threatened cell outside the map", "");
+        foreach (var c in flow.Events.HiddenPlaces())
+            if (!battle.Ground.Inside(c))
+                Report("hidden place outside the map", $"{c}");
+        if (State() != before)
+            Report("an aid changes the game", Name(m));
+        Foreseen.Add((end, m, t, null));
+    }
+
+    /// <summary>Forecasts and what came of them: HP left of both.</summary>
+    public List<(Outlook Foreseen, Member Attacker, Member Defender, (int, int)? Left)> Foreseen { get; } = [];
 
     void Do(string what, TurnFlow flow, IEnumerable<Show> shows, Random dice)
     {
@@ -270,6 +299,7 @@ sealed class RandomGame(World world, int seed, bool wild = false)
     /// <summary>Goes through a fight as the screen does and stops looking at some moment, like a player who clicks.</summary>
     void Watch(FightScene f, Random dice)
     {
+
         int left = dice.Next(3) switch { 0 => 0, 1 => dice.Next(400), _ => int.MaxValue }, n = 0;
         bool Goes() => left-- > 0 && (++n < MostFightSteps ? true : throw new TimeoutException("a fight without end"));
         while (Goes() && f.Fight.MarchIn()) { }
@@ -288,6 +318,8 @@ sealed class RandomGame(World world, int seed, bool wild = false)
     /// <summary>What the screen would have trouble with.</summary>
     void Look(Show show, Battle battle)
     {
+        if (show is FightResultShown r && Foreseen.Count > 0 && Foreseen[^1] is { Left: null } last && last.Attacker == r.Attacker && last.Defender == r.Defender)
+            Foreseen[^1] = last with { Left = (Math.Max(0, r.Attacker.Hp), Math.Max(0, r.Defender.Hp)) };
         bool Bad(Cell c) => !battle.Ground.Inside(c);
         switch (show)
         {
