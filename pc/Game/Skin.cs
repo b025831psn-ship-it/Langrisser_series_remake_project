@@ -43,9 +43,9 @@ public static class Skin
             return box;
         var frame = Image.LoadFromFile(Assets.File(colour == WindowColour.Dark ? "window/frame_silver.png" : "window/frame_gold.png"));
         frame.Convert(Image.Format.Rgba8);
-        for (int y = 5; y < 19; y++)                    // inside of the frame's lines
+        for (int y = 5; y < 19; y++)                    // all that the frame's lines leave free
             for (int x = 5; x < 19; x++)
-                if (frame.GetPixel(x, y) is { A: < .5f } or { R: < .08f, G: < .08f, B: < .25f } && Inside(x, y))
+                if (frame.GetPixel(x, y).A < .5f)
                     frame.SetPixel(x, y, Fills[(int)colour]);
         frame.Resize(24 * Enlarge, 24 * Enlarge, Image.Interpolation.Nearest);
         box = new StyleBoxTexture { Texture = ImageTexture.CreateFromImage(frame) };
@@ -101,8 +101,6 @@ public static class Skin
         box.SetContentMarginAll(corner * dot - dot);
         return box;
     }
-
-    static bool Inside(int x, int y) => x is > 6 and < 17 && y is > 6 and < 17;
 
     public static Theme MakeTheme()
     {
