@@ -103,6 +103,10 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
     const int Tile = 40, Across = 24, Down = 13;
     /// <summary>The values stand a little further in than in the original, as the names do.</summary>
     const float Inset = 1;
+    /// <summary>A little smaller than the original's 8 tiles, so that the face stays clear of the values (the user's wish, 2026-12-24).</summary>
+    const int FaceSide = 264;
+    /// <summary>The three names begin close under the frame and end where the face does, clear of the values too.</summary>
+    const int NamesTop = 28, NamesStep = 68;
     readonly Texture2D _cells = Assets.Texture("screen/cells.png");
     readonly PanelContainer _box = Skin.Panel(MapScene.SideOf(unit));
     readonly Control _signs = new() { MouseFilter = MouseFilterEnum.Ignore };
@@ -118,8 +122,7 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
         _signs.TextureFilter = TextureFilterEnum.Nearest;
         _signs.Draw += Values;
         AddChild(_signs);
-        const int side = 8;
-        var place = new Rect2(_box.Position - new Vector2(Tile, Tile), side * Tile, side * Tile);
+        var place = new Rect2(_box.Position - new Vector2(Tile, Tile), FaceSide, FaceSide);
         Skin.AddPortrait(this, TalkWindow.PictureOf(Faces ?? battle.Save.Scenario, unit.Face << 8 | unit.SmallFace), place);
     }
 
@@ -128,14 +131,14 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
         var t = battle.Tables;
         var leader = unit[0];
         // Korean names are shorter than the original's: they stand a little away from the portrait
-        const float from = 8.5f, to = 23;
-        Named(texts.Name(unit.Id), from, to, 1);
-        Named(texts.Class(leader.Class), from, to, 3);
+        const float from = 7.1f, to = 23;
+        Named(texts.Name(unit.Id), from, to, 0);
+        Named(texts.Class(leader.Class), from, to, 1);
         string troop = texts.Troop(t.TroopType(leader.Class));
         int[] items = [.. new[] { unit.Item1, unit.Item2 }.Where(i => i != 0)];
         const float gap = 1, icon = 2;
         float word = Skin.Font.GetStringSize(troop, fontSize: OrderWindows.LargeText).X / Tile;
-        Write(troop, from, 5, OrderWindows.LargeText);
+        Named(troop, from, to, 2);
         for (int i = 0; i < items.Length; i++)
             Item(items[i], from + word + gap + i * (gap + icon));
 
@@ -178,16 +181,19 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
         Signs(x + 1, y, Letters.Ink.Green, Letters.Digits + n % 10);
     }
 
-    void Named(string text, float from, float to, int y) =>
-        Write(text, from, y, Skin.Fitting(text, (to - from) * Tile, OrderWindows.LargeText));
-
-    void Write(string text, float x, int y, int size)
+    void Named(string text, float from, float to, int line)
     {
-        var at = new Vector2(x, y) * Tile + new Vector2(0, size * .84f + 2 + (size == OrderWindows.LargeText ? Tile - size / 2 : 0));
+        int size = Skin.Fitting(text, (to - from) * Tile, OrderWindows.LargeText);
+        Write(text, from, (NamesTop + line * NamesStep + (OrderWindows.LargeText - size) / 2f) / Tile, size);
+    }
+
+    void Write(string text, float x, float y, int size)
+    {
+        var at = new Vector2(x, y) * Tile + new Vector2(0, size * .84f + 2);
         _signs.DrawString(Skin.Font, at + new Vector2(2, 2), text, fontSize: size, modulate: Colors.Black);
         _signs.DrawString(Skin.Font, at, text, fontSize: size);
     }
 
     void Item(int item, float x) =>
-        _signs.DrawTextureRect(Assets.Texture($"icons/{item - 1:D2}.png"), new Rect2(new Vector2(x, 5) * Tile, 2 * Tile, 2 * Tile), false);
+        _signs.DrawTextureRect(Assets.Texture($"icons/{item - 1:D2}.png"), new Rect2(x * Tile, NamesTop + 2 * NamesStep + OrderWindows.LargeText / 2 - Tile, 2 * Tile, 2 * Tile), false);
 }
