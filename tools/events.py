@@ -26,6 +26,9 @@ LENGTH = {
     0x4E: 3, 0x4F: 1, 0x50: 2, 0x51: 3, 0x52: 2, 0x53: 4, 0x54: 3, 0x55: 1, 0x56: 1,
 }
 LENGTH_1 = {**LENGTH, 0x41: 4, 0x47: 2, 0x48: 1, 0x50: 1, 0x53: 2, 0x57: 2}
+# Commands that mean something else in part I (docs/LANG1.md).
+ONLY_1 = {0x41: "화면 밝게", 0x44: "아무 일도 하지 않음", 0x47: "석화", 0x48: "화면 흔들기", 0x50: "유닛 자리 0~8 숨기고 상태 기억",
+          0x53: "여신의 질문 화면", 0x56: "모든 석화 풀기", 0x57: "용병 모두 떠남"}
 # Where a command keeps its little-endian jump targets, opcode at 0.
 JUMPS = {0x04: (2,), 0x05: (2,), 0x06: (2,), 0x07: (2,), 0x09: (2,), 0x0A: (2,), 0x16: (1,), 0x17: (1,),
          0x19: (2,), 0x1A: (2,), 0x1D: (6,), 0x29: (2,), 0x2A: (7,), 0x2B: (3,), 0x2C: (4,), 0x43: (8, 10)}
@@ -146,6 +149,9 @@ class Printer:
     def command(self, c):
         op, a, u = c[0], c[1:], self.unit
         at = [f"L{t:04X}" for t in targets(c)]
+        if self.game.n == 1 and op in ONLY_1:
+            more = u(a[0]) if op in (0x47, 0x57) else " ".join(str(x) for x in a) if op == 0x41 else ""
+            return f"{ONLY_1[op]} {more}".strip()
         if op == 0x00:
             if a[0] == 0xFD:
                 return "커서 숨기기" if a[1] else "커서 보이기"
@@ -225,7 +231,7 @@ class Printer:
         if op == 0x46:
             return f"대기 {a[0] + 1}프레임"
         if op == 0x47:
-            return f"맵 바꾸기 {a[0]}, 묶음 {a[1]}" if len(a) > 1 else f"명령 47 {a[0]:02X}"
+            return f"맵 바꾸기 {a[0]}, 묶음 {a[1]}"
         if text := self.command_same(op, a, at):
             return text
         if op == END:
@@ -255,7 +261,7 @@ class Printer:
         if op == 0x3D:
             return "화면이 커서를 따라가기" if a[0] else "화면은 두고 커서만 옮기기"
         if op == 0x42:
-            return (f"화면 색조 {a[0]} {a[1]} {a[2]}" if self.game.n == 1 else "화면의 한 층을 어둡게") if a[0] else "화면 색조 되돌리기"
+            return (f"화면 어둡게 {a[0]} {a[1]} {a[2]}" if self.game.n == 1 else "화면의 한 층을 어둡게") if a[0] else "화면 색조 되돌리기"
         if op == 0x51 or op in (0x44, 0x54) and self.game.n + (op == 0x54) > 1:
             return f"{'실제 전투' if op == 0x51 else '마법 ' + self.spells[1 if op == 0x44 else 2]} {u(a[0])} 가 {u(a[1])} 에게"
         if op in (0x25, 0x53) and len(a) == 3:
@@ -279,7 +285,7 @@ class Printer:
         if op == 0x4E:
             return f"돈 +{u16(a, 0) * 10}P"
         return {0x2D: "홀리 로드를 상대가 빼앗음", 0x2F: "다리 무너뜨리기", 0x31: "랑그릿사 봉인 풀기", 0x35: "기억한 자리로 되돌리기",
-                0x39: "맵 비우기", 0x4F: "클리어 연출과 클리어 경험치", **({0x41: "화면 흔들기", 0x56: "유닛 자리 0~7 숨기고 상태 기억"} if self.game.n == 2 else {})}.get(op)
+                0x39: "맵 비우기", 0x4F: "클리어 연출과 클리어 경험치", 0x41: "화면 흔들기", 0x56: "유닛 자리 0~7 숨기고 상태 기억"}.get(op)
 
 
 def listing(game, e, blocks):
@@ -311,16 +317,19 @@ def main():
         os.makedirs(f"{out}/lang{n}", exist_ok=True)
         done, failed = 0, []
         entries = list(enumerate(lg.archive(game.file("SCEN.DAT"))))
+        # part I: entry 20 holds the opening questions (21) and, as its section 3, the lesson after them (22)
         # part II: entry 98 holds the opening questions (99) and, as its section 3, the lesson after them (100);
         # 100 to 106 are scenes that are only watched
         todo = entries[:lg.SCENARIOS[n]]
-        if n == 2:
+        if n == 1:
+            todo += [entries[20], (21, entries[20][1])]
+        else:
             todo += [entries[98], (99, entries[98][1])] + entries[100:107]
         for i, x in todo:
             sc = lg.Scenario(x)
             try:
                 blocks = sc.text()
-                if (n, i) == (2, 99):       # its lines are in block 6
+                if (n, i) in ((1, 21), (2, 99)):       # its lines are in block 6
                     text = listing(game, sc.unpack(3), blocks[:5] + [blocks[6]])
                 else:
                     text = listing(game, sc.unpack(0), blocks)
