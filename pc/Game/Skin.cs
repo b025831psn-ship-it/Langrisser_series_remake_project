@@ -153,10 +153,14 @@ public static class Skin
     static readonly Dictionary<string, string> SmallFaces =
         System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Assets.File("portraits/small/small_faces.json")))!;
 
-    /// <summary>The small face that belongs to a portrait, in a silver frame; for the few without one the face out of the portrait.</summary>
+    /// <summary>
+    /// The small face that belongs to a portrait, in a silver frame; for the few without one the face out of the portrait.
+    /// As in the original the frame is 64 dots wide and the whole face, 48 dots, lies inside its lines of 8 dots. Best is a
+    /// place of a multiple of 128: then every dot of the face, which is twice as fine, is equally large.
+    /// </summary>
     public static void AddPortrait(Control to, string? name, Rect2 place)
     {
-        const int part = 96, below = 64, edge = 12;       // from the lower edge: hair and helmets reach up differently
+        const int part = 96, below = 64, across = 64, line = 8;       // from the lower edge: hair and helmets reach up differently
         if (name == null)
             return;
         Texture2D picture;
@@ -167,17 +171,34 @@ public static class Skin
             var whole = Assets.Texture($"portraits/{name}.png");
             picture = new AtlasTexture { Atlas = whole, Region = new Rect2((whole.GetWidth() - part) / 2, whole.GetHeight() - below - part, part, part) };
         }
+        var edge = place.Size / across * line;
         to.AddChild(new TextureRect
         {
             Texture = picture, TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
-            Position = place.Position + new Vector2(edge, edge), Size = place.Size - 2 * new Vector2(edge, edge),
+            Position = place.Position + edge, Size = place.Size - 2 * edge,
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = Control.MouseFilterEnum.Ignore,
         });
-        var frame = new Panel { Position = place.Position, Size = place.Size, MouseFilter = Control.MouseFilterEnum.Ignore };
-        var line = (StyleBoxTexture)Window(WindowColour.Dark).Duplicate();
-        line.DrawCenter = false;
-        frame.AddThemeStyleboxOverride("panel", line);
-        to.AddChild(frame);
+        to.AddChild(new TextureRect
+        {
+            Texture = _faceFrame ??= FaceFrame(across), TextureFilter = CanvasItem.TextureFilterEnum.Nearest, Position = place.Position, Size = place.Size,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = Control.MouseFilterEnum.Ignore,
+        });
+    }
+
+    static Texture2D? _faceFrame;
+
+    /// <summary>The frame's corners, and between them the tiles in their middle again and again.</summary>
+    static Texture2D FaceFrame(int side)
+    {
+        const int tile = 8;
+        var parts = Image.LoadFromFile(Assets.File("window/frame_silver.png"));
+        parts.Convert(Image.Format.Rgba8);
+        int Part(int at) => at < tile ? 0 : at >= side - tile ? 2 * tile : tile;
+        var whole = Image.CreateEmpty(side, side, false, Image.Format.Rgba8);
+        for (int y = 0; y < side; y += tile)
+            for (int x = 0; x < side; x += tile)
+                whole.BlitRect(parts, new Rect2I(Part(x), Part(y), tile, tile), new Vector2I(x, y));
+        return ImageTexture.CreateFromImage(whole);
     }
 
     public static TextureRect Picture(Texture2D picture, Vector2 size) => new()
