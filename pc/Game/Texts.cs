@@ -96,6 +96,19 @@ public sealed partial class Texts
         return rows.Skip(1).Where(r => r.Count > text).ToDictionary(r => (r[block], int.Parse(r[index])), r => Points().Replace(r[text], "· ").Replace('・', '·'));
     }
 
+    /// <summary>What is said in a movie, in Korean, with the seconds from and to which it is shown (text/movies.csv).</summary>
+    public static (double From, double To, string Text)[] Spoken(int movie)
+    {
+        if (!Assets.Exists("text/movies.csv"))
+            return [];
+        var rows = Rows(File.ReadAllText(Assets.File("text/movies.csv"), Encoding.UTF8)).ToList();
+        int number = rows[0].IndexOf("movie"), from = rows[0].IndexOf("start"), to = rows[0].IndexOf("end"), text = rows[0].IndexOf("ko");
+        return [.. rows.Skip(1).Where(r => r.Count > text && r[text] != "" && int.Parse(r[number]) == movie)
+            .Select(r => (Seconds(r[from]), Seconds(r[to]), r[text].Replace("[br]", "\n")))];
+
+        static double Seconds(string s) => double.Parse(s, global::System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     /// <summary>The Japanese point is not in the font; at the beginning of a line it stands before an item of a list.</summary>
     [GeneratedRegex(@"(?<=^|\n|\]|\s)・")]
     private static partial Regex Points();
