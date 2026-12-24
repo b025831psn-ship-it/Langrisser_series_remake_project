@@ -105,8 +105,8 @@ class Game:
     def play(s,at):
         """the main task waits at `at`: decide by the place in the program what the player does"""
         if at==0x06020466:                                              # nothing chosen yet
+            if not s.orders:raise Finished                              # the player of the record stopped here (turn 40)
             s.ground();s.say('state',s.state())
-            if not s.orders:raise RuntimeError('no more orders')
             s.debug();s.order=s.orders.pop(0);s.say('>',*s.order);s.chosen=False
             if s.order[0]=='end':wr(PAD,b'\x08\0');return
             u=UNITS+104*int(s.order[0])+8*int(s.order[1]);s.press(0x200,r8(u+4),r8(u+5))
@@ -130,7 +130,7 @@ class Game:
             if s.fight:wr(RNG,struct.pack('>H',(r16(RNG)+1)*0x3D09&0xFFFF));return
             if not s.inside:s.cursor()
             s.idle=s.idle+1 if len(s.lines)==s.seen else 0;s.seen=len(s.lines)
-            if s.idle>20000:raise RuntimeError(f'waits for ever at {pr:08X} other {s.other and s.other[1][1]:08X} cursor {r32(CX)},{r32(CY)} goal {r32(GX)},{r32(GY)} scroll {r32(0x06099A3C)} frames {r32(CURSOR_FRAMES)} task {[r32(0x0609A730+r32(CURSOR_TASK)*0x34+4*i) for i in range(4)]} ')
+            if s.idle>20000:raise RuntimeError(f'waits for ever at {pr:08X} other {s.other[1][1] if s.other else 0:08X} cursor {r32(CX)},{r32(CY)} goal {r32(GX)},{r32(GY)} scroll {r32(0x06099A3C)} frames {r32(CURSOR_FRAMES)} task {[r32(0x0609A730+r32(CURSOR_TASK)*0x34+4*i) for i in range(4)]} ')
             if s.other:REG[0]=0;g('PC').value=pr;s.switch();return 'switched'
             s.play(pr);return
         if q==CREATE:
