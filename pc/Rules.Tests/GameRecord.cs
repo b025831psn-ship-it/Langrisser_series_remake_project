@@ -376,7 +376,8 @@ sealed class GamePlan(GameRecord game, Random random)
     public void Turn()
     {
         foreach (var m in _battle.Units.SelectMany(u => u.All.Reverse()).ToList())
-            if (!game.Flow.Over && TurnFlow.CanAct(m) && !(_spirit == 0 && random.Next(5) > 0) && !(_spirit == 1 && !m.IsCommander))
+            // a teleport may set a soldier down on the border of the map, where the cursor cannot reach him
+            if (!game.Flow.Over && Movement.Playable(_battle, new Cell(m.X, m.Y)) && TurnFlow.CanAct(m) && !(_spirit == 0 && random.Next(5) > 0) && !(_spirit == 1 && !m.IsCommander))
                 game.Do(m, () => Choose(m));
         if (!game.Flow.Over)
             game.EndTurn();
