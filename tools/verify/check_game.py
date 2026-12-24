@@ -93,8 +93,8 @@ class Game:
     def play(s,at):
         """the main task waits at `at`: decide by the place in the program what the player does"""
         if at==0x06020466:                                              # nothing chosen yet
+            if not s.orders:raise Finished                                  # ours stopped here as well
             s.say('state',s.state())
-            if not s.orders:raise RuntimeError('no more orders')
             s.debug();s.order=s.orders.pop(0);s.say('>',*s.order);s.chosen=False
             if s.order[0]=='end':wr(PAD,b'\x08\0');return
             u=UNITS+104*int(s.order[0])+8*int(s.order[1]);s.press(0x200,r8(u+4),r8(u+5))
@@ -139,6 +139,11 @@ class Game:
         if s.fight and q==s.fight[0]:wr(RNG,s.fight[1]);s.fight=None;s.mark([q],0);s.mark(IN_FIGHT,0);return 'go'
         if q==SPELL_SCENE:
             if r32(0x060A7150)==TELEPORT and s.sends() and g('PR').value>>8==0x06021E:
+                # 0x060465E4 without its pictures: they take the unit off the tables of the cells
+                u=UNITS+104*int(s.order[3]);w32(0x0609431C,u)
+                for k in range(8):
+                    if r16(u+8*k)!=0xFFFF and not r8(u+8*k+2)&0x80:
+                        c=4*(r8(u+8*k+5)*r32(0x06094310)+r8(u+8*k+4));wr(0x06097150+c,b'\xff\xff');wr(0x06091DB0+c,bytes([r8(0x06091DB0+c)&0xF0]))
                 w32(0x0609F198,0);g('PC').value=PLACE_MENU;return 'switched'
             w32(0x0609F1CC,0);s.sub(HIDE_CURSOR)
             if r32(0x060A7150)<0x1B:s.say('spell',r32(0x060A7150),s.who(CUR,MEMBER),arg(2),arg(3))

@@ -47,6 +47,21 @@ public sealed class Occupancy
     public bool IsAt(Member m, int cell) => Owner[cell] == IndexOf(m.Unit) && Slot[cell] == m.Index;
     int IndexOf(Unit u) => Array.IndexOf(_battle.Units, u);
 
+    /// <summary>
+    /// Is the cell taken for whoever moves or thinks? The original asks the tables, so a mark a script left behind stands in
+    /// the way like a figure; <see cref="Fixes.LostWalkers"/> asks the units instead. Call <see cref="Follow"/> first.
+    /// </summary>
+    internal bool Taken(Cell c) => _battle.Fixes[Fixes.LostWalkers] ? _battle.At(c) != null : Side[Index(c.X, c.Y)] != 0;
+
+    /// <summary>Does the cell stop somebody of this side? The mark 15 stops nobody.</summary>
+    internal bool Stops(Cell c, int side) => _battle.Fixes[Fixes.LostWalkers]
+        ? _battle.At(c) is { } m && !Ai.TreatedAsFriend(_battle, m.Unit, side)
+        : Side[Index(c.X, c.Y)] is var s && s != 0 && (s & side) == 0;
+
+    /// <summary>Whom the computer finds on the cell. See <see cref="Taken"/>.</summary>
+    internal Member? Found(Cell c) => _battle.Fixes[Fixes.LostWalkers] ? _battle.At(c)
+        : Index(c.X, c.Y) is var i && Owner[i] < _battle.Units.Length ? _battle.Units[Owner[i]][Slot[i]] : null;
+
     /// <summary>Empties the three tables (command 39).</summary>
     public void Clear()
     {

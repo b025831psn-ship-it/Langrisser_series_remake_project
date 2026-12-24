@@ -19,6 +19,7 @@ public sealed partial class Ai
     {
         if (m.Hp <= 5)
             return null;
+        _battle.Cells.Follow();
         var (u, here) = (m.Unit, Of(m));
         bool prefers = (_bits & PrefersTarget) != 0;
         int reach = _battle.TroopType(m) switch { 15 => 3, 16 => 6, _ => 1 };
@@ -34,11 +35,12 @@ public sealed partial class Ai
                 for (int dx = Math.Abs(dy) - reach; dx <= reach - Math.Abs(dy); dx++)
                 {
                     var at = new Cell(from.X + dx, from.Y + dy);
-                    if (_battle.At(at) is not { } enemy || TreatedAsFriend(_battle, enemy.Unit, u.Side)
+                    if (!_battle.Cells.Stops(at, u.Side) || _battle.Cells.Found(at) is not { } enemy
                         || Leader(_battle, enemy.Unit) != null)
                         continue;
                     if ((_bits & IgnoresNonAttackers) != 0 && (enemy.Unit.AiBits & NoAttack) != 0)
                         continue;
+                    at = Of(enemy);
                     int distance = from.Distance(at);
                     bool answers = Combat.CanAnswerAsForecast(_battle, enemy, distance);
                     int deals = Combat.OddsOf(_battle, m, from, enemy, at, true).Expected;
@@ -80,6 +82,7 @@ public sealed partial class Ai
         int type = _battle.TroopType(me);
         bool led = Leader(_battle, _unit) != null;
         bool skipsPeaceful = (_bits & IgnoresNonAttackers) != 0 && _battle.Fixes[Fixes.NonAttackerBit];
+        _battle.Cells.Follow();
         var steps = new Steps(_battle.Ground.Width, _battle.Ground.Height) { [Of(me)] = 255 };
         var queue = new Queue<Cell>([Of(me)]);
         while (queue.TryDequeue(out var c))
@@ -94,8 +97,8 @@ public sealed partial class Ai
                 steps[next] = steps[c] - cost;
                 queue.Enqueue(next);
             }
-            if (!led && _battle.At(c) is { } found && !TreatedAsFriend(_battle, found.Unit, _unit.Side)
-                && !(skipsPeaceful && (found.Unit.AiBits & NoAttack) != 0))
+            if (!led && _battle.Cells.Stops(c, _unit.Side)
+                && !(skipsPeaceful && _battle.Cells.Found(c) is { } found && (found.Unit.AiBits & NoAttack) != 0))
                 return c;
         }
         return null;
@@ -139,11 +142,11 @@ public sealed partial class Ai
             distance++;
         var all = Movement.Spread(_battle, m, 255, ghost: true, how.ShortestOnly ? (goal, distance) : null);
         var end = First(goal, distance, c => all.Contains(c)
-            && (!how.FreeGoal || _battle.At(c) is not { } other || other == m)) ?? goal;
+            && (!how.FreeGoal || c == me || !_battle.Cells.Taken(c))) ?? goal;
         Marks = TraceBack(m, all, end);
 
         var range = Movement.Spread(_battle, m, m.IsCommander ? CommanderPoints() : Movement.StartValue(_battle, m));
-        if (First(goal, distance, range.Contains) is { } there && _battle.At(there) == null)
+        if (First(goal, distance, range.Contains) is { } there && !_battle.Cells.Taken(there))
             return ([], range, there);
         var cells = Stops(m, range);
         cells.RemoveWhere(c => !Marks.Contains(c) && !(how.BesideTheWay && Movement.Around(c).Any(Marks.Contains)));
