@@ -9,9 +9,8 @@ public partial class SaturnView : Node2D, IMapView
     const int Dots = 24;
 
     readonly MapScene _scene;
-    Texture2D? _loaded;
-    /// <summary>Not read before somebody wants to see it.</summary>
-    Texture2D Map => _loaded ??= Assets.Texture($"maps/{_scene.Battle.Save.Scenario:D3}.png");
+    Texture2D _flags = null!;
+    Texture2D? _map;
     Vector2 _center;
     int _scale = 3;
 
@@ -25,6 +24,9 @@ public partial class SaturnView : Node2D, IMapView
 
     public override void _Ready()
     {
+        string map = $"maps/{_scene.Battle.Save.Scenario:D3}.png";          // only scenario 1 has its Saturn map so far
+        _map = File.Exists(Assets.File(map)) ? Assets.Texture(map) : null;
+        _flags = Assets.Texture("screen/flags.png");
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
@@ -65,12 +67,24 @@ public partial class SaturnView : Node2D, IMapView
         QueueRedraw();
     }
 
+    public void MapChanged() => _map = null;            // the Saturn's pictures of the later maps are not there yet
+    public void TilesChanged(IEnumerable<Cell> cells) { }
+    float _swayed;
+    public void Sway(float dots)
+    {
+        Position += new Vector2((_swayed - dots) * _scale, 0);
+        _swayed = dots;
+    }
+    Color _mapTone = Colors.White;
+    public void Dim(float amount) => _mapTone = Colors.White.Darkened(amount);
+
     // 0x0607077C
     static readonly Color[] RangeColours = [Color.Color8(64, 64, 208), Color.Color8(0, 248, 0), Color.Color8(248, 0, 0)];
 
     public override void _Draw()
     {
-        DrawTexture(Map, Vector2.Zero);
+        if (_map != null)
+            DrawTexture(_map, Vector2.Zero, _mapTone);
         var ground = _scene.Battle.Ground;
         if (_scene.Open is { } open)
             for (int y = 0; y < ground.Height; y++)
@@ -84,6 +98,9 @@ public partial class SaturnView : Node2D, IMapView
         if (_scene.ShowsRange)
             foreach (var c in _scene.CommandCells(_scene.Led!))
                 DrawRect(Box(new Vector2(c.X, c.Y)), RangeColours[(int)MapScene.SideOf(_scene.Led!)] with { A = _scene.RangeStrength });
+        foreach (var c in _scene.Flags)
+            DrawTextureRectRegion(_flags, new Rect2(new Vector2(c.X, c.Y) * Dots + MapScene.FlagOffset, Dots, Dots),
+                new Rect2(MapScene.FlagPicture * Dots, 0, Dots, Dots));
         foreach (var m in _scene.Visible.OrderBy(m => m.Y))
         {
             var facing = _scene.FacingOf(m);

@@ -7,7 +7,9 @@ namespace Langrisser.Game;
 public partial class Main : Node
 {
     /// <summary>The scenarios that are finished.</summary>
-    internal static bool Playable(int scenario) => scenario == 1;
+    internal static bool Playable(int scenario) => scenario == 1 || FirstScenario != null;
+    /// <summary>For checks: `-- --scenario N` begins a new game there.</summary>
+    static readonly int? FirstScenario = OS.GetCmdlineUserArgs() is var a && Array.IndexOf(a, "--scenario") is >= 0 and var i ? int.Parse(a[i + 1]) : null;
 
     const int PicturesPerStep = 32; // of each of the two walking frames, 60 a second
     const float PanSpeed = 900;     // pixels per second
@@ -63,6 +65,8 @@ public partial class Main : Node
                 if (!play)
                     break;
                 var next = from ?? await NewGame();
+                if (from == null && FirstScenario is { } first)
+                    next.Save.Scenario = first;
                 while (next != null)
                     next = Playable(next.Save.Scenario) ? await PlayScenario(next) : null;
             }
@@ -124,7 +128,7 @@ public partial class Main : Node
         else
         {
             battle = ScenarioStart.Create(_tables, new SaveData(from.Save.Bytes), file, rng, fixes);
-            for (int i = 0; i < file.StartCells.Count; i++)
+            for (int i = 0; file.CellsAreFixed && i < file.StartCells.Count; i++)
                 ScenarioStart.Deploy(battle, battle.Units[i], file.StartCells[i]);
             BeforeStory?.Invoke();
             if (!Pace.Automatic)
@@ -150,7 +154,7 @@ public partial class Main : Node
 
         SavedGame Now() => SavedGame.Of(battle, events, from.FromTheStart.Save, DateTime.Now);
         _events = events;
-        var director = Build(battle);
+        var director = Build(battle, file.Map(events.State.Layer).Tile);
         var theatre = _theatre!;
         var flow = Flow = new TurnFlow(battle, events) { FightScenes = director.FightScenes };
         _turn = new PlayerTurn(theatre, director, flow, NextInput, Now);
@@ -231,10 +235,13 @@ public partial class Main : Node
     internal TurnFlow? Flow { get; private set; }
     internal Theatre? Theatre => _theatre;
 
+    /// <param name="tiles">The map as it was before events changed it, if they have.</param>
     /// <param name="unattended">Nobody has to turn the pages.</param>
-    Director Build(Battle battle, bool unattended = false)
+    Director Build(Battle battle, byte[]? tiles = null, bool unattended = false)
     {
         var scene = new MapScene(battle, _figures);
+        if (tiles != null)
+            scene.Untouched = tiles;
         var nodes = _battleNodes = new Node();
         AddChild(nodes);
         MoveChild(nodes, 0);
@@ -255,7 +262,7 @@ public partial class Main : Node
             _screen.AddChild(part);
             nodes.TreeExiting += part.QueueFree;
         }
-        _theatre = new Theatre(scene, _texts, overlay, hud, talk, fights, windows, curtain, () => _view);
+        _theatre = new Theatre(scene, _texts, overlay, hud, talk, fights, windows, curtain, () => _view, stage, saturn);
         var director = new Director(_theatre) { FightScenes = Settings.Now.FightScenes };
         nodes.AddChild(director);
         var hero = battle.Units[0][0];

@@ -68,6 +68,15 @@ public sealed class MapScene(Battle battle, Figures figures)
     public static readonly Color ThreatColour = new(1, .42f, 0, .34f);
     /// <summary>Hidden places that a search has found; they glitter.</summary>
     public IReadOnlyList<Cell> Secrets { get; set; } = [];
+    /// <summary>The map's tiles before any event changed them; a cell with another tile now looks different (<see cref="IMapView.TilesChanged"/>).</summary>
+    public byte[] Untouched { get; set; } = [.. battle.Ground.Tile];
+    /// <summary>0x0601AF20: start cells nobody has been given yet; a flag waves on each.</summary>
+    public IReadOnlyList<Cell> Flags { get; set; } = [];
+    /// <summary>Pictures of data/screen/flags.png, one every 16 pictures.</summary>
+    static readonly int[] Waving = [0, 1, 2, 1];
+    public static int FlagPicture => Waving[Time.GetTicksMsec() * 60 / 1000 / 16 % 4];
+    /// <summary>A flag stands this many dots beside the corner of its cell.</summary>
+    public static readonly Vector2 FlagOffset = new(-1, -2);
     /// <summary>Who is about to attack, and whom he can reach.</summary>
     public (Member Attacker, HashSet<Member> Targets)? Attack { get; set; }
     /// <summary>The unit whose command range blinks and whose figures look out of the picture; it stays until the cursor meets another.</summary>
@@ -176,4 +185,11 @@ public interface IMapView
     void Pan(Vector2 pixels);
     void Zoom(int steps);
     void Paint(int step);
+    /// <summary>Another map is in the battle's ground (command 47).</summary>
+    void MapChanged();
+    void TilesChanged(IEnumerable<Cell> cells);
+    /// <summary>Everything is seen so many dots further to the side: the earth shakes.</summary>
+    void Sway(float dots);
+    /// <summary>How much darker the map is than the figures on it (command 42), 0 to 1.</summary>
+    void Dim(float amount);
 }
