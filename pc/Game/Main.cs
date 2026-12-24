@@ -258,14 +258,15 @@ public partial class Main : Node
         var overlay = new Overlay(scene, () => _view);
         var hud = new Hud(scene, _texts, c => _view.PointOf(c));
         var (talk, fights, windows) = (new TalkWindow { Unattended = unattended }, new FightScreen(_tables, _figures, _texts), new Windows());
+        var entrance = new Entrance(scene, () => _view);
         var curtain = new ColorRect { MouseFilter = Control.MouseFilterEnum.Ignore };
         curtain.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        foreach (var part in new Control[] { overlay, hud, talk, fights, curtain, windows })
+        foreach (var part in new Control[] { overlay, hud, talk, entrance, fights, curtain, windows })
         {
             _screen.AddChild(part);
             nodes.TreeExiting += part.QueueFree;
         }
-        _theatre = new Theatre(scene, _texts, overlay, hud, talk, fights, windows, curtain, () => _view, stage, saturn);
+        _theatre = new Theatre(scene, _texts, overlay, hud, talk, fights, windows, curtain, () => _view, entrance, stage, saturn);
         var director = new Director(_theatre) { FightScenes = Settings.Now.FightScenes };
         nodes.AddChild(director);
         var hero = battle.Units[0][0];
@@ -279,6 +280,8 @@ public partial class Main : Node
         _battleNodes?.QueueFree();
         GetViewport().Disable3D = false;
         (_battleNodes, _theatre, _turn, Flow) = (null, null, null, null);
+        // pictures are large but look small to the collector, which would let several hundred MB pile up
+        Callable.From(GC.Collect).CallDeferred();
     }
 
     // ------------------------------------------------------------ mouse and keyboard
@@ -338,8 +341,8 @@ public partial class Main : Node
     /// <summary>What follows the cursor: the status bar and whose command range is shown (0x06017928).</summary>
     void Point(Theatre t)
     {
-        t.Hud.Visible = t.Overlay.Visible = !t.Fights.Visible;
-        GetViewport().Disable3D = t.Fights.Visible || Movies.Showing;         // the map is covered, so the graphics card may rest
+        t.Hud.Visible = t.Overlay.Visible = !t.Fights.Visible && !t.Entrance.Visible;
+        GetViewport().Disable3D = t.Fights.Visible && !t.Entrance.Visible || Movies.Showing;         // the map is covered, so the graphics card may rest
         if (WaitsForInput && _mouseLeads && _mouse.Y < _screen.Size.Y - StatusBar.Height && _view.CellAt(_mouse, figures: false) is { } cell)
             PlayersCursor(t.Scene, cell);
         if (t.Scene.Cursor is not { } at)
