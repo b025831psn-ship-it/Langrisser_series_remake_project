@@ -65,7 +65,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         _panel.Visible = true;
         void Cry(Member m)
         {
-            if (!story && HasCry(m.Unit))
+            if (!story && !Settings.Now.FastFights && HasCry(m.Unit))
                 Sounds.Effect((int)FightSound.Cry);
         }
         if (!stage.Split)
@@ -88,8 +88,11 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
             await Step();
         ShowHp();
         QueueRedraw();
+        if (!story && !_demo && (_fight.Attacker.Side.Hp <= _fight.Attacker.Lost || _fight.Defender.Side.Hp <= _fight.Defender.Lost))
+            Sounds.Effect(Sounds.Decide);                   // 0x06021338: somebody got experience for a defeated one
         await Pace.Seconds(this, _demo ? DemoAfter : After);
         await Dark(true);
+        Sounds.Silence();
         _panel.Visible = false;
         _fight = null;
         QueueRedraw();
@@ -134,7 +137,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         while (_owed > 0)
         {
             await Pace.Frame(this);
-            _owed -= Math.Min(GetProcessDeltaTime(), .1);
+            _owed -= Math.Min(GetProcessDeltaTime(), .1 * Engine.TimeScale);
         }
     }
 
@@ -172,13 +175,15 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
 
     // ------------------------------------------------------------ the picture
 
-    float Dot => Size.X / Stage.Width;
+    float Dot => Math.Min(Size.X / Stage.Width, Size.Y * .7556f / StageHeight);
 
     public override void _Draw()
     {
         if (_fight is not { } fight)                         // only the map growing dark or light again
             return;
         DrawRect(new Rect2(Vector2.Zero, Size), Colors.Black);
+        float beside = (Size.X - Stage.Width * Dot) / 2;
+        DrawSetTransform(new Vector2(beside, 0));
         DrawStage(fight.Stage);
         var things = fight.Soldiers.Where(s => s.OnStage && _playing.ContainsKey(s)).Select(s => (s.Z, (Action)(() => DrawSoldier(s))))
             .Concat(fight.Effects.Where(e => e.Drawn).Select(e => (e.Z, (Action)(() => DrawEffect(e)))));
@@ -186,6 +191,9 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
             draw();
         if (fight.Stage.Split)
             DrawRect(new Rect2(Stage.Middle * Dot - 4, 0, 8, StageHeight * Dot), Colors.Black);
+        DrawSetTransform(Vector2.Zero);
+        DrawRect(new Rect2(0, 0, beside, Size.Y), Colors.Black);
+        DrawRect(new Rect2(Size.X - beside, 0, beside, Size.Y), Colors.Black);
         DrawRect(new Rect2(0, StageHeight * Dot, Size.X, Size.Y), new Color(.01f, .01f, .06f));
     }
 
@@ -339,7 +347,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     {
         foreach (var child in _panel.GetChildren())
             child.QueueFree();
-        float top = StageHeight * Size.X / Stage.Width;
+        float top = StageHeight * Dot;
         var box = Skin.Panel(WindowColour.Player);
         _panel.AddChild(box);
         box.Position = new Vector2(0, top);

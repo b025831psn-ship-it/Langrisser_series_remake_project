@@ -99,7 +99,58 @@ def screen(files, out):
     bar = [t or None for t in game.exe_bytes(0x06071F14, 200)]
     picture(1, bar, 40, [common]).save(f"{folder}/bar.png")
     picture(2, None, 16, [colours(0x0607075C)], 16).save(f"{folder}/cursor.png")
-    return "letters, status bar, cursor"
+
+    # pictures that move over the map, side by side in one row each
+    pictures = [("ball", 0xE7, 0, 0xA00, 16, 16, 1), ("explosion", 0xE7, 0, 0, 32, 32, 5), ("sparkle", 0x0F, 2, 21 * 32 + 24 * 24 // 2, 16, 16, 1),
+                ("title_letters", 3, 5, 0, 16, 24, 12)]
+    pictures += [(f"heal{n}", 0x0F, 2, 32 * tile, 24, height, 1) for n, (tile, height) in enumerate(((0, 8), (3, 8), (6, 16), (12, 24), (21, 24)))]
+    for name, entry, palette, start, width, height, count in pictures:
+        data = decompress(entries[entry])[0]
+        dots = [d for b in data[4 + 32 * struct.unpack_from(">H", data)[0] + start:] for d in (b >> 4, b & 15)]
+        inks = colours(0x060707FC + 32 * palette)
+        image = Image.new("RGBA", (width * count, height))
+        for i in range(count):
+            part = Image.new("RGBA", (width, height))
+            part.putdata([inks[d] + (255,) if d else (0, 0, 0, 0) for d in dots[i * width * height:(i + 1) * width * height]])
+            image.paste(part, (i * width, 0))
+        image.save(f"{folder}/{name}.png")
+    # 0x0603E440 and its like: the large letters of menus and banners, 16 x 16 dots, sixteen in a row
+    large = Image.new("RGBA", (256, 192))
+    for block, entry in enumerate((0x1B, 0x1C, 0x1D)):
+        data = decompress(entries[entry])[0]
+        dots = [d for b in data[4 + 32 * struct.unpack_from(">H", data)[0]:] for d in (b >> 4, b & 15)]
+        for i in range(0, len(dots), 64):
+            glyph, quarter = divmod(i // 64, 4)
+            part = Image.new("RGBA", (8, 8))
+            part.putdata([common[d] + (255,) if d else (0, 0, 0, 0) for d in dots[i:i + 64]])
+            large.paste(part, (glyph % 16 * 16 + quarter % 2 * 8, block * 64 + glyph // 16 * 16 + quarter // 2 * 8))
+    large.save(f"{folder}/large_letters.png")
+    save_letters(game, entries, common).save(f"{folder}/save_letters.png")
+    return "letters, status bar, cursor, pictures over the map"
+
+
+def save_letters(game, entries, common):
+    """The serif letters of the save screens (0x0603E308): SAVE, below it LOAD, below that 1 2 3, each figure 16 x 16 dots."""
+    cells = b"".join(d[4 + 32 * struct.unpack_from(">H", d)[0]:].ljust(0x2000, b"\0") for d in (decompress(entries[n])[0] for n in (1, 0x1B, 0x1C)))
+    pack = lg.archive(game.file("MAP.DAT"))
+    sheet = Image.new("RGBA", (64, 48))
+
+    def put(entry, left, top, across, x, y):
+        places = decompress(pack[entry])[0]
+        wide = places[0]
+        for i in range(2 * across):
+            column, row = i % across, i // across
+            cell = struct.unpack_from(">H", places, 2 + 2 * ((top + row) * wide + left + column))[0] & 0x3FF
+            for k, b in enumerate(cells[32 * cell:32 * cell + 32]):
+                for half, ink in enumerate((b >> 4, b & 15)):
+                    if ink:
+                        sheet.putpixel((x + 8 * column + 2 * (k % 4) + half, y + 8 * row + k // 4), common[ink] + (255,))
+
+    put(1, 0, 0, 8, 0, 0)
+    put(3, 0, 0, 8, 0, 16)
+    for n in range(3):
+        put(2, 0, 3 * n, 2, 16 * n, 32)
+    return sheet
 
 
 def saturn_map(files, out, number):
@@ -146,6 +197,9 @@ def art(files, out, source):
     for path in glob.glob(f"{source}/translation-ko/extra/csv/*.csv"):       # 99_title.csv: the scenes outside the scenarios
         shutil.copyfile(path, f"{out}/text/scenario{os.path.basename(path).split('_')[0]}.csv")
     shutil.copyfile(f"{source}/other-art/pictures/{TITLE_PICTURE}.png", f"{out}/title.png")
+    os.makedirs(f"{out}/backdrops", exist_ok=True)
+    for name in ("00", "01", "02", "03", "04", "05", "13", "worldmap"):                  # behind the saved games and the settlement
+        shutil.copyfile(f"{source}/other-art/pictures/{name}.png", f"{out}/backdrops/{name}.png")
     names = portrait_names(files, f"{source}/{dots}/png")
     with open(f"{out}/portraits/scenarios.json", "w") as f:
         json.dump(names, f)
@@ -153,11 +207,16 @@ def art(files, out, source):
 
 
 def audio(out, source):
-    """Music, effects and voices as made by the sound work; the zip holds them in one folder."""
-    with zipfile.ZipFile(f"{source}/audio-lang2/langrisser2_audio.zip") as z:
-        names = [n for n in z.namelist() if n.endswith((".ogg", ".wav", ".csv", "audio.json"))]
+    """Music, effects and voices as made by the sound work, and those of the PC-FX release; a zip holds them in one folder."""
+    return (sounds_of(f"{source}/audio-lang2/langrisser2_audio.zip", f"{out}/audio")
+            + ", PC-FX: " + sounds_of(f"{source}/audio-pcfx/langrisser2_pcfx_audio.zip", f"{out}/audio/pcfx"))
+
+
+def sounds_of(archive, out):
+    with zipfile.ZipFile(archive) as z:
+        names = [n for n in z.namelist() if n.endswith((".ogg", ".wav", ".csv", "audio.json")) and "/shouts/" not in n]
         for name in names:
-            target = f"{out}/audio/{name.split('/', 1)[1]}"
+            target = f"{out}/{name.split('/', 1)[1]}"
             os.makedirs(os.path.dirname(target), exist_ok=True)
             with open(target, "wb") as f:
                 f.write(z.read(name))

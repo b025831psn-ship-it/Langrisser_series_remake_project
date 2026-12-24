@@ -153,9 +153,13 @@ public sealed class Figures(GameTables tables)
         step + facing switch { Facing.Down => 2, Facing.Up => 4, _ => 0 };
 
     /// <summary>One frame, for menus.</summary>
-    public AtlasTexture Icon(Member m, Facing facing = Facing.Down)
+    public AtlasTexture Icon(Member m, Facing facing = Facing.Down) => Icon(Strip(m, Fine), facing);
+
+    /// <summary>A soldier who is not hired yet.</summary>
+    public AtlasTexture Icon(int soldierClass, Facing facing) => Icon(Strip(Of(0, soldierClass, commander: false), Fine), facing);
+
+    static AtlasTexture Icon(ImageTexture strip, Facing facing)
     {
-        var strip = Strip(m, Fine);
         int side = strip.GetHeight();
         return new() { Atlas = strip, Region = new Rect2(side * Frame(facing, 0), 0, side, side) };
     }

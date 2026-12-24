@@ -27,7 +27,9 @@ public partial class SaturnView : Node2D, IMapView
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
-    public void Focus(Vector2 cell)
+    public Vector2 Inside(Vector2 cell, bool beyond) => cell;
+
+    public void Focus(Vector2 cell, bool beyond = false)
     {
         var view = GetViewport().GetVisibleRect().Size;
         var map = new Vector2(_scene.Battle.Ground.Width, _scene.Battle.Ground.Height);
@@ -74,6 +76,10 @@ public partial class SaturnView : Node2D, IMapView
                 for (int x = 0; x < ground.Width; x++)
                     if (!open.Contains(new Cell(x, y)))
                         DrawRect(Box(new Vector2(x, y)), new Color(.925f, .925f, .925f, .5f));
+        foreach (var c in _scene.Threat ?? [])
+            DrawRect(Box(new Vector2(c.X, c.Y)), MapScene.ThreatColour);
+        foreach (var c in _scene.Struck ?? [])
+            DrawRect(Box(new Vector2(c.X, c.Y)), MapScene.StruckColour);
         if (_scene.ShowsRange)
             foreach (var c in _scene.CommandCells(_scene.Led!))
                 DrawRect(Box(new Vector2(c.X, c.Y)), RangeColours[(int)MapScene.SideOf(_scene.Led!)] with { A = _scene.RangeStrength });

@@ -7,7 +7,7 @@ public class WholeScenarioTests
     [InlineData(1), InlineData(2), InlineData(3), InlineData(4), InlineData(5), InlineData(6), InlineData(7), InlineData(8)]
     public void ScenarioOneEnds(int seed)
     {
-        var fixes = Fixes.Of([.. Enumerable.Range(1, 29).Where(n => n != Fixes.FriendSpellReward)]);
+        var fixes = Fixes.Decided;
         var file = GameData.Scenario(1);
         var battle = ScenarioStart.Create(GameData.Tables, ScenarioStart.NewGame(GameData.Tables), file, new Rng(seed * 1000), fixes);
         for (int i = 0; i < file.StartCells.Count; i++)
@@ -34,7 +34,7 @@ public class WholeScenarioTests
     [InlineData(1, 1), InlineData(2, 2), InlineData(3, 4), InlineData(4, 6), InlineData(5, 3)]
     public void SavedBattleGoesOnTheSame(int seed, int savedAfter)
     {
-        var fixes = Fixes.Of([.. Enumerable.Range(1, 29).Where(n => n != Fixes.FriendSpellReward)]);
+        var fixes = Fixes.Decided;
         var file = GameData.Scenario(1);
         var battle = ScenarioStart.Create(GameData.Tables, ScenarioStart.NewGame(GameData.Tables), file, new Rng(seed * 1000), fixes);
         for (int i = 0; i < file.StartCells.Count; i++)

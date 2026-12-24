@@ -43,9 +43,9 @@ public static class Skin
             return box;
         var frame = Image.LoadFromFile(Assets.File(colour == WindowColour.Dark ? "window/frame_silver.png" : "window/frame_gold.png"));
         frame.Convert(Image.Format.Rgba8);
-        for (int y = 5; y < 19; y++)                    // inside of the frame's lines
+        for (int y = 5; y < 19; y++)                    // all that the frame's lines leave free
             for (int x = 5; x < 19; x++)
-                if (frame.GetPixel(x, y) is { A: < .5f } or { R: < .08f, G: < .08f, B: < .25f } && Inside(x, y))
+                if (frame.GetPixel(x, y).A < .5f)
                     frame.SetPixel(x, y, Fills[(int)colour]);
         frame.Resize(24 * Enlarge, 24 * Enlarge, Image.Interpolation.Nearest);
         box = new StyleBoxTexture { Texture = ImageTexture.CreateFromImage(frame) };
@@ -68,7 +68,39 @@ public static class Skin
         return ImageTexture.CreateFromImage(mark);
     }
 
-    static bool Inside(int x, int y) => x is > 6 and < 17 && y is > 6 and < 17;
+    /// <summary>White above, green below.</summary>
+    public static Shader TitleLetters { get; } = new()
+    {
+        Code = """
+            shader_type canvas_item;
+            varying float y;
+            void vertex() { y = VERTEX.y; }
+            void fragment() { COLOR.rgb = y < 16.0 ? vec3(.85, .92, .88) : y < 24.0 ? vec3(.53, .94, .53) : vec3(.35, .75, .38); }
+            """,
+    };
+
+    /// <summary>The window of the title's menu: a green line of one dot, a darker one inside it, small stars at the corners.</summary>
+    public static StyleBoxTexture TitleWindow(int dot)
+    {
+        const int side = 16, corner = 5;
+        Color light = new(.53f, .94f, .53f), dark = new(.16f, .35f, .19f), white = new(.85f, .92f, .88f), blue = new(0, .2f, .31f);
+        var image = Image.CreateEmpty(side, side, false, Image.Format.Rgba8);
+        for (int y = 0; y < side; y++)
+            for (int x = 0; x < side; x++)
+            {
+                int a = Math.Min(x, side - 1 - x), b = Math.Min(y, side - 1 - y), edge = Math.Min(a, b), other = Math.Max(a, b);
+                image.SetPixel(x, y, (edge, other) switch
+                {
+                    (0, 0) => Colors.Transparent, (0, 2) => dark, (2, 2) => blue, (_, 2) when other == 2 => white,
+                    (0, _) => light, (1, 1) => dark, (1, 3) or (2, 3) => dark, (1, _) => dark, _ => blue,
+                });
+            }
+        image.Resize(side * dot, side * dot, Image.Interpolation.Nearest);
+        var box = new StyleBoxTexture { Texture = ImageTexture.CreateFromImage(image) };
+        box.SetTextureMarginAll(corner * dot);
+        box.SetContentMarginAll(corner * dot - dot);
+        return box;
+    }
 
     public static Theme MakeTheme()
     {
@@ -93,6 +125,15 @@ public static class Skin
         return theme;
     }
 
+    /// <summary>The largest size, in whole dots of the letters, at which a text is not wider than that.</summary>
+    public static int Fitting(string text, float width, int size)
+    {
+        const int dots = 16;
+        while (size > dots && Font.GetStringSize(text, fontSize: size).X > width)
+            size -= dots;
+        return size;
+    }
+
     public static Label Label(string text, Color? colour = null, int size = TextSize)
     {
         var l = new Label { Text = text, MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -109,16 +150,26 @@ public static class Skin
         return p;
     }
 
-    /// <summary>The middle of a portrait in a silver frame.</summary>
+    static readonly Dictionary<string, string> SmallFaces =
+        System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Assets.File("portraits/small/small_faces.json")))!;
+
+    /// <summary>The small face that belongs to a portrait, in a silver frame; for the few without one the middle of the portrait.</summary>
     public static void AddPortrait(Control to, string? name, Rect2 place)
     {
         const int part = 176, above = 40, edge = 12;
         if (name == null)
             return;
-        var picture = Assets.Texture($"portraits/{name}.png");
+        Texture2D picture;
+        if (SmallFaces.TryGetValue(name, out var small))
+            picture = Assets.Texture($"portraits/small/{small}");
+        else
+        {
+            var whole = Assets.Texture($"portraits/{name}.png");
+            picture = new AtlasTexture { Atlas = whole, Region = new Rect2((whole.GetWidth() - part) / 2, above, part, part) };
+        }
         to.AddChild(new TextureRect
         {
-            Texture = new AtlasTexture { Atlas = picture, Region = new Rect2((picture.GetWidth() - part) / 2, above, part, part) },
+            Texture = picture, TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
             Position = place.Position + new Vector2(edge, edge), Size = place.Size - 2 * new Vector2(edge, edge),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = Control.MouseFilterEnum.Ignore,
         });

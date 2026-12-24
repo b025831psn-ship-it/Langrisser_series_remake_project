@@ -10,7 +10,7 @@ namespace Langrisser.Game;
 /// </summary>
 public static class Saves
 {
-    public const int Automatic = 0, InBattle = 1, FirstBetween = 2, Count = 5;
+    public const int Automatic = 0, InBattle = 1, FirstBetween = 2, Between = 3, Count = FirstBetween + Between;
 
     static string Folder { get; } = Path.Combine(OS.GetUserDataDir(), "saves");
     static string FileOf(int place) => Path.Combine(Folder, $"{place}.sav");
@@ -47,48 +47,18 @@ public static class Saves
         }
     }
 
-    // ------------------------------------------------------------ windows
+    // ------------------------------------------------------------ what a line says
 
-    static string NameOf(int place) => place switch
-    {
-        Automatic => "자동 저장",
-        InBattle => "전투 중",
-        _ => $"{place - FirstBetween + 1}번",
-    };
-
-    static Choice Line(int place, SavedGame? game, Texts texts, GameTables tables, bool toLoad)
+    /// <summary>0x0603D250: "1장 『서장』", and for a game saved in battle that it goes on; piece by piece with their colours.</summary>
+    public static IEnumerable<(string Text, Color Colour)> Describe(int place, SavedGame? game, Texts texts, GameTables tables)
     {
         if (game == null)
-            return new Choice($"{NameOf(place)}   비어 있음", !toLoad);
+            return [(place == Automatic ? "자동 저장이 없습니다" : "데이터가 없습니다", Colors.White)];
         int n = game.Save.Scenario;
-        string turn = game.Battle != null ? $" {game.Save.Turn}턴" : " 준비";
-        return new Choice($"{NameOf(place)}   {tables.Chapter(n)}장 「{texts.Title(n)}」{turn}", true, $"{game.Time:M월 d일 HH:mm}");
-    }
-
-    /// <summary>Null: nothing chosen.</summary>
-    public static async Task<SavedGame?> AskLoad(Windows windows, Texts texts, GameTables tables)
-    {
-        var games = Enumerable.Range(0, Count).Select(Read).ToList();
-        int at = Math.Max(0, games.IndexOf(games.Where(g => g != null).MaxBy(g => g!.Time)));
-        int answer = await windows.Ask("불러오기", [.. games.Select((g, p) => Line(p, g, texts, tables, toLoad: true)), new Choice("돌아가기")], start: at);
-        return answer >= 0 && answer < Count ? games[answer] : null;
-    }
-
-    /// <summary>Between scenarios: into one of the three places, or not at all.</summary>
-    public static async Task AskSave(Windows windows, SaveData save, Texts texts, GameTables tables)
-    {
-        while (true)
-        {
-            var places = Enumerable.Range(FirstBetween, Count - FirstBetween).ToList();
-            int answer = await windows.Ask("진행 상황을 저장하시겠습니까?",
-                [.. places.Select(p => Line(p, Read(p), texts, tables, toLoad: false)), new Choice("저장하지 않기")]);
-            if (answer < 0 || answer >= places.Count)
-                return;
-            if (Read(places[answer]) != null && await windows.Ask($"{NameOf(places[answer])}에 있던 것을 지우고 저장할까요?", "저장", "돌아가기") != 0)
-                continue;
-            if (await Report(windows, Write(places[answer], SavedGame.Of(save, DateTime.Now))))
-                return;
-        }
+        bool playable = Main.Playable(n);
+        Color plain = playable ? Colors.White : Skin.Grey, name = playable ? Skin.Yellow : Skin.Grey;
+        string more = place == InBattle ? " 이어서" : place == Automatic ? $" {game.Save.Turn}턴 자동 저장" : "";
+        return [($"{tables.Chapter(n)}장 ", plain), ($"『{texts.Title(n)}』", name), (more, plain)];
     }
 
     /// <summary>Tells how it went and passes it on.</summary>
@@ -101,11 +71,42 @@ public static class Saves
 }
 
 /// <summary>What the player has set in the menu; it lasts from one start of the game to the next.</summary>
-public sealed record Settings(bool FightScenes = true, int Volume = 100, bool Rich = true)
+/// <param name="FastWalk">The original's game speed, 0x0609C96C.</param>
+/// <param name="FastText">0x0609C97C: lines appear whole.</param>
+/// <param name="Voices">0x0609C980: people's lines are spoken.</param>
+/// <param name="FastFights">0x0609C978: without cries, which the original had to load.</param>
+public sealed record Settings(bool FightScenes = true, int Volume = 100, bool Rich = true, bool FastWalk = true, bool FastText = false,
+    bool Voices = true, bool FastFights = false)
 {
+    public SoundChoice Sound { get; init; } = new();
+
+    // what the original does not have (the user's wish, 2026-12-24); with all of it off the game is as it was
+    /// <summary>How an attack is likely to end is shown before it is ordered.</summary>
+    public bool Foresees { get; init; } = true;
+    /// <summary>A key shows where enemies can strike.</summary>
+    public bool ShowsThreat { get; init; } = true;
+    /// <summary>Whoever knows spells can also search the map for hidden places.</summary>
+    public bool Searches { get; init; } = true;
+    /// <summary>How many times as fast walks, fights and the computer's phases go.</summary>
+    public int Speed { get; init; } = 1;
+
+    static Settings? _now;
+    public static Settings Now => _now ??= Load();
+
+    /// <summary>Takes effect at once and is kept.</summary>
+    public static void Change(Settings to)
+    {
+        (var before, _now) = (Now, to);
+        Sounds.Volume = to.Volume;
+        Sounds.Choice = to.Sound;
+        if (to.Rich != before.Rich)
+            StageView.Rich = to.Rich;
+        to.Save();
+    }
+
     static string PathOf { get; } = Path.Combine(OS.GetUserDataDir(), "settings.json");
 
-    public static Settings Load()
+    static Settings Load()
     {
         try
         {
@@ -117,7 +118,7 @@ public sealed record Settings(bool FightScenes = true, int Volume = 100, bool Ri
         }
     }
 
-    public void Save()
+    void Save()
     {
         try
         {

@@ -8,6 +8,11 @@ public readonly record struct Odds(int Strikes, int Hit, int Base, bool CanStrik
     public int Expected => !CanStrike || Base == 0 ? 0 : Hit >= Base ? Strikes : Strikes * Hit / Base;
 }
 
+/// <summary>HP that are left on average, and how often in a hundred nothing is left.</summary>
+public readonly record struct Foreseen(int Hp, int Falls);
+/// <summary>How an attack is likely to end for both.</summary>
+public readonly record struct Outlook(Foreseen Attacker, Foreseen Defender);
+
 /// <summary>Who can attack whom, and with what strength (0x06023460, 0x06021670).</summary>
 public static class Combat
 {
@@ -93,12 +98,55 @@ public static class Combat
     }
 
     /// <summary>The fight itself, ready to be played or stepped through. It does not change the units; see <see cref="Finish"/>.</summary>
-    public static Fight Begin(Battle battle, Member attacker, Member defender, bool animation)
+    /// <param name="meantFrom">
+    /// The cell the computer wanted to strike from. Whether the other can answer goes by it, even if the attacker is elsewhere.
+    /// </param>
+    public static Fight Begin(Battle battle, Member attacker, Member defender, bool animation, Cell? meantFrom = null, Rng? dice = null)
     {
         var (from, to) = (Of(attacker), Of(defender));
-        var (a, d) = Forecast(battle, attacker, from, defender);
+        var a = OddsOf(battle, attacker, from, defender, to, true);
+        var d = OddsOf(battle, defender, to, attacker, from, CanAnswer(battle, defender, (meantFrom ?? from).Distance(to)));
         return new Fight(battle.Tables, Side(attacker, a), Side(defender, d), from.Distance(to),
-            (battle.Ground.TerrainAt(from), battle.Ground.TerrainAt(to)), battle.Rng, animation, battle.Fixes);
+            (battle.Ground.TerrainAt(from), battle.Ground.TerrainAt(to)), dice ?? battle.Rng, animation, battle.Fixes);
+    }
+
+    /// <summary>
+    /// Not in the original: how an attack is likely to end. The fight is played many times with dice of its own, so looking
+    /// changes nothing of what will happen.
+    /// </summary>
+    public static Outlook Foresee(Battle battle, Member attacker, Member defender, bool animation)
+    {
+        const int games = 60;
+        var dice = new Rng(1);
+        var (own, other) = (new List<int>(games), new List<int>(games));
+        for (int i = 0; i < games; i++)
+        {
+            var result = Begin(battle, attacker, defender, animation, dice: dice).Play();
+            own.Add(Math.Max(0, attacker.Hp - result.AttackerLost));
+            other.Add(Math.Max(0, defender.Hp - result.DefenderLost));
+        }
+        return new(Of(own), Of(other));
+
+        static Foreseen Of(List<int> left) => new((int)Math.Round(left.Average()), left.Count(hp => hp == 0) * 100 / left.Count);
+    }
+
+    /// <summary>
+    /// Not in the original: every cell that these units could strike in their next phase if they walk as far as they can.
+    /// Spells do not count.
+    /// </summary>
+    public static HashSet<Cell> Threatened(Battle battle, IEnumerable<Unit> by)
+    {
+        HashSet<Cell> struck = [];
+        foreach (var m in by.Where(u => u.OnMap).SelectMany(u => u.All).Where(m => m.Alive && !m.Has(MemberState.Sleep) && m.Class != Civilian))
+        {
+            int reach = Reach(battle, m);
+            foreach (var c in Movement.Range(battle, m).Cells.Append(Of(m)))
+                for (int y = -reach; y <= reach; y++)
+                    for (int x = Math.Abs(y) - reach; x <= reach - Math.Abs(y); x++)
+                        if (new Cell(c.X + x, c.Y + y) is var cell && Movement.Playable(battle, cell))
+                            struck.Add(cell);
+        }
+        return struck;
     }
 
     static FightSide Side(Member m, Odds o) => new(m.Class, !m.IsCommander, m.Hp, o.Hit, o.Base, o.CanStrike,

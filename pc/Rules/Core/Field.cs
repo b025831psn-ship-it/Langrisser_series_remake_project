@@ -54,6 +54,10 @@ public sealed class Battle(GameTables tables, SaveData save, Unit[] units, Groun
     /// <summary>The original's own tables of the cells. Only events need them; see <see cref="Occupancy"/>.</summary>
     public Occupancy Cells => _cells ??= new Occupancy(this);
 
+    MapCursor? _cursor;
+    /// <summary>The cursor of the map and the command range it shows.</summary>
+    public MapCursor Cursor => _cursor ??= new MapCursor(this);
+
     /// <summary>The figure on a cell, or null. Fallen and hidden ones do not count.</summary>
     public Member? At(Cell c)
     {

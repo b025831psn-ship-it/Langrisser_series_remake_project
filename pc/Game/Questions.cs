@@ -7,9 +7,9 @@ namespace Langrisser.Game;
 /// The start of a new game (0x06010FEC): the goddess asks who the hero is, his record comes out of the answers, and if the
 /// player likes it she offers to explain the rules of war.
 /// </summary>
-public partial class Questions(GameTables tables, Figures figures) : Control
+public partial class Questions(GameTables tables) : Control
 {
-    public Questions() : this(null!, null!) { }
+    public Questions() : this(null!) { }
 
     const int Enlarge = 2, FaceX = 160, FaceY = 48, EyesX = 112, EyesY = 80, MouthY = 112;     // in the pictures' dots
     const int FrameWidth = 640, FrameHeight = 448;
@@ -18,7 +18,7 @@ public partial class Questions(GameTables tables, Figures figures) : Control
     static readonly int[] Steps = [0, 1, 2, 1];
 
     readonly TextureRect _face = new() { MouseFilter = MouseFilterEnum.Ignore };
-    readonly TalkWindow _talk = new();
+    readonly TalkWindow _talk = new() { OfGoddess = true };
     readonly Windows _windows = new();
     double _eyes = 80 * Drawing, _mouth;
     int _eyeStep, _mouthStep;
@@ -54,14 +54,19 @@ public partial class Questions(GameTables tables, Figures figures) : Control
     {
         Sounds.Music(Sounds.MusicTitle);
         SaveData save;
-        do
+        while (true)
         {
+            await Movies.Fade(this, toBlack: false, speed: 4);
             save = ScenarioStart.NewGame(tables);
-            var hero = (await Play(ScenarioFile.Questions, save)).Units[0];
+            var battle = await Play(ScenarioFile.Questions, save);
+            var hero = battle.Units[0];
             _talk.Close();
-            await _windows.Tell(About(hero, save), WindowColour.Dark, figures.Icon(hero[0]), seconds: 0);
+            if (await Likes(battle, hero))
+                break;
+            await Movies.Fade(this, toBlack: true);
+            foreach (var curtain in GetChildren().OfType<ColorRect>().Skip(1))
+                curtain.QueueFree();
         }
-        while (await _windows.Ask("이 모습으로 시작하시겠습니까?", [new("예"), new("아니오, 다시 대답하기")], mayCancel: false) != 0);
         await Play(ScenarioFile.AfterQuestions, save);
         _talk.Close();
         await Movies.Fade(this, toBlack: true);
@@ -75,17 +80,17 @@ public partial class Questions(GameTables tables, Figures figures) : Control
         var file = ScenarioFile.Load(Assets.Original, scenario);
         var texts = new Texts(tables, scenario);
         var battle = ScenarioStart.Create(tables, save, file, new Rng(0));
-        var near = new Vector2(GetViewportRect().Size.X * .62f, GetViewportRect().Size.Y * .3f);
         foreach (var show in ScenarioStart.Begin(new ScenarioEvents(battle, file)))
             switch (show)
             {
                 case Say s: await Talk(texts, scenario, s.Speaker, s.Text, s.Voices); break;
                 case AskOfThree q:
-                    q.Answer = await _windows.Ask("", [.. q.Texts.Select(t => new Choice(texts.Line("dialogue", t)))], mayCancel: false, near: near);
+                    _talk.Close();
+                    q.Answer = await OrderWindows.AskOfThree(_windows, [.. q.Texts.Select(t => texts.Line("dialogue", t))], _talk.Corner);
                     break;
                 case AskYesNo q:
                     await Talk(texts, scenario, q.Speaker, q.Text, q.Voices);
-                    q.Answer = await _windows.Ask("", [new(texts.System(2)), new(texts.System(3))], mayCancel: false, near: near);
+                    q.Answer = await OrderWindows.AskYesNo(_windows, texts, BesideTalk);
                     break;
             }
         // the units again, now that the answers are in the hero's record
@@ -99,20 +104,30 @@ public partial class Questions(GameTables tables, Figures figures) : Control
         {
             if (n < voices.Count)
                 Sounds.Voice(voices[n]);
+            _talk.FirstRow = scenario == ScenarioFile.Questions || n == 0 ? 2 : 1;
             n++;
-            await _talk.Page(scenario, who, texts.Name(who.Id), page);
+            await _talk.Page(scenario, who, texts.Name(who.Id), page, voiced: Sounds.Speaking);
             Sounds.Hush();
         }
     }
 
-    string About(Unit u, SaveData save)
+    /// <summary>"Yes" and "no" stand on the talk window's left end.</summary>
+    Vector2 BesideTalk => _talk.Corner + new Vector2(-1, -7) * OrderWindows.Tile;
+
+    /// <summary>The hero as the answers made him, and whether the player begins with him (the end of 0x06010FEC).</summary>
+    async Task<bool> Likes(Battle battle, Unit hero)
     {
-        var texts = new Texts(tables, 1);
-        var h = save.Hero(u.Id);
-        var things = Enumerable.Range(0, Bag.Size).Select(i => save.Bag[i].Item).Where(i => i != 0).Select(texts.Item).DefaultIfEmpty("없음");
-        var spells = Enumerable.Range(0, Spells.Count).Where(s => (h.Spells & 1u << s) != 0).Select(texts.Spell).DefaultIfEmpty("없음");
-        return $"{texts.Name(u.Id)}  {texts.Class(u[0].Class)}  레벨 {u.Level}\n\nAT {u.At}  DF {u.Df}  MP {u.MaxMp}  이동 {u.Move}\n"
-            + $"고용할 수 있는 용병 수  {h.HireLimit}\n마법  {string.Join(", ", spells)}\n아이템  {string.Join(", ", things)}\n소지금  {save.Money * 10}P";
+        var texts = new Texts(tables, ScenarioFile.Questions);
+        // the wide screen has fewer rows than the original's: the talk is a little lower for once
+        (_talk.Down, _talk.FirstRow) = (8.5f, 2);
+        _talk.Shows(texts.System(0x65), WindowColour.Player);
+        var about = new CommanderWindow(battle, hero, texts) { At = new Vector2(14, 1) * OrderWindows.Tile, Faces = 1 };
+        _windows.AddChild(about);
+        bool likes = await OrderWindows.AskYesNo(_windows, texts, BesideTalk) == 0;
+        about.QueueFree();
+        _talk.Close();
+        _talk.Down = 10;
+        return likes;
     }
 
     // ------------------------------------------------------------ her face

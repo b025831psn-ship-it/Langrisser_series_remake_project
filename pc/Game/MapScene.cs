@@ -28,6 +28,9 @@ public sealed class MapScene(Battle battle, Figures figures)
     public Battle Battle => battle;
     public Figures Figures => figures;
     public Dictionary<Member, Pose> Poses { get; } = [];
+    /// <summary>HP as they were before what is just being shown.</summary>
+    public Dictionary<Member, int> HpBefore { get; } = [];
+    public int HpOf(Member m) => HpBefore.GetValueOrDefault(m, m.Hp);
     public Cell? Cursor { get; set; }
     public CursorSign Shape { get; set; }
 
@@ -41,6 +44,32 @@ public sealed class MapScene(Battle battle, Figures figures)
             LayerVersion++;
         }
     }
+    /// <summary>The cells a spell reaches, in red while it is seen (measured in the running original).</summary>
+    public HashSet<Cell>? Struck
+    {
+        get;
+        set
+        {
+            field = value;
+            LayerVersion++;
+        }
+    }
+    public static readonly Color StruckColour = new(.96f, 0, 0, .375f);
+    /// <summary>Not in the original: the cells that enemies can strike, if the player wants to see them.</summary>
+    public HashSet<Cell>? Threat
+    {
+        get;
+        set
+        {
+            field = value;
+            LayerVersion++;
+        }
+    }
+    public static readonly Color ThreatColour = new(1, .42f, 0, .34f);
+    /// <summary>Hidden places that a search has found; they glitter.</summary>
+    public IReadOnlyList<Cell> Secrets { get; set; } = [];
+    /// <summary>Who is about to attack, and whom he can reach.</summary>
+    public (Member Attacker, HashSet<Member> Targets)? Attack { get; set; }
     /// <summary>The unit whose command range blinks and whose figures look out of the picture; it stays until the cursor meets another.</summary>
     public Unit? Led
     {
@@ -60,10 +89,12 @@ public sealed class MapScene(Battle battle, Figures figures)
     public bool MenuOpen { get; set; }
     /// <summary>The story hides the cursor now and then.</summary>
     public bool CursorHidden { get; set; }
-    public bool ShowsCursor => Cursor != null && !MenuOpen && !CursorHidden;
-    public bool ShowsRange => Led is { OnMap: true } && !Story && !MenuOpen;
+    /// <summary>A spell is seen: the original takes HP, sides, cursor and command range away.</summary>
+    public bool Casting { get; set; }
+    public bool ShowsCursor => Cursor != null && !MenuOpen && !CursorHidden && !Casting;
+    public bool ShowsRange => Led is { OnMap: true } && !Story && !CursorHidden && !MenuOpen && !Casting;
 
-    /// <summary>Counts up when <see cref="Open"/> changes.</summary>
+    /// <summary>Counts up when <see cref="Open"/> or <see cref="Struck"/> changes.</summary>
     public int LayerVersion { get; private set; }
 
     /// <summary>0x06017A4C: the cells in which this commander helps his soldiers.</summary>
@@ -127,7 +158,10 @@ public interface IMapView
     /// <summary>Pixels of the window per original dot.</summary>
     float DotSize { get; }
 
-    void Focus(Vector2 cell);
+    /// <summary>The nearest middle that the view may have.</summary>
+    Vector2 Inside(Vector2 cell, bool beyond);
+    /// <param name="beyond">It may go further down than the map's edge allows.</param>
+    void Focus(Vector2 cell, bool beyond = false);
     Vector2 Center { get; }
     void Pan(Vector2 pixels);
     void Zoom(int steps);

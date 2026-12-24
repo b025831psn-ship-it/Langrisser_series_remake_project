@@ -25,3 +25,28 @@ public static class Letters
         on.DrawTextureRectRegion(Sheet, new Rect2(at, size, size), new Rect2(n % Across * Dots, n / Across * Dots, Dots, Dots));
     }
 }
+
+/// <summary>The original's large letters, 16 x 16 dots, as far as Korean needs them: capitals and figures.</summary>
+public static class LargeLetters
+{
+    const int Dots = 16, Across = 16, Zero = 0x5F;
+    static readonly Dictionary<char, int> Glyphs = new()
+    {
+        ['E'] = 0x12, ['N'] = 0x13, ['D'] = 0x14, ['S'] = 0x27, ['A'] = 0x28, ['V'] = 0x29, ['L'] = 0x2B, ['O'] = 0x2C, ['K'] = 0x33, ['Y'] = 0x35,
+        ['F'] = 0x40, ['T'] = 0x6A, ['U'] = 0x6B, ['R'] = 0x6C, ['C'] = 0x6D, ['I'] = 0x6E, ['M'] = 0x6F, ['P'] = 0x71, ['H'] = 0x72, ['X'] = 0xA5,
+    };
+    static Texture2D? _sheet;
+
+    /// <param name="tile">A tile's side on the screen; a letter is two tiles wide and high.</param>
+    public static void Draw(CanvasItem on, string text, Vector2 at, float tile)
+    {
+        _sheet ??= Assets.Texture("screen/large_letters.png");
+        for (int i = 0; i < text.Length; i++)
+        {
+            int n = char.IsAsciiDigit(text[i]) ? Zero + text[i] - '0' : Glyphs.GetValueOrDefault(text[i], -1);
+            if (n >= 0)
+                on.DrawTextureRectRegion(_sheet, new Rect2(at + new Vector2(2 * i, 0) * tile, 2 * tile, 2 * tile),
+                    new Rect2(n % Across * Dots, n / Across * Dots, Dots, Dots));
+        }
+    }
+}

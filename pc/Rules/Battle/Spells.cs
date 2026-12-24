@@ -230,6 +230,7 @@ public static partial class Spells
     {
         var targets = Reached(battle, spell, caster, at);
         var broken = BreakGround(battle, spell, caster, at);
+        battle.Cells.UnmarkEscorted();
         int exp = 0, kills = 0;
         var hits = new List<SpellHit>();
         foreach (var m in targets)

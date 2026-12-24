@@ -23,10 +23,13 @@ public sealed class Fixes
         return f;
     }
 
+    /// <summary>As the user decided: everything is put right except number 8.</summary>
+    public static Fixes Decided => Of([.. Enumerable.Range(1, Count).Where(n => n != FriendSpellReward)]);
+
     public const int SleepingFlyer = 1, LaserAgainstLaser = 2, ImpossibleScenarios = 3, FullBag = 4, SaveErrors = 5,
         SpellDamageItem = 6, NegativeValues = 7, FriendSpellReward = 8, AttackerOnWall = 9, FallenMonstersCount = 10,
         SummonByItem = 11, MpGiftMaximum = 12, LostExperience = 13, MoneyLimit = 14, PlacingSoldiers = 15,
         LootFromLiving = 16, VampireDeathCount = 17, UnlearnedHeals = 18, SureStatusSpells = 19, RangedForecast = 20,
         PartnerNumbers = 21, AttackWithoutWalking = 22, NonAttackerBit = 23, SaveDate = 24, OrbMessage = 25,
-        PlacingCursor = 26, AttackButton = 27, VoiceErrors = 28, FightForecast = 29;
+        PlacingCursor = 26, AttackButton = 27, VoiceErrors = 28, FightForecast = 29, FallenSpeakers = 30, Count = 30;
 }

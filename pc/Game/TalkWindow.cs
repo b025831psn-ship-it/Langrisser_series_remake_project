@@ -7,13 +7,13 @@ namespace Langrisser.Game;
 /// <summary>The window in which people talk: portrait with moving eyes and mouth, name and text.</summary>
 public partial class TalkWindow : Control
 {
-    const int TextSize = 48, FaceScale = 2, BoxHeight = 288, Below = StatusBar.Height + 8, Rim = 10;
+    const int TextSize = OrderWindows.LargeText, FaceScale = 2, BoxHeight = 340, Below = StatusBar.Height + 4, Rim = 10;
     /// <summary>So much of the screen's height lies behind the window.</summary>
     public const int Covered = BoxHeight + Below;
     /// <summary>The window begins and ends as far from the edges as in the original, the portrait stands on its left end.</summary>
     const float BoxLeft = .106f, BoxRight = .922f, FaceLeft = .15f;
-    /// <summary>0x060247E4: a letter every five pictures of the screen.</summary>
-    const double LettersPerSecond = 60 / 5.0;
+    /// <summary>0x0603CCB0: a letter every five pictures of the screen; every four while a voice speaks (0x0602BCCC).</summary>
+    const double SilentLetters = 60 / 5.0, SpokenLetters = 60 / 4.0;
     /// <summary>Eyes and mouth go on every third picture.</summary>
     const double FaceTime = 3 / 60.0;
 
@@ -26,7 +26,10 @@ public partial class TalkWindow : Control
     static T Json<T>(string file) =>
         JsonSerializer.Deserialize<T>(File.ReadAllText(Assets.File(file)), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
 
-    readonly TextureRect _face = new() { MouseFilter = MouseFilterEnum.Ignore };
+    readonly TextureRect _face = new()
+    {
+        MouseFilter = MouseFilterEnum.Ignore, ClipContents = true, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Keep,
+    };
     readonly PanelContainer _box = new();
     readonly Label _name = Skin.Label("", Skin.Yellow, TextSize), _text = Skin.Label("", null, TextSize);
     readonly TextureRect _next = Skin.Picture(Skin.Mark(pointer: false), new Vector2(40, 20));
@@ -36,6 +39,27 @@ public partial class TalkWindow : Control
     int _eyes, _mouth, _eyesHeld;
     bool _mouthHeld;
     TaskCompletionSource? _read;
+    /// <summary>A line with a voice goes on by itself; whoever breaks the voice off goes on with a button.</summary>
+    bool _voiced;
+    /// <summary>Messages of the game show a portrait that does not speak.</summary>
+    bool _still;
+    double _silence;
+    /// <summary>At the fast text setting the lines come whole; so many are to be seen, and so long until the next.</summary>
+    int _lines;
+    double _lineWaits;
+    const double LineTime = 0x16 / 60.0;
+    /// <summary>0x06013504: so long after letters and voice.</summary>
+    const double AfterVoice = 0x16 / 60.0;
+
+    /// <summary>The goddess's talk (0x0603CC90 for scenarios 99 and 100): along the bottom, without portrait, lower text and
+    /// wider lines. The original takes eight pictures for a letter of hers; the user wants her as quick as everybody (2026-12-24).</summary>
+    public bool OfGoddess { get; init; }
+    const int Tile = OrderWindows.Tile;
+    /// <summary>How high it is there, and how far down the text begins, in tiles.</summary>
+    public float Down { get; set; } = 10;
+    public int FirstRow { get; set; } = 2;
+    public Vector2 Corner => _box.Position;
+    readonly Control _above = new();
 
     public override void _Ready()
     {
@@ -45,7 +69,13 @@ public partial class TalkWindow : Control
         AddChild(_box);
         var rows = new VBoxContainer();
         rows.AddThemeConstantOverride("separation", 0);
+        rows.AddChild(_above);
         rows.AddChild(_name);
+        _text.AddThemeConstantOverride("line_spacing", 4);
+        if (OfGoddess)
+        {
+            _text.AddThemeConstantOverride("line_spacing", 2 * Tile - (int)Skin.Font.GetHeight(TextSize));
+        }
         rows.AddChild(_text);
         _box.AddChild(rows);
         _next.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
@@ -57,20 +87,41 @@ public partial class TalkWindow : Control
     internal static string? PictureOf(int scenario, int face) =>
         face > 0 && Faces.TryGetValue(scenario.ToString(), out var list) && face <= list.Length ? list[face - 1] : null;
 
+    string _whole = "";
+
+    /// <summary>Fast text: another line when its time has come. Whether some are still missing.</summary>
+    void NextLine(double delta)
+    {
+        var lines = _whole.Split('\n');
+        if (_letters >= int.MaxValue || (_lineWaits -= delta) > 0 && !Pace.Hurries)
+            return;
+        _lineWaits = LineTime;
+        if (++_lines >= lines.Length)
+            _letters = _text.GetTotalCharacterCount();
+        _text.Text = string.Join("\n", lines.Take(_lines));
+    }
+
     public bool IsReading => _read != null;
     /// <summary>Letters are still appearing.</summary>
-    public bool Speaking => Visible && _read != null && _letters < _text.GetTotalCharacterCount();
+    public bool Speaking => Visible && _read != null && !AllThere;
+    bool AllThere => Settings.Now.FastText ? _lines >= _whole.Split('\n').Length || _letters >= int.MaxValue : _letters >= _text.GetTotalCharacterCount();
 
     /// <summary>Shows one page and returns when the reader goes on.</summary>
-    public async Task Page(int scenario, Speaker who, string name, string text)
+    /// <param name="voiced">A voice goes with it (<see cref="Sounds.Voice"/> has been called).</param>
+    /// <param name="still">The mouth does not move.</param>
+    public async Task Page(int scenario, Speaker who, string name, string text, bool voiced = false, bool still = false)
     {
+        if (!Visible && !voiced)
+            Sounds.Effect(Sounds.Opened);
+        (_voiced, _still, _silence) = (voiced, still, 0);
         _picture = PictureOf(scenario, who.Face);
         _box.AddThemeStyleboxOverride("panel", Skin.Window((WindowColour)who.Colour));
         _name.Text = name;
         _name.Visible = name != "";
-        _text.Text = text;
+        _text.Text = _whole = text;
         _text.VisibleCharacters = 0;
-        _letters = _time = 0;
+        _letters = _time = _lineWaits = 0;
+        _lines = 0;
         (_eyes, _mouth) = (0, 0);
         Place();
         Visible = true;
@@ -80,16 +131,34 @@ public partial class TalkWindow : Control
 
     public void Close() => Visible = false;
 
+    /// <summary>A line that is there at once and does not wait: somebody else asks.</summary>
+    public void Shows(string text, WindowColour colour)
+    {
+        _box.AddThemeStyleboxOverride("panel", Skin.Window(colour));
+        (_name.Visible, _text.Text, _text.VisibleCharacters, _picture) = (false, _whole = text, -1, null);
+        _next.Modulate = Colors.Transparent;
+        Place();
+        Visible = true;
+    }
+
     void Place()
     {
         var screen = GetViewportRect().Size;
         _face.Texture = null;
+        if (OfGoddess)
+        {
+            _above.CustomMinimumSize = new Vector2(0, FirstRow * Tile - _box.GetThemeStylebox("panel").GetMargin(Side.Top));
+            _box.Size = new Vector2(34 * Tile, Down * Tile);
+            _box.Position = new Vector2(MathF.Round((screen.X - OrderWindows.Across * Tile) / 2) + 3 * Tile, screen.Y - _box.Size.Y);
+            return;
+        }
         if (_picture != null)
         {
             _face.Texture = Assets.Dots($"portraits/{_picture}.png", FaceScale);
             var size = _face.Texture.GetSize();
-            _face.Size = size;
-            _face.Position = new Vector2(MathF.Round(screen.X * FaceLeft), screen.Y - Covered + Rim - size.Y);
+            float room = screen.Y - Covered + Rim;          // a few portraits are taller: the window covers their lower end
+            _face.Size = new Vector2(size.X, Math.Min(size.Y, room));
+            _face.Position = new Vector2(MathF.Round(screen.X * FaceLeft), room - _face.Size.Y);
         }
         _box.Size = new Vector2(screen.X * (BoxRight - BoxLeft), BoxHeight);
         _box.Position = new Vector2(screen.X * BoxLeft, screen.Y - Covered);
@@ -100,15 +169,25 @@ public partial class TalkWindow : Control
         if (!Visible || _read == null)
             return;
         _time += delta;
-        _letters = Pace.Skipping ? int.MaxValue : _letters + delta * LettersPerSecond;
+        bool byLines = Settings.Now.FastText && _lines < _whole.Split('\n').Length && _letters < int.MaxValue && !Pace.Skipping;
+        if (byLines)
+            NextLine(delta);
+        else
+        {
+            _letters = Pace.Skipping ? int.MaxValue : _letters + delta * (_voiced ? SpokenLetters : SilentLetters);
+            if (Settings.Now.FastText)
+                _text.Text = _whole;
+        }
         int all = _text.GetTotalCharacterCount();
-        bool speaking = _letters < all;
-        _text.VisibleCharacters = speaking ? (int)_letters : -1;
-        _next.Modulate = new Color(1, 1, 1, !speaking && _time % .55 < .3 ? 1 : 0);
+        bool speaking = byLines && _lines < _whole.Split('\n').Length || !Settings.Now.FastText && _letters < all;
+        _text.VisibleCharacters = speaking && !byLines ? (int)_letters : -1;
+        _next.Modulate = new Color(1, 1, 1, !speaking && !_voiced && _time % .55 < .3 ? 1 : 0);
         for (_faceTime += delta; _faceTime >= FaceTime; _faceTime -= FaceTime)
-            Move(speaking);
+            Move(speaking && !_still);
         ShowFace();
-        if (!speaking && (Pace.Skipping || Pace.Shown && !Sounds.Speaking && _letters > all + LettersPerSecond * .9))
+        if (!speaking && _voiced && !Sounds.Speaking && (_silence += delta) >= AfterVoice)
+            GoOn();
+        if (_read != null && !speaking && (Pace.Skipping || Pace.Shown && !Sounds.Speaking && _letters > all + SilentLetters * .9))
             GoOn();
     }
 
@@ -148,13 +227,22 @@ public partial class TalkWindow : Control
 
     public override void _Input(InputEvent e)
     {
+        if (_read != null && _voiced && Pace.IsCancel(e))
+        {
+            GetViewport().SetInputAsHandled();
+            Sounds.Hush();
+            _voiced = false;
+        }
         if (_read == null || !Pace.IsConfirm(e))
             return;
         GetViewport().SetInputAsHandled();
-        if (_letters < _text.GetTotalCharacterCount())
+        if (!AllThere)
             _letters = int.MaxValue;
-        else
+        else if (!_voiced)
+        {
+            Sounds.Effect(Sounds.Choose);
             GoOn();
+        }
     }
 
     public void GoOn()
@@ -180,6 +268,9 @@ public static class Pace
 
     public static bool IsCancel(InputEvent e) => e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true }
         or InputEventKey { Keycode: Key.Escape or Key.X, Pressed: true, Echo: false };
+
+    /// <summary>The button that takes back is held: walks and pauses of the text are shorter (0x0601A3A4, 0x0602CDCC).</summary>
+    public static bool Hurries => Input.IsKeyPressed(Key.X) || Input.IsMouseButtonPressed(MouseButton.Right);
 
     public static async Task Seconds(Node node, double seconds)
     {

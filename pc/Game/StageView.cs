@@ -77,7 +77,7 @@ public partial class StageView : Node3D, IMapView
         _layerPicture = ImageTexture.CreateFromImage(_layers);
         AddStage();
         AddWater();
-        _camera = new Camera3D { Fov = 20, Near = 1, Far = 200 };
+        _camera = new Camera3D { Fov = 20, Near = 1, Far = 200, Current = true };
         AddChild(_camera);
         AddGrade();
         _shown = this;
@@ -244,6 +244,7 @@ public partial class StageView : Node3D, IMapView
     ShaderMaterial WithLayers(ShaderMaterial m)
     {
         m.SetShaderParameter("layers", _layerPicture);
+        m.SetShaderParameter("threat_color", MapScene.ThreatColour);
         m.SetShaderParameter("layers_size", new Vector2(_layers.GetWidth(), _layers.GetHeight()));
         _surfaces.Add(m);
         return m;
@@ -359,20 +360,33 @@ public partial class StageView : Node3D, IMapView
         if (now != _layersShown)
         {
             _layersShown = now;
-            HashSet<Cell> range = led == null ? [] : [.. _scene.CommandCells(led)];
+            HashSet<Cell> range = _scene.Struck ?? (led == null ? [] : [.. _scene.CommandCells(led)]);
             for (int y = 0; y < _layers.GetHeight(); y++)
                 for (int x = 0; x < _layers.GetWidth(); x++)
-                    _layers.SetPixel(x, y, new Color(_scene.Open is { } open && !open.Contains(new Cell(x, y)) ? 1 : 0, range.Contains(new Cell(x, y)) ? 1 : 0, 0));
+                    _layers.SetPixel(x, y, new Color(_scene.Open is { } open && !open.Contains(new Cell(x, y)) ? 1 : 0, range.Contains(new Cell(x, y)) ? 1 : 0, _scene.Threat?.Contains(new Cell(x, y)) == true ? 1 : 0));
             _layerPicture.Update(_layers);
         }
-        var colour = led == null ? Colors.Transparent : RangeColours[(int)MapScene.SideOf(led)] with { A = _scene.RangeStrength };
+        var colour = _scene.Struck != null ? MapScene.StruckColour : led == null ? Colors.Transparent : RangeColours[(int)MapScene.SideOf(led)] with { A = _scene.RangeStrength };
         foreach (var m in _surfaces)
             m.SetShaderParameter("range_color", colour);
     }
 
-    public void Focus(Vector2 cell)
+    /// <summary>Like the original's, the view ends where the map ends; only somebody who talks at its lower edge is lifted higher.</summary>
+    public Vector2 Inside(Vector2 cell, bool beyond)
     {
-        _center = cell.Clamp(new Vector2(6, 7), new Vector2(_scene.Battle.Ground.Width - 6, _scene.Battle.Ground.Height - 2));
+        var (ground, screen) = (_scene.Battle.Ground, GetViewport().GetVisibleRect().Size);
+        var first = new Vector2(screen.X, screen.Y - StatusBar.Height) / 2 * CellsPerPixel;
+        const float slant = .6f;            // so much more the leaning camera sees below
+        var last = new Vector2(ground.Width, ground.Height - slant) - first;
+        if (beyond)
+            last.Y = ground.Height - 2;
+        return new Vector2(Between(cell.X, first.X, last.X), Between(cell.Y, first.Y, last.Y));
+        static float Between(float at, float low, float high) => low > high ? (low + high) / 2 : Mathf.Clamp(at, low, high);
+    }
+
+    public void Focus(Vector2 cell, bool beyond = false)
+    {
+        _center = Inside(cell, beyond);
         float a = Mathf.DegToRad(Pitch);
         // the status bar covers the lower part: the middle of what is left lies higher
         var target = new Vector3(_center.X, 0, (_center.Y + StatusBar.Height / 2f * CellsPerPixel) * Stretch);

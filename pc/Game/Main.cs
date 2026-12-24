@@ -7,7 +7,7 @@ namespace Langrisser.Game;
 public partial class Main : Node
 {
     /// <summary>The scenarios that are finished.</summary>
-    static bool Playable(int scenario) => scenario == 1;
+    internal static bool Playable(int scenario) => scenario == 1;
 
     const int PicturesPerStep = 32; // of each of the two walking frames, 60 a second
     const float PanSpeed = 900;     // pixels per second
@@ -21,6 +21,7 @@ public partial class Main : Node
     Theatre? _theatre;
     Node? _battleNodes;
     PlayerTurn? _turn;
+    ScenarioEvents? _events;
     IMapView _view = null!, _stage = null!, _saturn = null!;
     TaskCompletionSource<Act>? _input;
     double _time;
@@ -43,8 +44,10 @@ public partial class Main : Node
         if (Script.FromCommandLine() is { } script)
             AddChild(new ScriptPlayer(this, script));
         AddChild(new Sounds());
-        var settings = Settings.Load();
+        AddChild(new Gamepad(() => _theatre != null && WaitsForInput));
+        var settings = Settings.Now;
         (Sounds.Volume, StageView.Rich) = (settings.Volume, settings.Rich && StageView.Rich);
+        Sounds.Choice = settings.Sound;
         Run();
     }
 
@@ -68,7 +71,16 @@ public partial class Main : Node
             GD.PrintErr(e);
             await Broken(e);
         }
-        GetTree().Quit();
+        Leave(GetTree());
+    }
+
+    /// <summary>Ends the program. What is no longer used is cleared away first; otherwise Godot sometimes breaks off at the end.</summary>
+    internal static void Leave(SceneTree tree)
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        tree.Quit();
     }
 
     /// <summary>A mistake in the program should not just freeze the picture.</summary>
@@ -85,7 +97,7 @@ public partial class Main : Node
 
     async Task<SavedGame> NewGame()
     {
-        var questions = new Questions(_tables, _figures);
+        var questions = new Questions(_tables);
         _screen.AddChild(questions);
         var game = await questions.Run();
         questions.QueueFree();
@@ -97,7 +109,7 @@ public partial class Main : Node
     /// <summary>From its preparations or from the middle of its battle. Returns what to play next, null for the title.</summary>
     async Task<SavedGame?> PlayScenario(SavedGame from)
     {
-        var fixes = Fixes.Of([.. Enumerable.Range(1, 29).Where(n => n != Fixes.FriendSpellReward)]);     // as the user decided
+        var fixes = Fixes.Decided;
         int scenario = from.Save.Scenario;
         var file = ScenarioFile.Load(Assets.Original, scenario);
         var rng = new Rng(Seed ?? (int)(Time.GetTicksUsec() & 0xFFFF));
@@ -112,19 +124,33 @@ public partial class Main : Node
             battle = ScenarioStart.Create(_tables, new SaveData(from.Save.Bytes), file, rng, fixes);
             for (int i = 0; i < file.StartCells.Count; i++)
                 ScenarioStart.Deploy(battle, battle.Units[i], file.StartCells[i]);
-            var preparation = new Preparation(battle, file, _figures, _texts);
+            BeforeStory?.Invoke();
+            if (!Pace.Automatic)
+            {
+                var story = new StoryScreen(battle, from.Save.Map, _figures, _texts);
+                _screen.AddChild(story);
+                await story.Run();
+                story.QueueFree();
+            }
+            var before = Build(battle);
+            _theatre!.Curtain.Color = Colors.Black;
+            _theatre.Curtain.Visible = true;
+            var preparation = new Preparation(_theatre, file, NextInput, before);
             _screen.AddChild(preparation);
+            _screen.MoveChild(preparation, _theatre.Curtain.GetIndex());
             bool goes = await preparation.Run();
             preparation.QueueFree();
+            TakeDown();
             if (!goes)
                 return null;
             events = new ScenarioEvents(battle, file);
         }
 
         SavedGame Now() => SavedGame.Of(battle, events, from.FromTheStart.Save, DateTime.Now);
+        _events = events;
         var director = Build(battle);
         var theatre = _theatre!;
-        var flow = Flow = new TurnFlow(battle, events);
+        var flow = Flow = new TurnFlow(battle, events) { FightScenes = director.FightScenes };
         _turn = new PlayerTurn(theatre, director, flow, NextInput, Now);
         theatre.Curtain.Color = Colors.Black;
         theatre.Curtain.Visible = true;
@@ -132,11 +158,17 @@ public partial class Main : Node
             await director.Play(ScenarioStart.Begin(events));
         else
             theatre.Curtain.Visible = false;
+        theatre.Scene.CursorHidden = true;
+        await theatre.Hud.ScenarioBanner(battle.Tables.Chapter(battle.Save.Scenario));
         await director.Play(flow.BeginTurn(loaded: from.Battle != null));
+        bool toldOfSaving = false;
         while (!flow.Over)
         {
-            if (Autopilot == null)
-                Saves.Write(Saves.Automatic, Now());
+            if (Autopilot == null && !Saves.Write(Saves.Automatic, Now()) && !toldOfSaving)
+            {
+                toldOfSaving = true;
+                await Saves.Report(theatre.Windows, done: false);
+            }
             if (Autopilot != null)
                 await Autopilot(director, flow);
             else
@@ -149,18 +181,21 @@ public partial class Main : Node
             if (!flow.Over)
                 await director.Play(flow.EndTurn());
         }
-        var (choice, saved) = await new Ending(_screen, theatre, _texts).Show(events, Playable);
+        var next = await new Ending(_screen, theatre, _texts).Show(events, Playable);
         TakeDown();
-        return choice switch
-        {
-            Ending.Choice.Again => from.FromTheStart,
-            Ending.Choice.Title => null,
-            _ => saved,
-        };
+        return next;
+    }
+
+    /// <summary>For checks: as if the scenario had just been won.</summary>
+    internal Task ShowEnding()
+    {
+        typeof(ScenarioEvents).GetProperty(nameof(ScenarioEvents.Outcome))!.SetValue(_events, new Outcome(EndKind.Cleared, 2));
+        return new Ending(_screen, _theatre!, _texts).Show(_events!, Playable);
     }
 
     /// <summary>For checks: the start of the random numbers, and somebody who gives the orders instead of the player.</summary>
     internal int? Seed { get; set; }
+    internal Action? BeforeStory { get; set; }
     internal Func<Director, TurnFlow, Task>? Autopilot { get; set; }
     internal TurnFlow? Flow { get; private set; }
     internal Theatre? Theatre => _theatre;
@@ -179,7 +214,7 @@ public partial class Main : Node
         _saturn.Shown = false;
 
         var overlay = new Overlay(scene, () => _view);
-        var hud = new Hud(battle, _figures, _texts);
+        var hud = new Hud(scene, _texts, c => _view.PointOf(c));
         var (talk, fights, windows) = (new TalkWindow(), new FightScreen(_tables, _figures, _texts), new Windows());
         var curtain = new ColorRect { MouseFilter = Control.MouseFilterEnum.Ignore };
         curtain.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
@@ -189,7 +224,7 @@ public partial class Main : Node
             nodes.TreeExiting += part.QueueFree;
         }
         _theatre = new Theatre(scene, _texts, overlay, hud, talk, fights, windows, curtain, () => _view);
-        var director = new Director(_theatre) { FightScenes = Settings.Load().FightScenes };
+        var director = new Director(_theatre) { FightScenes = Settings.Now.FightScenes };
         nodes.AddChild(director);
         var hero = battle.Units[0][0];
         _view.Focus(new Vector2(hero.X + .5f, hero.Y - 2));
@@ -223,18 +258,34 @@ public partial class Main : Node
 
     public override void _Process(double delta)
     {
+        Hasten();
         if (_theatre is not { } t)
             return;
         _time += delta;
         if (WaitsForInput)
         {
-            var dir = new Vector2(Held(Key.D) - Held(Key.A), Held(Key.S) - Held(Key.W));
+            var dir = new Vector2(Held(Key.D) - Held(Key.A), Held(Key.S) - Held(Key.W)) + Gamepad.Look;
             if (dir != Vector2.Zero)
                 _view.Pan(dir.LimitLength() * PanSpeed * (float)delta);
             StepCursor(t.Scene, delta);
         }
         Point(t);
         _view.Paint((int)(_time * 60 / PicturesPerStep) % 2);
+    }
+
+    bool _hastened;
+
+    /// <summary>
+    /// The speed that was chosen holds while figures walk and fight, not for the story, the player's own cursor and windows.
+    /// </summary>
+    void Hasten()
+    {
+        bool runs = _theatre is { } t && _turn != null && Flow is { Over: false } && !WaitsForInput
+            && !t.Scene.Story && !t.Scene.MenuOpen && !t.Talk.Visible;
+        int speed = runs ? Settings.Now.Speed : 1;
+        if (speed == 1 && !_hastened)
+            return;                         // checks set a speed of their own
+        (Engine.TimeScale, _hastened) = (speed, speed != 1);
     }
 
     static float Held(params Key[] keys) => keys.Any(k => Input.IsPhysicalKeyPressed(k)) ? 1 : 0;
@@ -248,7 +299,7 @@ public partial class Main : Node
         t.Hud.Visible = t.Overlay.Visible = !t.Fights.Visible;
         GetViewport().Disable3D = t.Fights.Visible;         // the map is covered, so the graphics card may rest
         if (WaitsForInput && _mouseLeads && _mouse.Y < _screen.Size.Y - StatusBar.Height && _view.CellAt(_mouse, figures: false) is { } cell)
-            t.Scene.Cursor = cell;
+            PlayersCursor(t.Scene, cell);
         if (t.Scene.Cursor is not { } at)
             return;
         t.Hud.Point(at);
@@ -258,6 +309,16 @@ public partial class Main : Node
 
     double _untilStep;
     bool _stepping;
+
+    /// <summary>The rules keep the original's cursor as well: the computer looks at the command range that it showed last.</summary>
+    static void PlayersCursor(MapScene scene, Cell to)
+    {
+        if (scene.Cursor == to)
+            return;
+        scene.Cursor = to;
+        if (scene.Battle.Ground.Inside(to))
+            scene.Battle.Cursor.MoveTo(to);
+    }
 
     /// <summary>The arrow keys move the cursor, a cell every three pictures while they are held.</summary>
     void StepCursor(MapScene scene, double delta)
@@ -279,7 +340,7 @@ public partial class Main : Node
         var at = scene.Cursor ?? new Cell((int)_view.Center.X, (int)_view.Center.Y);
         var ground = scene.Battle.Ground;
         var to = new Cell(Math.Clamp(at.X + dir.X, 1, ground.Width - 2), Math.Clamp(at.Y + dir.Y, 1, ground.Height - 2));
-        scene.Cursor = to;
+        PlayersCursor(scene, to);
         var off = new Vector2(to.X + .5f, to.Y + .5f) - _view.Center;
         var beyond = off - off.Clamp(new Vector2(-far, -high), new Vector2(far, high));
         if (beyond != Vector2.Zero)
@@ -321,6 +382,7 @@ public partial class Main : Node
             case Key.C: Give(new Act.Range()); break;
             case Key.M: Give(new Act.Menu()); break;
             case Key.N: Give(new Act.Next()); break;
+            case Key.T when WaitsForInput: _turn?.SwitchThreat(); break;
         }
     }
 
@@ -333,7 +395,7 @@ public partial class Main : Node
 
     internal void PickCell(Cell cell)
     {
-        _theatre!.Scene.Cursor = cell;
+        PlayersCursor(_theatre!.Scene, cell);
         Give(new Act.Pick(cell));
     }
 

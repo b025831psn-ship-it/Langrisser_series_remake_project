@@ -33,8 +33,48 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
     /// <summary>Until the player ends the turn or the scenario is over.</summary>
     public async Task Run()
     {
+        try
+        {
+            await Orders();
+        }
+        finally
+        {
+            (_threat, Scene.Threat) = (null, null);
+        }
+    }
+
+    /// <summary>The enemies whose reach is shown; not in the original.</summary>
+    List<Unit>? _threat;
+
+    /// <summary>Shows how far the enemy under the cursor could strike, or all of them; once more takes it away.</summary>
+    public void SwitchThreat()
+    {
+        bool Hostile(Unit u) => u.OnMap && MapScene.SideOf(u) == WindowColour.Enemy;
+        if (_threat != null || !Settings.Now.ShowsThreat)
+            _threat = null;
+        else
+            _threat = Scene.Cursor is { } c && Battle.At(c) is { } m && Hostile(m.Unit) ? [m.Unit] : [.. Battle.Units.Where(Hostile)];
+        Sounds.Effect(Sounds.Choose);
+        ShowThreat();
+    }
+
+    void ShowThreat()
+    {
+        if (_threat != null || Scene.Threat != null)
+            Scene.Threat = _threat == null ? null : Combat.Threatened(Battle, _threat);
+    }
+
+    async Task<Act> NextOrder()
+    {
+        ShowThreat();
+        Scene.Secrets = flow.Events.State.Searched && Settings.Now.Searches ? [.. flow.Events.HiddenPlaces()] : [];
+        return await input();
+    }
+
+    async Task Orders()
+    {
         while (!flow.Over)
-            switch (await input())
+            switch (await NextOrder())
             {
                 case Act.Pick(var c):
                     Rest();
@@ -94,56 +134,16 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
     /// <summary>The player chose to go on from here instead; the running battle is to be left.</summary>
     public SavedGame? Loaded { get; private set; }
 
-    /// <summary>0x0603C624. True if the turn is to end.</summary>
+    /// <summary>True if the turn is to end.</summary>
     Task<bool> OpenMenu() => InWindows(async () =>
     {
-        const int column = 5, row = 4, across = 16;
-        int line = 0;
-        while (true)
-            switch (line = await OrderWindows.Ask(stage.Windows, ["저장", "불러오기", "승리 조건", "게임 설정", "페이즈 종료"], column, row, across, line))
-            {
-                case 0: await Saves.Report(stage.Windows, Saves.Write(Saves.InBattle, now())); break;
-                case 1:
-                    Loaded = await Saves.AskLoad(stage.Windows, stage.Texts, Battle.Tables);
-                    if (Loaded != null)
-                        return true;
-                    break;
-                case 2: await stage.Windows.Tell(Objectives(stage.Texts), seconds: 0); break;
-                case 3: await ChangeSettings(); break;
-                case 4: return true;
-                default: return false;
-            }
+        var menu = new MapMenu(stage, Battle, flow, director, now);
+        stage.Windows.AddChild(menu);
+        bool ends = await menu.Run();
+        Loaded = menu.Loaded;
+        menu.QueueFree();
+        return ends;
     });
-
-    async Task ChangeSettings()
-    {
-        int line = 0;
-        while (true)
-        {
-            line = await stage.Windows.Ask("게임 설정", [new($"전투 장면: {(director.FightScenes ? "보기" : "끄기")}"),
-                new($"소리 크기: {(Sounds.Volume == 0 ? "끔" : Sounds.Volume + "%")}"), new($"화질: {(StageView.Rich ? "높음" : "보통")}"), new("게임 끝내기")], start: line);
-            switch (line)
-            {
-                case 0: director.FightScenes = !director.FightScenes; break;
-                case 1: Sounds.Volume = Sounds.Volume == 0 ? 100 : Sounds.Volume - 25; break;
-                case 2: StageView.Rich = !StageView.Rich; break;
-                case 3 when await stage.Windows.Ask("정말 끝내시겠습니까?\n이번 턴의 처음은 자동으로 저장되어 있습니다.", "끝내기", "계속하기") == 0:
-                    stage.Hud.GetTree().Quit();
-                    break;
-                case Menu.Cancelled: return;
-            }
-            new Settings(director.FightScenes, Sounds.Volume, StageView.Rich).Save();
-        }
-    }
-
-    /// <summary>The lines of the goals; empty places in the original's table are skipped.</summary>
-    public static string Objectives(Texts texts)
-    {
-        const int won = 1, lost = 2, hero = 3, first = 4, last = 8;
-        string Lines(params int[] n) => string.Join("\n", n.Select(i => texts.Line("objectives", i)).Where(l => l.Trim() != ""));
-        // 0x0603BDE8: 1, a, a+1, a+2, 2, 3, a+3, a+4 with a = 4
-        return Lines(won, first, first + 1, first + 2) + "\n\n" + Lines(lost, hero, last - 1, last);
-    }
 
     // ------------------------------------------------------------ one figure
 
@@ -166,7 +166,7 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
             {
                 if (own && OrdersOf(m) is { Count: > 0 } orders)
                     return await AskOrder(m, orders);
-                if (!await Describe(m, own))
+                if (!await Describe(stage, m, own))
                     ShowRange(m);
                 return null;
             }
@@ -227,10 +227,10 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
     }
 
     /// <summary>For whoever takes no orders. True if the player took back instead of going on.</summary>
-    async Task<bool> Describe(Member m, bool own)
+    internal static async Task<bool> Describe(Theatre stage, Member m, bool own)
     {
         const int done = 70, enemy = 71, friend = 72, unit = 63;
-        string troop = stage.Texts.Troop(Battle.TroopType(m));
+        string troop = stage.Texts.Troop(stage.Scene.Battle.TroopType(m));
         string Sentence(string whose) => Texts.Fill(stage.Texts.System(unit), whose + " ", troop);
         if (own)
             return await OrderWindows.Say(stage.Windows, Sentence(m.Has(MemberState.Sleep) ? "잠든" : stage.Texts.System(done)), WindowColour.Player, 5, 30);
@@ -318,6 +318,19 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
     /// <summary>Lets the player pick somebody to attack and does it. The figure itself if its own cell is picked, null for taking back.</summary>
     async Task<Member?> Target(Member m, HashSet<Member> targets)
     {
+        Scene.Attack = (m, targets);
+        try
+        {
+            return await Pick(m, targets);
+        }
+        finally
+        {
+            Scene.Attack = null;
+        }
+    }
+
+    async Task<Member?> Pick(Member m, HashSet<Member> targets)
+    {
         while (true)
             switch (await input())
             {
@@ -326,6 +339,7 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
                 case Act.Pick(var c) when Battle.At(c) is { } t && targets.Contains(t):
                     Sounds.Effect(Sounds.Decide);
                     Rest();
+                    Scene.Attack = null;
                     await director.Play(flow.Attack(m, t));
                     return t;
                 case Act.Pick: Sounds.Effect(Sounds.Mistake); break;
@@ -360,10 +374,17 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
     async Task CastSpell(Member caster)
     {
         var known = Spells.Known(Battle, caster);
-        int line = await InWindows(() => stage.Windows.Ask($"마법   MP {Spells.Mp(caster)}",
-            [.. known.Select(s => new Choice(stage.Texts.Spell(s), Spells.CanPay(Battle, caster, s), $"MP {Battle.Tables.Spell(s).Mp}"))]));
+        List<SpellList.Line> lines = [.. known.Select(s => new SpellList.Line(stage.Texts.Spell(s), Battle.Tables.Spell(s).Mp))];
+        if (Settings.Now.Searches && caster.IsCommander)
+            lines.Add(new("탐색", TurnFlow.SearchMp));
+        int line = await FromList(lines, caster, Spells.Mp(caster));
         if (line < 0)
             return;
+        if (line == known.Count)
+        {
+            await Search(caster.Unit);
+            return;
+        }
         int spell = known[line];
         while (true)
         {
@@ -385,6 +406,30 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
             }
         }
     }
+
+    /// <summary>If there is nothing to find, or no longer, it costs nothing.</summary>
+    async Task Search(Unit by)
+    {
+        string? why = flow.Events.State.Searched && flow.Events.HiddenPlaces().Any() ? "이미 찾아 놓았습니다"
+            : flow.Events.HiddenPlaces().Any() ? null : "숨은 장소가 없습니다";
+        if (why == null)
+            await director.Play(flow.Search(by));
+        else
+            await InWindows(async () =>
+            {
+                await OrderWindows.Tell(stage.Windows, why, 9, 8, 22);
+                return true;
+            });
+    }
+
+    Task<int> FromList(IReadOnlyList<SpellList.Line> lines, Member caster, int mp) => InWindows(async () =>
+    {
+        var list = new SpellList(stage.Texts, lines, mp, caster.Unit[0].Has(MemberState.Mute));
+        stage.Windows.AddChild(list);
+        int line = await list.Run();
+        list.QueueFree();
+        return line;
+    });
 
     /// <summary>0x06021CF4: first where to, then the cells it strikes are shown and the player confirms.</summary>
     async Task<Cell?> Aim(Member caster, int spell)
@@ -436,14 +481,17 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
     async Task Summon(Member m)
     {
         var list = Summoning.Choices(Battle, m.Unit);
-        int line = await InWindows(async () =>
+        if (!Summoning.HasRoom(Battle))
         {
-            if (Summoning.HasRoom(Battle))
-                return await stage.Windows.Ask($"소환   MP {m.Unit.Mp}", [.. list.Select(n =>
-                    new Choice(stage.Texts.Monster(n), Summoning.CanCall(Battle, m.Unit, n), $"MP {Summoning.Monster(Battle.Tables, n).Mp}"))]);
-            await stage.Windows.Tell(stage.Texts.System(13));
-            return Menu.Cancelled;
-        });
+            const int tooMany = 13;
+            await InWindows(async () =>
+            {
+                await OrderWindows.Tell(stage.Windows, stage.Texts.System(tooMany), 5, 8, 22);
+                return true;
+            });
+            return;
+        }
+        int line = await FromList([.. list.Select(n => new SpellList.Line(stage.Texts.Monster(n), Summoning.Monster(Battle.Tables, n).Mp))], m, m.Unit.Mp);
         if (line >= 0)
             await director.Play(flow.Summon(m.Unit, list[line]));
     }

@@ -29,6 +29,8 @@ python3 tools/pcdata.py files pc/data ART_DIR       # ART_DIR: 리마스터 그�
 python3 tools/pcunits.py pc/data/original UNITS_DIR pc/data/units   # PC 정발판 유닛 도트(없으면 새턴판 도트로 나옴)
 python3 tools/pcmovies.py MOVIES_DIR SOUND_DIR pc/data/movies   # 영상(NN_이름.mp4)을 고도가 읽는 Ogg Theora로 변환. ffmpeg 필요, 없으면 영상 없이 진행
 dotnet test pc/Rules.Tests                           # 규칙 검사
+LANG_GAMES="폴더 0 80" dotnet test pc/Rules.Tests --filter GamesForTheOriginal   # 시나리오 1을 80판 두어 적기
+python3 tools/verify/check_game.py 폴더/*.txt -o pc/data/golden/games.json.gz    # 원작에서 같은 판을 돌려 비교하고 남기기
 cd pc/Game && dotnet build && godot --path .         # 실행
 python3 tools/pcpack.py OUT.zip 1                   # 윈도우용으로 묶기. 1: 소리를 넣을 시나리오
 ```
@@ -37,3 +39,4 @@ python3 tools/pcpack.py OUT.zip 1                   # 윈도우용으로 묶기.
 - `pc/Game`: 화면과 조작. `StageView`가 HD-2D, `SaturnView`가 새턴판 화면이고 같은 `MapScene`을 보여 줍니다. HD-2D 무대(`pc/data/stages/mapNN`: 모양 `scene.json`, 설명 `info.json`, 그림 `.webp`)는 따로 넣습니다. 무대의 빛, 물, 도트 셰이더는 `pc/Game/look`에 있습니다.
 - 규칙은 일어난 일을 `Show` 기록으로 차례로 내보내고, `Director`가 화면과 소리로 옮깁니다. `PlayerTurn`은 플레이어의 명령을 받습니다.
 - `-- --script "start; cell 20,32; shot a.png; quit"`로 사람 없이 조작하고 화면을 저장할 수 있습니다. `auto 3 FOLDER`는 시나리오를 끝까지 진행합니다. 명령 목록은 `ScriptPlayer.cs`에 있습니다. 자동 진행에서는 영상을 건너뛰며, 뒤에 `--movies`를 붙이면 보여 줍니다. 그래픽 카드가 없으면 뒤에 `--plain`을 붙여 화질을 낮춥니다.
+- 버그 찾기: `dotnet run -c Release --project pc/Rules.Fuzz -- 2000`은 화면 없이 무작위 게임을 2,000판 하고 규칙이 깨진 곳을 적습니다. `godot --headless --path pc/Game res://monkey.tscn -- --plain 번호 4000`은 실제 게임에서 마우스와 키보드를 4,000번 마구 누르고, 이상하면 `PROBLEM` 줄을 적습니다. 번호가 같으면 거의 같은 순서로 누릅니다.

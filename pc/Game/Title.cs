@@ -38,8 +38,8 @@ public sealed class Title(Control screen, Texts texts)
         int answer;
         do
         {
-            var choice = windows.Ask("", [new("처음부터"), new("불러오기", Saves.Any), new("끝내기")], mayCancel: false,
-                near: new Vector2(size.X * .62f, size.Y * .55f));
+            var choice = windows.Ask("", [new("처음부터"), new("불러오기", Saves.Any), new("끝내기")], mayCancel: false, start: Saves.Any ? 1 : 0,
+                near: new Vector2(size.X / 2 + 213, size.Y * .68f), quiet: true, onTitle: true);
             if (!_seen && await Task.WhenAny(choice, Pace.Seconds(windows, Patience)) != choice)
             {
                 windows.QueueFree();                // the menu goes, its answer never comes
@@ -52,7 +52,17 @@ public sealed class Title(Control screen, Texts texts)
             _seen = true;
             answer = await choice;
             if (answer == 1)
-                from = await Saves.AskLoad(windows, texts, tables);
+                {
+                await Movies.Fade(back, toBlack: true);
+                var dark = back.GetChild(-1);
+                var load = new LoadScreen(texts, tables);
+                screen.AddChild(load);
+                from = await load.Run();
+                load.QueueFree();
+                dark.QueueFree();
+                if (from == null)
+                    await Movies.Fade(back, toBlack: false);
+            }
         }
         while (answer < 0 || answer == 1 && from == null);
         back.QueueFree();

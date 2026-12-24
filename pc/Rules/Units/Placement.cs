@@ -68,7 +68,10 @@ public static class Placement
         unit.Status &= ~UnitStatus.OffMap;
         foreach (var m in unit.All)
             if (m.Alive)
+            {
                 battle.Cells.Put(m);
+                battle.Cells.WayMarks.Remove(new Cell(m.X, m.Y));
+            }
     }
 
     /// <summary>

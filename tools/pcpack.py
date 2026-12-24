@@ -45,10 +45,11 @@ def main():
         if not os.path.isdir(f"{work}/data_Game_windows_x86_64"):
             sys.exit("the program part is missing: is Game.sln there?")
         shutil.copytree(f"{PC}/data", f"{work}/data", ignore=lambda folder, names: NOT_FOR_PLAYERS & set(names))
-        for kind in ("music", "voice"):
-            for name in os.listdir(f"{work}/data/audio/{kind}"):
-                if f"{kind}/{name}" not in chosen:
-                    os.remove(f"{work}/data/audio/{kind}/{name}")
+        for folder in (f"{work}/data/audio", f"{work}/data/audio/pcfx"):
+            for kind in ("music", "voice"):
+                for name in os.listdir(f"{folder}/{kind}") if os.path.isdir(f"{folder}/{kind}") else []:
+                    if f"{kind}/{name}" not in chosen:
+                        os.remove(f"{folder}/{kind}/{name}")
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as z:
             for folder, _, names in os.walk(work):
                 for name in names:

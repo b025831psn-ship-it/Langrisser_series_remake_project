@@ -19,6 +19,9 @@ public sealed partial class ScenarioEvents
     /// <summary>The next command, unless the present one jumps.</summary>
     int _next;
 
+    /// <summary>For the tests that compare whole games with the original: the address of each command before it runs.</summary>
+    internal Action<int>? CommandStarts { get; set; }
+
     /// <summary>Runs a script to its end or to the end of the scenario.</summary>
     internal IEnumerable<Show> Run(int address)
     {
@@ -27,6 +30,7 @@ public sealed partial class ScenarioEvents
             int length = _script.CommandLength(_next);
             if (length == 0)
                 yield break;        // no such command: the original would crash
+            CommandStarts?.Invoke(_next);
             var command = new Command(_script, _next);
             _next += length;
             foreach (var show in Execute(command))
@@ -39,7 +43,7 @@ public sealed partial class ScenarioEvents
     IEnumerable<Show> Execute(Command c) => c[0] switch
     {
         0x00 => MoveView(c),
-        0x02 => [new Say(LookAtSpeaker(c), c[5], TakeVoices())],
+        0x02 => Speak(c),
         0x03 => GiveItem(c[1]),
         0x04 => JumpIf(!IsOnMap(c[1]), c.U16(2)),
         0x05 => JumpIf(IsOnMap(c[1]), c.U16(2)),
@@ -203,6 +207,18 @@ public sealed partial class ScenarioEvents
     // --- talking
 
     /// <summary>
+    /// Original bug, put right by <see cref="Fixes.FallenSpeakers"/>: some scripts do not ask whether the speaker is still
+    /// there, and somebody who fell and said his last words speaks again. His last words are said before he is taken away.
+    /// </summary>
+    IEnumerable<Show> Speak(Command c)
+    {
+        var voices = TakeVoices();
+        if (Battle.Fixes[Fixes.FallenSpeakers] && (c[1] == TriggerUnit ? State.Trigger : Battle.Find(c[1])) is { FellHere: true })
+            return [];
+        return [new Say(LookAtSpeaker(c), c[5], voices)];
+    }
+
+    /// <summary>
     /// 0x060246DC, 0x060247E4: who speaks, with which face. If he can be seen he turns to somebody or into a direction.
     /// </summary>
     Speaker LookAtSpeaker(Command c)
@@ -230,7 +246,7 @@ public sealed partial class ScenarioEvents
         };
         Cell? at = null;
         if (u is { OnMap: true } && SignedCell(u[0]) is (> 0, > 0) p && p.X < Battle.Ground.Width && p.Y < Battle.Ground.Height
-            && (c[4] != 0 || IsVisible(new Cell(p.X, p.Y))))
+            && (c[4] != 0 || (IsVisible ?? Battle.Cursor.Sees)(new Cell(p.X, p.Y))))
         {
             at = new Cell(p.X, p.Y);
             Face(u, c[2]);

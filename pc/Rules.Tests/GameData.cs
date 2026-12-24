@@ -12,6 +12,9 @@ static class GameData
 
     public static string BattleCases => Path.Combine(Folder ?? "", "golden", "battle.json.gz");
 
+    public static string SpellCases => Path.Combine(Folder ?? "", "golden", "spells.json.gz");
+    public static string WholeGames => Path.Combine(Folder ?? "", "golden", "games.json.gz");
+
     public const string Missing = "pc/data/original is missing (made by tools/pcdata.py from the user's disc)";
 
     static string? Find()

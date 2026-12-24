@@ -25,12 +25,12 @@ public partial class Menu : PanelContainer
     public Menu() : this([], "") { }
 
     public Menu(IReadOnlyList<Choice> choices, string title, bool mayCancel = true, WindowColour colour = WindowColour.Player, int start = 0,
-        bool large = false)
+        bool large = false, bool tight = false)
     {
         (_choices, _mayCancel, _at, _large) = (choices, mayCancel, start, large);
         AddThemeStyleboxOverride("panel", Skin.Window(colour));
         var rows = new VBoxContainer();
-        rows.AddThemeConstantOverride("separation", large ? LargeGap : 2);
+        rows.AddThemeConstantOverride("separation", large && !tight ? LargeGap : large ? 0 : 2);
         AddChild(rows);
         if (title != "")
             rows.AddChild(Skin.Label(title, Skin.Yellow));
@@ -76,9 +76,69 @@ public partial class Menu : PanelContainer
 
     public override void _Ready()
     {
-        _pointer.Position = _large ? new Vector2(-6, 0) : new Vector2(6, -2);
+        _pointer.Position = _large ? new Vector2(_indent ?? -6, 0) : new Vector2(6, HasThemeStyleboxOverride("panel") && CustomMinimumSize.X > 0 ? 2 : -2);
         _pointer.SetSize(_large ? 2 * PointerSize : PointerSize);
         MoveTo(Math.Clamp(_at, 0, Math.Max(0, _choices.Count - 1)));
+    }
+
+    const int PointerWidth = 40;
+
+    float Widest => _choices.Max(c => Skin.Font.GetStringSize(c.Text, fontSize: OrderWindows.LargeText).X);
+    float Inner => Size.X - GetThemeStylebox("panel").GetMargin(Side.Left) - GetThemeStylebox("panel").GetMargin(Side.Right);
+
+    /// <summary>The lines, with the pointer before them, stand a little away from the window's left edge.</summary>
+    public void Indent()
+    {
+        const int most = 28;
+        float left = Mathf.Clamp(MathF.Round((Inner - Widest - PointerWidth) / 2), 0, most);
+        Arrange(left, left + PointerWidth, HorizontalAlignment.Left);
+    }
+
+    /// <summary>Every line stands in the middle of the window, the pointer before the longest one.</summary>
+    public void Center() => Arrange(MathF.Max(-6, MathF.Round((Inner - Widest) / 2) - PointerWidth), 0, HorizontalAlignment.Center);
+
+    void Arrange(float pointer, float text, HorizontalAlignment alignment)
+    {
+        foreach (var b in _buttons)
+        {
+            b.Alignment = alignment;
+            foreach (var state in new[] { "normal", "disabled", "focus", "hover", "pressed" })
+            {
+                var style = (StyleBox)b.GetThemeStylebox(state).Duplicate();
+                (style.ContentMarginLeft, style.ContentMarginRight) = (text, 0);
+                b.AddThemeStyleboxOverride(state, style);
+            }
+        }
+        _indent = pointer;
+        _pointer.Position = new Vector2(pointer, 0);
+    }
+
+    float? _indent;
+
+    /// <summary>The small green window on the title picture (0x06010690), in dots of that picture.</summary>
+    public Menu DressForTitle()
+    {
+        const int dot = 4, across = 75, row = 42, text = 8 * dot, left = 18 * dot;
+        AddThemeStyleboxOverride("panel", Skin.TitleWindow(dot));
+        CustomMinimumSize = new Vector2(across * dot, 0);
+        ((VBoxContainer)GetChild(0)).AddThemeConstantOverride("separation", 0);
+        var empty = new StyleBoxEmpty { ContentMarginLeft = left - 5 * dot };
+        foreach (var b in _buttons)
+        {
+            foreach (var state in new[] { "normal", "disabled", "focus", "hover", "pressed", "hover_pressed" })
+                b.AddThemeStyleboxOverride(state, empty);
+            b.AddThemeFontSizeOverride("font_size", text);
+            b.CustomMinimumSize = new Vector2(0, row);
+            var shadow = Skin.Label(b.Text, new Color(.1f, 0, .12f), text);
+            (shadow.ShowBehindParent, shadow.VerticalAlignment) = (true, VerticalAlignment.Center);
+            shadow.Position = new Vector2(left - 5 * dot + dot, dot);
+            shadow.CustomMinimumSize = new Vector2(0, row);
+            b.AddChild(shadow);
+            if (!b.Disabled)
+                b.Material = new ShaderMaterial { Shader = Skin.TitleLetters };
+        }
+        _pointer.SelfModulate = new Color(1, .25f, .3f);
+        return this;
     }
 
     void MoveTo(int i)

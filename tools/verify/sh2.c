@@ -4,7 +4,7 @@
 typedef uint32_t u32;typedef int32_t s32;typedef uint8_t u8;typedef uint16_t u16;typedef int16_t s16;typedef int8_t s8;
 u8 HI[1<<20],LO[1<<20],OTHER[1<<16];
 u32 R[16],PC,PR,GBR,MACH,MACL,VBR,T,S,Q,M;u32 bad,badpc,steps;
-int nstub,ntrap,trapped;u32 trap[8];int nx;u32 stub[32];int nlog;u32 lg[4096][9];
+int nstub,ntrap,trapped;u32 trap[8];int nx;u32 stub[64];int nlog;u32 lg[4096][9];
 u8 VR[1<<24];static u32 dvsr,dvdnt,dvdnth,dvdntl;
 u8 ROM[1<<19];static u8*P(u32 a){if(a<0x80000)return ROM+a;u32 x=a&0x1fffffff;if(a>=0xffffff00){return OTHER+(a&0xff);}
  if((x&0x0f000000)==0x06000000)return HI+(x&0xfffff);if(x>=0x200000&&x<0x300000)return LO+(x&0xfffff);if((x&0x0f000000)==0x05000000)return VR+(x&0xffffff);if(!bad){bad=a;badpc=PC;}return OTHER+0x8000+(a&0xff);}
@@ -79,3 +79,10 @@ u32 call(u32 f,const u32*arg,int n,u32 sp,u32 maxsteps){bad=0;steps=0;nlog=0;for
  R[15]=sp-(n>4?(n-4)*4:0);for(int i=4;i<n;i++)w32(R[15]+(i-4)*4,arg[i]);PR=0x0ffffff0;PC=f;trapped=0;return resume_(maxsteps);}
 u32 resume_(u32 maxsteps){trapped=0;
  while(PC!=0x0ffffff0&&!bad&&!trapped&&steps<maxsteps){u32 p=PC;PC+=2;ex(r16(p));steps++;}if(steps>=maxsteps&&!bad){bad=1;badpc=PC;}return R[0];}
+// Whole games (check_game.py): at[] marks addresses of the program, 1 = stop there and ask, 2 = return at once. Unlike trap and stub this also sees jumps.
+u8 at[1<<20];
+u32 walk(u32 maxsteps,int go){bad=trapped=0;steps=0;
+ while(PC!=0x0ffffff0&&!bad){if(steps++>=maxsteps){bad=1;badpc=PC;break;}
+  if(((PC>>24)&15)==6&&!go){u8 k=at[PC&0xfffff];if(k==1){trapped=PC;return PC;}if(k==2){R[0]=0;PC=PR;continue;}}
+  go=0;u32 p=PC;PC+=2;ex(r16(p));}
+ return 0;}
