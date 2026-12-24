@@ -240,6 +240,9 @@ public partial class Tour : Node
         }
         else if (battle.Save.Turn % 5 == 0)
             await Shot("map");
+        if (battle.Save.Turn % 5 == 0)
+            GD.Print($"turn {battle.Save.Turn}, enemies left: " + string.Join(", ", battle.Units.Where(u => u.OnMap && (u.HomeSide & Pilot.Hostile) != 0)
+                .Select(u => $"{u.Id:X2} at {u[0].X},{u[0].Y} HP {u[0].Hp}")));
         _quiet.Restart();
         await _pilot.Turn(director);
         if (battle.Save.Turn >= MostTurns && !flow.Over)
