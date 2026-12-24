@@ -90,6 +90,9 @@ public sealed record Settings(bool FightScenes = true, int Volume = 100, bool Ri
     /// <summary>How many times as fast walks, fights and the computer's phases go.</summary>
     public int Speed { get; init; } = 1;
 
+    /// <summary>What leads from the map to a fight; samples for the user to choose from, not in the menu yet (2026-12-24).</summary>
+    public EntranceKind Entrance { get; init; } = EntranceKind.Original;
+
     static Settings? _now;
     public static Settings Now => _now ??= Load();
 

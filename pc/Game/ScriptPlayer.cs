@@ -9,6 +9,7 @@ namespace Langrisser.Game;
 /// Actions: start (only as the first; on to the player's first turn, with all soldiers hired), settle (waits until the player can move), hurry 0/1 (nobody has to click texts away),
 /// open (the same up to the opening scene), story (up to the world map before the scenario), cell x,y (as if that cell were clicked), over x,y (mouse over that cell), line n (of the open menu),
 /// units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot),
+/// meet a,b,kind (the same with an entrance: 1 short, 2 full),
 /// spell n,a,b (only the pictures of spell n, cast by member a at where member b stands; with a fourth number every picture is kept), strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
 /// play NAME (one of the records of <see cref="RecordsOf"/>, while the script goes on), ending (settlement and what follows),
 /// auto SEED FOLDER [strong] [quick] (plays the scenario to its end and takes pictures; strong: with heroes who win; quick: without fight scenes), wait seconds, shot file, quit.
@@ -37,7 +38,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "meet" or "spell" or "show" or "put" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -86,6 +87,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "spell": await ShowSpell((int)n[0], (int)n[1], (int)n[2], n.Length > 3); break;
                 case "strike": await Strike(rest); break;
                 case "fight": ShowFight((int)n[0], (int)n[1]); break;
+                case "meet": ShowFight((int)n[0], (int)n[1], (EntranceKind)(int)n[2]); break;
                 case "play": PlayRecords(rest); break;
                 case "ending": ShowEnding(); break;
                 case "magic": await Magic(rest); break;
@@ -189,7 +191,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         await game.ShowEnding();
     }
 
-    async void ShowFight(int attacker, int defender)
+    async void ShowFight(int attacker, int defender, EntranceKind kind = EntranceKind.Original)
     {
         await Settle();
         var battle = game.Flow!.Battle;
@@ -197,7 +199,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         var place = (d.X, d.Y);
         (d.X, d.Y) = (a.X + 1, a.Y);            // side by side as in the game; from afar everybody throws his weapon
         var scene = new FightScene(a, d, Combat.Begin(battle, a, d, animation: true));
-        await game.Theatre!.Fights.Play(scene, battle);
+        await game.Theatre!.Fight(scene, kind: kind);
         (d.X, d.Y) = place;
     }
 

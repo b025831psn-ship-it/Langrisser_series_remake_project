@@ -46,12 +46,14 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
 
     /// <param name="story">Fights of the story begin without a battle cry.</param>
     /// <param name="caption">For the title: what the fight shows, in the place of faces and values.</param>
-    public async Task Play(FightScene scene, Battle? battle, bool story = false, string? caption = null)
+    public async Task Play(FightScene scene, Battle? battle, bool story = false, string? caption = null, Entrance? entrance = null)
     {
         _demo = caption != null;
         _panel.Visible = false;
         Visible = true;
-        await Dark(true);
+        _sinceEntry = Settled;
+        if (entrance == null)
+            await Dark(true);
         _fight = scene.Fight;
         _members = [scene.Attacker, scene.Defender];
         _playing.Clear();
@@ -70,8 +72,17 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         }
         if (!stage.Split)
             Cry(scene.Attacker);
-        await Pace.Seconds(this, DarkTime);
-        await Dark(false);
+        if (entrance != null)
+        {
+            entrance.Leave();
+            _sinceEntry = 0;
+            _black.Color = Colors.White;
+        }
+        else
+        {
+            await Pace.Seconds(this, DarkTime);
+            await Dark(false);
+        }
         Cry(scene.Defender);
         if (_demo)
             await Pace.Seconds(this, DemoBefore);
@@ -83,7 +94,10 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
             await Step();
         }
         if (_skip)
+        {
             _fight.Play();
+            Settle(Settled);
+        }
         while (!_skip && _fight.WalkHome())
             await Step();
         ShowHp();
@@ -99,6 +113,23 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         await Dark(false);
         Visible = false;
     }
+
+    /// <summary>After an <see cref="Entrance"/> the white fades and the picture draws back to its place while the soldiers march in.</summary>
+    const double Settled = .45;
+    const float Closer = .5f;
+    double _sinceEntry = Settled;
+
+    void Settle(double time)
+    {
+        if (_sinceEntry >= Settled)
+            return;
+        _sinceEntry = Math.Min(Settled, _sinceEntry + time);
+        _black.Color = Colors.White with { A = (float)Math.Max(0, 1 - _sinceEntry / .2) };
+        if (_sinceEntry >= Settled)
+            _black.Color = Colors.Black with { A = 0 };
+    }
+
+    float Zoomed => 1 + Closer * Mathf.Pow(1 - (float)(_sinceEntry / Settled), 3);
 
     static Texture2D Background(int n) => Assets.Texture($"terrain/{n:D2}.png");
 
@@ -129,6 +160,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
 
     async Task Step()
     {
+        Settle(StepTime);
         Advance();
         MakeNoise();
         ShowHp();
@@ -183,7 +215,8 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
             return;
         DrawRect(new Rect2(Vector2.Zero, Size), Colors.Black);
         float beside = (Size.X - Stage.Width * Dot) / 2;
-        DrawSetTransform(new Vector2(beside, 0));
+        var still = new Vector2(Stage.Middle, 100) * Dot;     // the ground in the middle stays where it is
+        DrawSetTransform(new Vector2(beside, 0) + still * (1 - Zoomed), 0, Vector2.One * Zoomed);
         DrawStage(fight.Stage);
         var things = fight.Soldiers.Where(s => s.OnStage && _playing.ContainsKey(s)).Select(s => (s.Z, (Action)(() => DrawSoldier(s))))
             .Concat(fight.Effects.Where(e => e.Drawn).Select(e => (e.Z, (Action)(() => DrawEffect(e)))));

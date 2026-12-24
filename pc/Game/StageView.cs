@@ -77,7 +77,7 @@ public partial class StageView : Node3D, IMapView
         _layerPicture = ImageTexture.CreateFromImage(_layers);
         AddStage();
         AddWater();
-        _camera = new Camera3D { Fov = 20, Near = 1, Far = 200, Current = true };
+        _camera = new Camera3D { Fov = UsualFov, Near = 1, Far = 200, Current = true };
         AddChild(_camera);
         AddGrade();
         _shown = this;
@@ -111,7 +111,7 @@ public partial class StageView : Node3D, IMapView
         _sun.LookAtFromPosition(SunOffset, Vector3.Zero);
         _air = new Godot.Environment
         {
-            BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color("0b1622"),
+            BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = _night,
             AmbientLightSource = Godot.Environment.AmbientSource.Color,
             AmbientLightColor = new Color("93a9e0"), AmbientLightEnergy = .56f,
             TonemapMode = Godot.Environment.ToneMapper.Linear,
@@ -335,7 +335,9 @@ public partial class StageView : Node3D, IMapView
             look.SetShaderParameter("mirror", facing == Facing.Left ? 1 : 0);
             look.SetShaderParameter("grey", _scene.IsDone(m) ? 1 : 0);
             look.SetShaderParameter("flash", _scene.PoseOf(m).Flash);
-            s.Position = Feet(_scene.PlaceOf(m)) + new Vector3(0, Lift, 0);
+            s.Position = Feet(_scene.PlaceOf(m)) + new Vector3(0, Lift * _upright, 0);
+            s.Scale = new Vector3(1, _upright, 1);
+            s.Rotation = new Vector3(0, _yaw, 0);
         }
         FadeTrees();
         PaintLayers();
@@ -384,8 +386,91 @@ public partial class StageView : Node3D, IMapView
         static float Between(float at, float low, float high) => low > high ? (low + high) / 2 : Mathf.Clamp(at, low, high);
     }
 
+    /// <summary>While the camera flies, figures turn to it and are only as tall as its slant asks for.</summary>
+    float _yaw, _upright = 1;
+
+    /// <summary>What the camera looks at and from where; angles in degrees.</summary>
+    readonly record struct Shot(Vector3 Target, float Pitch, float Yaw, float Distance, float Fov)
+    {
+        public Shot To(Shot o, float t) => new(Target.Lerp(o.Target, t), Mathf.Lerp(Pitch, o.Pitch, t), Mathf.Lerp(Yaw, o.Yaw, t),
+            Mathf.Lerp(Distance, o.Distance, t), Mathf.Lerp(Fov, o.Fov, t));
+    }
+
+    void Take(Shot s)
+    {
+        float a = Mathf.DegToRad(s.Pitch), yaw = Mathf.DegToRad(s.Yaw);
+        _camera.Fov = s.Fov;
+        _camera.LookAtFromPosition(s.Target + new Vector3(Mathf.Sin(yaw) * Mathf.Cos(a), Mathf.Sin(a), Mathf.Cos(yaw) * Mathf.Cos(a)) * s.Distance, s.Target);
+        (_yaw, _upright) = (yaw, Mathf.Cos(Mathf.DegToRad(Pitch)) / Mathf.Max(Mathf.Cos(a), .6f));
+    }
+
+    const float UsualFov = 20;
+    static readonly Color _night = new("0b1622");
+    Shot Usual => new(new Vector3(_center.X, 0, (_center.Y + StatusBar.Height / 2f * CellsPerPixel) * Stretch), Pitch, 0, _distance, UsualFov);
+    Vector3 BodyOf(Vector2 cell) => Feet(cell) + new Vector3(0, .5f, 0);
+
+    /// <summary>
+    /// Up over the two, down past the defender close to the ground and across to the attacker's back. The function that
+    /// comes back shows the moment 0 to 1 and says how much the picture is drawn out.
+    /// </summary>
+    public Func<float, float> Dive(Vector2 attacker, Vector2 defender)
+    {
+        var (a, d) = (BodyOf(attacker), BodyOf(defender));
+        float side = a.X <= d.X ? -1 : 1;                   // the attacker's side of the defender
+        var middle = (a + d) / 2;
+        Shot[] path =
+        [
+            Usual, new(middle, 66, 0, 24, 26), new(d, 27, side * 14, 3.9f, 40), new(middle, 24, side * 40, 5.2f, 42),
+            new(a.Lerp(d, .35f), 22, side * 58, 5.6f, 42),
+        ];
+        float[] at = [0, .25f, .52f, .76f, 1];
+        var sky = _info.Indoor ? _night : new Color("a9c4d8");   // what lies beyond the edge of the map comes into view
+        _air.BackgroundColor = sky;
+        var fly = Fly(path, at, t => t is > .25f and < .52f ? .22f * Mathf.Sin((t - .25f) / .27f * Mathf.Pi) : t > .9f ? (t - .9f) * 4 : 0);
+        var hiding = _trees.Values.Where(x => Hides(x, middle, side)).ToList();
+        _hidden.AddRange(hiding);
+        return t =>
+        {
+            foreach (var tree in hiding)
+                tree.Visible = t < .35f;                    // they go while the picture is drawn out
+            return fly(t);
+        };
+    }
+
+    /// <summary>Trees between the low camera and the two; they come back with <see cref="Focus"/>.</summary>
+    readonly List<MeshInstance3D> _hidden = [];
+
+    /// <summary>On the camera's side, which goes round from the front to the attacker's back.</summary>
+    static bool Hides(MeshInstance3D tree, Vector3 middle, float side)
+    {
+        const float near = 6.5f, beside = .8f;
+        var at = tree.Position * new Vector3(1, Stretch, Stretch) - middle;
+        return new Vector2(at.X, at.Z).Length() < near && at.Z > -beside && at.X * side > -beside * 2;
+    }
+
+    /// <summary>Only closer to the two.</summary>
+    public Func<float, float> Push(Vector2 attacker, Vector2 defender)
+    {
+        var from = Usual;
+        return Fly([from, new((BodyOf(attacker) + BodyOf(defender)) / 2, 34, 0, 9, 30)], [0, 1], t => t > .6f ? (t - .6f) * .9f : 0);
+    }
+
+    /// <summary>Smoothly through all shots without stopping at any (Catmull-Rom would overshoot; the middle ones are only slowed).</summary>
+    Func<float, float> Fly(Shot[] path, float[] at, Func<float, float> force) => t =>
+    {
+        int i = 0;
+        while (i < path.Length - 2 && t > at[i + 1])
+            i++;
+        float part = Mathf.Clamp((t - at[i]) / (at[i + 1] - at[i]), 0, 1);
+        Take(path[i].To(path[i + 1], Mathf.Lerp(part, Mathf.SmoothStep(0, 1, part), .75f)));
+        return force(t);
+    };
+
     public void Focus(Vector2 cell, bool beyond = false)
     {
+        _hidden.ForEach(tree => tree.Visible = true);
+        _hidden.Clear();
+        (_yaw, _upright, _camera.Fov, _air.BackgroundColor) = (0, 1, UsualFov, _night);
         _center = Inside(cell, beyond);
         float a = Mathf.DegToRad(Pitch);
         // the status bar covers the lower part: the middle of what is left lies higher
