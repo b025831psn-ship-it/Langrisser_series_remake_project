@@ -14,7 +14,7 @@ import lgdata as lg
 VR=(ctypes.c_uint8*(1<<24)).in_dll(L,'VR');ROM=(ctypes.c_uint8*(1<<19)).in_dll(L,'ROM');AT=(ctypes.c_uint8*(1<<20)).in_dll(L,'at')
 HB,LB=open(RAM+'/hi.bin','rb').read(),open(RAM+'/lo.bin','rb').read()
 REG=(U*16).in_dll(L,'R');NAMES=('PC','PR','GBR','MACH','MACL','T','S','Q','M');REST=[g(n) for n in NAMES];END=0x0FFFFFF0
-HELD=0x0602BBFC;TELEPORT=20;DEBUG='LANG_DEBUG' in os.environ
+HELD=0x0602BBFC;TELEPORT,PLACE_MENU=20,0x06022488;DEBUG='LANG_DEBUG' in os.environ
 HIDE_CURSOR,SHOW_CURSOR=0x0602070C,0x06020760
 UNITS,SAVE,SAVE_SIZE,EVENTS,TEXT=0x0609CDB0,0x0609C960,0x42C,0xE7F000,0x20299000
 SCENARIO,RNG,TURN,PHASE,RESULT,NEXT,START_MODE=0x0609C960,0x06081158,0x0609C968,0x0609FC4C,0x0609FBB4,0x0609EFE4,0x0609EFE0
@@ -89,6 +89,7 @@ class Game:
         """the cursor goes there as it does by itself: what it passes on the way changes the command range on the screen"""
         w32(GX,x);w32(GY,y);s.sub(MOVE_CURSOR)
         wr(PAD,struct.pack('>H',button))
+    def sends(s):return s.order is not None and s.order[2:3]==['send']
     def play(s,at):
         """the main task waits at `at`: decide by the place in the program what the player does"""
         if at==0x06020466:                                              # nothing chosen yet
@@ -101,6 +102,10 @@ class Game:
         elif at==0x06020AF8 and s.order[2]=='attack':                             # whom to attack
             t=UNITS+104*int(s.order[5])+8*int(s.order[6]);s.press(0x200,r8(t+4),r8(t+5))
         elif at in(0x06020AF8,0x06020C26):s.press(0x200,int(s.order[3]),int(s.order[4]))        # stay there
+        elif at==0x06021F92:wr(PAD,b'\x02\0')                                     # call the monster
+        elif s.sends() and at in(0x06021D4C,0x06021E42):                    # whom to send
+            t=UNITS+104*int(s.order[3]);s.press(0x200,r8(t+4),r8(t+5))
+        elif s.sends() and PLACE_MENU<=at<PLACE_MENU+0x240:s.press(0x200,int(s.order[4]),int(s.order[5]))
         elif at in(0x06021D4C,0x06021E42):s.press(0x200,int(s.order[4]),int(s.order[5]))        # where to cast, sure
     # ---- what stops
     def stop(s,q):
@@ -133,6 +138,8 @@ class Game:
             s.say('result hp',*(r8(r32(u)+8*r32(m)+3) for u,m in((CUR,MEMBER),(TARGET,TARGET_MEMBER))),'rng',s.fight[1].hex().upper());return 'go'
         if s.fight and q==s.fight[0]:wr(RNG,s.fight[1]);s.fight=None;s.mark([q],0);s.mark(IN_FIGHT,0);return 'go'
         if q==SPELL_SCENE:
+            if r32(0x060A7150)==TELEPORT and s.sends() and g('PR').value>>8==0x06021E:
+                w32(0x0609F198,0);g('PC').value=PLACE_MENU;return 'switched'
             w32(0x0609F1CC,0);s.sub(HIDE_CURSOR)
             if r32(0x060A7150)<0x1B:s.say('spell',r32(0x060A7150),s.who(CUR,MEMBER),arg(2),arg(3))
             for a,v in((0x0609988C,0),(0x06099874,1),(0x06099890,0),(0x06099990,1)):w32(a,arg(v))

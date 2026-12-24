@@ -24,6 +24,8 @@ public sealed class EventState
     public IReadOnlyList<int> Voices { get; set; } = [];
     /// <summary>State of the first eight units before command 56 hid them for a closing scene.</summary>
     public List<(MemberState State, UnitStatus Status)>? Hidden { get; set; }
+    /// <summary>What the last walk of a script looked up; only for the original's bug with lost walkers.</summary>
+    internal Steps? LastWalk;
     /// <summary>Somebody has searched the map: the hidden places are known. Not in the original.</summary>
     public bool Searched { get; set; }
     /// <summary>The conditions that came true so far.</summary>

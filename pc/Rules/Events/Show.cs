@@ -131,8 +131,8 @@ public sealed record GoddessScreen : Show;
 
 // --- what was gained
 
-/// <param name="From">The defeated enemy who carried it, or null.</param>
-public sealed record ItemGained(int Item, Unit? From) : Show;
+/// <param name="From">The defeated enemy who carried it.</param>
+public sealed record ItemGained(int Item, Unit From) : Show;
 public sealed record ItemEquipped(Unit Unit, int Item) : Show;
 public sealed record MoneyGained(int Amount) : Show;
 /// <summary>A value of a unit was raised by a script (command 40). Field is its place in the 104 byte record.</summary>

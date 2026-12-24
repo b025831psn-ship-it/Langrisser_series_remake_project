@@ -208,7 +208,7 @@ public sealed partial class ScenarioEvents
         Placement.SetDown(Battle, u[0], goal.X, goal.Y);
         var to = SignedCell(u[0]);
         (u[0].X, u[0].Y) = (from.X, from.Y);
-        var way = Movement.Path(Battle, u[0], new(to.X, to.Y));
+        var way = Movement.StoryPath(Battle, u[0], new(to.X, to.Y), ref State.LastWalk);
         (u[0].X, u[0].Y) = (to.X, to.Y);
         int after = cells.Index(u[0]);
         byte mark = cells.Side[before];
