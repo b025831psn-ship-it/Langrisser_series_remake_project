@@ -213,10 +213,10 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
     Texture2D Picture(string file) => _pictures.TryGetValue(file, out var p) ? p : _pictures[file] = Assets.Texture(file);
 
     /// <summary>0x0601DCE8: one tile for every eight points of experience the class needs, filled in the colour of the side.</summary>
-    public static void DrawGauge(CanvasItem on, Texture2D cells, Unit u, int needed, Vector2 at, float size)
+    public static void DrawGauge(CanvasItem on, Texture2D cells, Unit u, int needed, Vector2 at, float size, int? shown = null)
     {
         const int across = 16, player = 0xC5, friend = 0xCE, enemy = 0xD7;
-        int full = u.Side switch { 1 => player, 3 => friend, _ => enemy }, exp = u.Exp;
+        int full = u.Side switch { 1 => player, 3 => friend, _ => enemy }, exp = shown ?? u.Exp;
         Part(Gauge);
         for (int i = 0; i < needed; i++, exp = Math.Max(0, exp - GaugeStep))
             Part(full + Math.Min(exp, GaugeStep));

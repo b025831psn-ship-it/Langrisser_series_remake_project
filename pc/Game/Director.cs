@@ -158,7 +158,7 @@ public partial class Director(Theatre stage) : Node
             // the screen
             case PhaseBanner p:
                 stage.Hud.ShowTurn();
-                Sounds.Music(p.Phase == Phase.Player ? Battle.Save.PlayerMusic : Battle.Save.EnemyMusic);
+                Sounds.MusicOfSide(p.Phase == Phase.Player ? Battle.Save.PlayerMusic : Battle.Save.EnemyMusic);
                 Scene.CursorHidden = true;          // 0x06020020: behind the banners there is neither cursor nor command range
                 await (p.Phase == Phase.Player ? stage.Hud.Banner($"TURN {p.Turn,3}", 18, BannerTime) : stage.Hud.Banner("ENEMY PHASE", 24, BannerTime));
                 Scene.CursorHidden = false;
@@ -595,7 +595,7 @@ public partial class Director(Theatre stage) : Node
     async Task FightOnMap(FightScene f)
     {
         const int every = 16;                               // steps between two looks at the HP when nobody strikes
-        const double rest = 2 / 60.0;
+        const double rest = 1 / 60.0;
         var fight = f.Fight;
         FightSound? last = null;
         int lost = 0;

@@ -52,11 +52,14 @@ public static class Aftermath
         }
     }
 
+    /// <summary>The experience for who defeats him.</summary>
+    public static int WorthOf(GameTables tables, Member fallen) => tables.Class(fallen.Class, 15);
+
     static void Reward(Battle battle, Member fallen, Unit winner)
     {
         if (fallen.Hp != 0)
             return;
-        Growth.Gain(winner, battle.Tables.Class(fallen.Class, 15));
+        Growth.Gain(winner, WorthOf(battle.Tables, fallen));
         var loser = fallen.Unit;
         if ((loser.Status & UnitStatus.Vampire) != 0 || (loser.HomeSide & 1) != 0)
             return;

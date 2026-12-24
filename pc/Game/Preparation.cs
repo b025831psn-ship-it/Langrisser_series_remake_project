@@ -153,16 +153,28 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         });
     }
 
-    /// <summary>The windows change sides, a tile every two pictures.</summary>
+    /// <summary>
+    /// The windows change sides, a tile with every picture (timed in the running original: 17 tiles in 17 pictures; its
+    /// wait of 2 is one picture). `move` gets the way they have gone.
+    /// </summary>
+    async Task GoAcross(Action<float> move)
+    {
+        await Pictures(3);
+        for (double gone = 0; gone < Swing; gone += GetProcessDeltaTime() * 60)
+        {
+            move(Pace.Skipping ? Swing : (float)gone);
+            await Pace.Frame(this);
+        }
+        move(Swing);
+    }
+
     async Task SwingOver(int work)
     {
-        await Pictures(4);
-        for (int i = 1; i <= Swing; i++)
+        await GoAcross(way =>
         {
-            _names!.Column = FarRight - i;
-            _money!.Column = _works!.Column = FarLeft + i;
-            await Pictures(2);
-        }
+            _names!.Column = FarRight - way;
+            _money!.Column = _works!.Column = FarLeft + way;
+        });
         Shut();
         _money = Purse(FarRight);
         _about = Open(FarRight, 6, Wide, 13, DrawCommander);
@@ -171,13 +183,11 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
 
     async Task SwingBack()
     {
-        await Pictures(4);
-        for (int i = 1; i <= Swing; i++)
+        await GoAcross(way =>
         {
-            _names!.Column = FarLeft + i;
-            _money!.Column = _about!.Column = FarRight - i;
-            await Pictures(2);
-        }
+            _names!.Column = FarLeft + way;
+            _money!.Column = _about!.Column = FarRight - way;
+        });
         MainWindows();
     }
 

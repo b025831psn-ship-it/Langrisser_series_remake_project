@@ -107,8 +107,15 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
             await Step();
         ShowHp();
         QueueRedraw();
-        if (!story && !_demo && (_fight.Attacker.Side.Hp <= _fight.Attacker.Lost || _fight.Defender.Side.Hp <= _fight.Defender.Lost))
-            Sounds.Effect(Sounds.Decide);                   // 0x06021338: somebody got experience for a defeated one
+        if (!story && !_demo)
+        {
+            int[] left = [_fight.Attacker.Side.Hp - _fight.Attacker.Lost, _fight.Defender.Side.Hp - _fight.Defender.Lost];
+            for (int i = 0; i < 2; i++)
+                if (left[1 - i] <= 0)
+                    _panel.SetExp(i, Growth.ExpWith(_members[i].Unit, Aftermath.WorthOf(tables, _members[1 - i])));
+            if (left.Min() <= 0)
+                Sounds.Effect(Sounds.Decide);               // 0x06021338: somebody got experience for a defeated one
+        }
         await Pace.Seconds(this, _demo ? DemoAfter : After);
         await Dark(true);
         Sounds.Silence();
