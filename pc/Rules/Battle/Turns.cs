@@ -24,8 +24,7 @@ public static class Turns
                 }
             WearOff(battle, u);
         }
-        battle.Cells.Follow();
-        battle.Cells.Refresh();
+        battle.Cells.Renew();
         return healed;
     }
 

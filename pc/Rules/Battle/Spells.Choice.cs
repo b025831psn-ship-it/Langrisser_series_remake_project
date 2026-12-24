@@ -67,7 +67,8 @@ public static partial class Spells
             var targets = battle.Units.Where(v => v.OnMap && v.AlliedWith(u) == (meantFor != 1)
                     && !(IgnoresPeaceful && IsPeaceful(v) && !v.AlliedWith(u)))
                 .SelectMany(v => v.All).Where(m => m.Alive).ToList();
-            var occupied = cells.Where(c => battle.At(c) is { } m && Ai.TreatedAsFriend(battle, m.Unit, u.Side) == (meantFor == 0));
+            battle.Cells.Follow();
+            var occupied = cells.Where(c => battle.Cells.Found(c) != null && battle.Cells.Stops(c, u.Side) == (meantFor != 0));
             foreach (var c in occupied.Concat(cells).ToList())
             {
                 int sum = 0, defiance = 0;

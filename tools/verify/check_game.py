@@ -15,7 +15,7 @@ import lgdata as lg
 VR=(ctypes.c_uint8*(1<<24)).in_dll(L,'VR');ROM=(ctypes.c_uint8*(1<<19)).in_dll(L,'ROM');AT=(ctypes.c_uint8*(1<<20)).in_dll(L,'at')
 HB,LB=open(RAM+'/hi.bin','rb').read(),open(RAM+'/lo.bin','rb').read()
 REG=(U*16).in_dll(L,'R');NAMES=('PC','PR','GBR','MACH','MACL','T','S','Q','M');REST=[g(n) for n in NAMES];END=0x0FFFFFF0
-HELD=0x0602BBFC;TELEPORT,PLACE_MENU,CAST_TELEPORT=20,0x06022488,0x060465E4;MOVES_UNITS={0x1B:0x06046670,0x1C:0x0604669C,0x1D:0x060466F4};DEBUG='LANG_DEBUG' in os.environ;GROUND='LANG_GROUND' in os.environ;MAP_W,MAP_H=0x06094310,0x060880F0
+HELD,AI_RESULT=0x0602BBFC,0x060A0050;TELEPORT,PLACE_MENU,CAST_TELEPORT=20,0x06022488,0x060465E4;MOVES_UNITS={0x1B:0x06046670,0x1C:0x0604669C,0x1D:0x060466F4};DEBUG='LANG_DEBUG' in os.environ;MARKS='LANG_MARKS' in os.environ;GROUND='LANG_GROUND' in os.environ;MAP_W,MAP_H=0x06094310,0x060880F0
 HIDE_CURSOR,SHOW_CURSOR=0x0602070C,0x06020760
 UNITS,SAVE,SAVE_SIZE,EVENTS,TEXT=0x0609CDB0,0x0609C960,0x42C,0xE7F000,0x20299000
 SCENARIO,RNG,TURN,PHASE,RESULT,NEXT,START_MODE=0x0609C960,0x06081158,0x0609C968,0x0609FC4C,0x0609FBB4,0x0609EFE4,0x0609EFE0
@@ -36,7 +36,7 @@ QUIET=(0x0601D794,0x0601AEE0,0x0601DED0,0x06012D58,0x06012D70,0x06014DDC,0x06014
     0x06037454,0x06015F84,0x06012EE8,0x06012E88,0x06035F44,0x06012010,0x06036A00,0x06036AC4,0x06036BA0,0x060372B0,0x0604D7A0,0x06014C00,
     0x06043EF4,0x06044278,0x06046C10)
 IN_FIGHT=(0x06011378,0x0601158C)          # unpacking of pictures; the scenario needs these two before
-STOPS=(WAIT,CREATE,FINISH_TASK,FIGHT,FIGHT_DONE,GO_HOME,SAY,ASK,WALK,LEVEL,ITEM,MENU,PAGED,HEAL,SPELL_SCENE,*((HELD,) if DEBUG else ()),TURN_BANNER,ENEMY_BANNER,CLASS,THREE,DISCARD,*OPS)
+STOPS=(WAIT,CREATE,FINISH_TASK,FIGHT,FIGHT_DONE,GO_HOME,SAY,ASK,WALK,LEVEL,ITEM,MENU,PAGED,HEAL,SPELL_SCENE,*((HELD,) if DEBUG or MARKS else ()),TURN_BANNER,ENEMY_BANNER,CLASS,THREE,DISCARD,*OPS)
 DISC=lg.Game(os.environ['LANG_FILES'],2);SCEN=lg.archive(DISC.file('SCEN.DAT'));FIGHT_DATA=DISC.file('FIGHT.DAT')
 half=lambda a:struct.unpack('>h',rd(a,2))[0]
 class Finished(Exception):pass
@@ -80,6 +80,12 @@ class Game:
     def say(s,*w):s.lines.append(' '.join(map(str,w)))
     def debug(s):
         if DEBUG:s.lines.append('# at %08X cursor %d,%d shown %d phase %d hidden %d lit %d chosen %d'%(g('PC').value,r32(CX),r32(CY),r32(0x0609432C),r32(PHASE)>>24,r32(0x0609F1CC),sum(r8(0x06091DB0+4*i)>>6&1 for i in range(2048)),r8(0x0609F20C)))
+    def marks(s):
+        """a unit of the computer begins: who is where by the tables, the command range that is shown, the marks of the last way"""
+        w,h=r32(MAP_W),r32(MAP_H);o=rd(0x06097150,4*w*h);m=rd(0x06091DB0,4*w*h);at=lambda f:(f'{i%w},{i//w}' for i in range(w*h) if f(m[4*i]))
+        s.say('marks',(r32(CUR)-UNITS)//104,'cursor',f'{r32(CX)},{r32(CY)}')
+        s.say('sides',*(f'{i%w},{i//w}:{o[4*i]}.{o[4*i+1]}.{m[4*i]&15}' for i in range(w*h) if o[4*i]!=255 or m[4*i]&15))
+        s.say('range',*at(lambda b:b&0x40));s.say('ways',*at(lambda b:b&0x20))
     def ground(s):
         if not GROUND:return
         w,h=r32(MAP_W),r32(MAP_H);n=0;t=rd(0x0609A950,4*w*h)
@@ -106,7 +112,7 @@ class Game:
     def play(s,at):
         """the main task waits at `at`: decide by the place in the program what the player does"""
         if at==0x06020466:                                              # nothing chosen yet
-            if not s.orders:raise Finished                                  # ours stopped here as well
+            if not s.orders:raise Finished                              # the player of the record stopped here (turn 40)
             s.ground();s.say('state',s.state())
             s.debug();s.order=s.orders.pop(0);s.say('>',*s.order);s.chosen=False
             if s.order[0]=='end':wr(PAD,b'\x08\0');return
@@ -151,6 +157,7 @@ class Game:
             if s.fight and arg(0)==0xFFFFFFFF:s.fight[1]=rd(RNG,2)
             return 'go'
         if q==FIGHT_DONE:
+            if GROUND:s.say('odds',*(x for a in(0x0609F1A0,0x0609F1E0) for x in(struct.unpack('>h',rd(a+10,2))[0],r8(a+12),r8(a+8))))
             s.say('result hp',*(r8(r32(u)+8*r32(m)+3) for u,m in((CUR,MEMBER),(TARGET,TARGET_MEMBER))),'rng',s.fight[1].hex().upper());return 'go'
         if s.fight and q==s.fight[0]:wr(RNG,s.fight[1]);s.fight=None;s.mark([q],0);s.mark(IN_FIGHT,0);return 'go'
         if q==SPELL_SCENE:
@@ -184,7 +191,9 @@ class Game:
             if n:wr(0x0609CCE8+4*places[n],bytes([new,255]))
             s.sub(SORT_BAG,0);return
         if q==TURN_BANNER:s.say('phase 1',r32(TURN));return
-        if q==HELD:s.debug();return 'go'
+        if q==HELD:
+            if MARKS and r8(AI_RESULT)==7:s.marks()
+            s.debug();return 'go'
         if q==ENEMY_BANNER:s.say('phase 4',r32(TURN));return
         if q in(MENU,PAGED):s.choose(q);return
         if g('PR').value==0x06028118:s.say(f'command {(r32(0x0609FEB0)&0xFFF)-1:04X}')

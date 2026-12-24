@@ -120,7 +120,8 @@ public sealed partial class Ai
         {
             var key = (steps[c], !Marks.Contains(c), -Cover(m, c));
             // the command range shown on the screen is marked in the same table, which this comparison notices
-            bool bestIsUnmarked = bestKey.Item2 && best != me && best is { } b && !(_showsCommandRange && _battle.Cursor.Range.Contains(b));
+            bool bestIsUnmarked = bestKey.Item2 && best != me && best is { } b && !_battle.Cells.LeftMarks.Contains(b)
+                && !(_showsCommandRange && _battle.Cursor.Range.Contains(b));
             if (best == null || bestIsUnmarked || key.CompareTo(bestKey) <= 0)
                 (best, bestKey) = (c, key);
         }

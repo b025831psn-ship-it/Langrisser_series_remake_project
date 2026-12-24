@@ -125,6 +125,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     /// <summary>A move without an attack is confirmed.</summary>
     public IEnumerable<Show> Stay(Member m)
     {
+        battle.Cells.RenewSides();
         m.Set(MemberState.Acted);
         Cursor.MoveTo(m);
         Cursor.ShowRange(m.Unit);
@@ -139,10 +140,10 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     public IEnumerable<Show> Send(Member caster, Unit sent, Cell to)
     {
         battle.Cells.Follow();
-        battle.Cells.WayMarks.UnionWith(sent.All.Where(m => m.Alive).Select(Combat.Of));    // 0x0604448C leaves F0 as the mark
+        battle.Cells.Vanish(sent);
         ScenarioStart.TakeAway(battle, sent);
         Placement.SetDownUnit(battle, sent, to.X, to.Y);
-        Placement.Enter(battle, sent);
+        Placement.Enter(battle, sent, byTeleport: true);
         battle.Cells.Remember();
         caster.Unit.Mp = Math.Max(0, caster.Unit.Mp - battle.Tables.Spell(Spells.Teleport).Mp);
         caster.Set(MemberState.Acted);
