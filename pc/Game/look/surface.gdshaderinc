@@ -8,6 +8,8 @@ uniform float calm = 0.0;
 uniform float clouds = 0.0;
 uniform float sway = 0.0;
 uniform float low_cut = -9.0;
+uniform float falls = 0.0;                  // scenario 8: where the broken bridge shows the valley, nothing stands any more
+bool valley(vec3 c) { c = pow(c, vec3(1.0 / 2.2)); return c.g < .36 && c.g > c.b + .03 && c.r < .29 && c.g > c.r - .015; }
 varying float height;
 varying vec3 wp;
 float h1(vec2 i) { return fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5); }
@@ -30,6 +32,7 @@ void fragment() {
 	vec4 c = textureGrad(picture, uv, dx, dy);
 	if (c.a < 0.5) discard;
 	vec4 other = patch_at(wp);
+	if (falls > 0.5 && other.a > 0.5 && height > -3.9 && valley(other.rgb)) discard;
 	vec3 a = mix(c.rgb, other.rgb, other.a) * tint.rgb;
 	a = mix(a, vec3(dot(a, vec3(0.3, 0.59, 0.11))), calm);
 	if (clouds > 0.0) {

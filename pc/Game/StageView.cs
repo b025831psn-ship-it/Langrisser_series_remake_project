@@ -263,6 +263,8 @@ public partial class StageView : Node3D, IMapView
         };
         materials["mountain"].SetShaderParameter("low_cut", .06f);
         _walls = materials["cut"];
+        const int bridge = 10;                  // the stage of scenario 8
+        materials["cut"].SetShaderParameter("falls", _info.Map == bridge ? 1f : 0f);
         var pictureSizes = new[] { "cut", "rock", "around" }.ToDictionary(n => n, n => materials[n].GetShaderParameter("picture").As<Texture2D>().GetSize());
 
         using var json = JsonDocument.Parse(File.ReadAllBytes(Assets.File($"{Folder}/scene.json")));
