@@ -257,6 +257,7 @@ public sealed partial class Ai
     {
         if (from != Of(m) && !forgetsToWalk)
             yield return new MoveOrder(m, from);
+        m = _battle.GoesOn(m);
         if (m.Unit.OnMap && m.Alive && target.Unit.OnMap && target.Alive)
             yield return new AttackOrder(m, target, forgetsToWalk ? from : null);
         m.Set(MemberState.Acted);
@@ -326,9 +327,10 @@ public sealed partial class Ai
             while (_unit.OnMap && _unit.All.Skip(1).Where(m => m.Exists && !done.Contains(m) && !m.Has(cannot) && m.Hp > 0)
                        .MaxBy(m => m.Hp) is { } next)
             {
+                _battle.CommanderTakesOver = false;
                 foreach (var order in Soldier(next, firstRound, done))
                     yield return order;
-                done.Add(next);
+                done.Add(_battle.GoesOn(next));
             }
         }
     }
@@ -404,6 +406,7 @@ public sealed partial class Ai
         if (to == Of(m))
             yield break;
         yield return new MoveOrder(m, to, Follows: !m.IsCommander);
+        m = _battle.GoesOn(m);
         if (!m.Unit.OnMap || !m.Alive)
             yield break;
         var prey = (_unit.AiBits & Hunt) != 0 && _battle.Find(_unit.AiTarget) is { OnMap: true } p ? p : null;

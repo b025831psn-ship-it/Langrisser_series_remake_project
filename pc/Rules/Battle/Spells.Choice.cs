@@ -205,13 +205,10 @@ public static partial class Spells
             if (!known || battle.Tables.Spell(spell).Mp > u.Mp)
                 continue;
             int limit = spell is Heal1 or ForceHeal1 ? 3 : 10;
-            int radius = 1 + u.Level / 4 + battle.Tables.Class(u[0].Class, 3);
             var places = spell >= ForceHeal1 ? [here] : Movement.Around(here).Prepend(here);
             foreach (var at in places)
             {
-                var healed = spell >= ForceHeal1 ? u.All.Where(m => m.Alive)
-                    : WithinRadius(battle, at, radius).Where(m => m.Unit.AlliedWith(u));
-                int sum = healed.Sum(m => Math.Min(limit, 10 - m.Hp)) & 255;
+                int sum = Reached(battle, spell, u[0], at).Sum(m => Math.Min(limit, 10 - m.Hp)) & 255;
                 if (sum > most)
                     (best, most) = (new Casting(spell, at), sum);
             }
