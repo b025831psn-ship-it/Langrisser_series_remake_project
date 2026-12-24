@@ -217,7 +217,7 @@ public partial class Monkey : Node
                 var c = cells[_dice.Next(cells.Count)];
                 if (_dice.Next(3) > 0)
                     _game.View.Focus(new Vector2(c.X, c.Y));
-                at = _game.View.PointOf(new Vector2(c.X, c.Y)) - new Vector2(0, _dice.Next(12) * _game.View.DotSize);
+                at = _game.View.PointOf(new Vector2(c.X, c.Y)) - new Vector2(0, _dice.Next(1, 12) * _game.View.DotSize);
                 Say($"map {c.X},{c.Y}");
             }
             else if (_dice.Next(3) == 0 && All<Button>(t.Hud).ToList() is { Count: > 0 } bar)

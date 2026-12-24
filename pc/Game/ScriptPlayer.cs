@@ -42,7 +42,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" or "learn" or "wear" or "become" or "movie" or "finale" or "smash" or "last" or "scenery" or "dive" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" or "learn" or "wear" or "become" or "movie" or "finale" or "smash" or "last" or "scenery" or "dive" or "talk" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -85,7 +85,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                     Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = Enum.Parse<JoyButton>(rest) }); break;
                 case "look": game.View.Focus(new Vector2(n[0], n[1])); break;
                 case "zoom": game.View.Zoom((int)n[0]); break;
-                case "over": Move(GetViewport().GetScreenTransform() * game.View.PointOf(new Vector2(n[0], n[1]))); break;
+                case "over": Move(GetViewport().GetScreenTransform() * (game.View.PointOf(new Vector2(n[0], n[1])) - new Vector2(0, 8 * game.View.DotSize))); break;
                 case "line":
                     await Line((int)n[0]);
                     break;
@@ -108,6 +108,14 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "become":          // a member by the numbers of "units", then his class
                     await Settle();
                     game.Flow!.Battle.Units[(int)n[0] / 10][(int)n[0] % 10].Class = (byte)n[1];
+                    break;
+                case "talk":            // a portrait by its number in this scenario, with as many words as there is room for
+                    await Settle();
+                    game.Theatre!.Talk.Close();
+                    _ = game.Theatre.Talk.Page(game.Flow!.Battle.Save.Scenario, new Speaker(null, 1, (int)n[0], (SpeakerColour)(n.Length > 1 ? (int)n[1] : 0), null),
+                        "이름", "첫째 줄에 놓이는 말입니다.\n둘째 줄에 놓이는 말입니다.\n셋째 줄에 놓이는 말입니다.");
+                    await Wait(.3);
+                    Press(Key.Space);
                     break;
                 case "smash":           // cells, as a meteor would do it
                     await Settle();
@@ -196,6 +204,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
     void ListUnits()
     {
         var units = game.Flow!.Battle.Units;
+        GD.Print($"map {game.Flow.Battle.Save.Map}");
         for (int i = 0; i < units.Length; i++)
             foreach (var m in units[i].All.Where(m => m.Alive && units[i].OnMap))
                 GD.Print($"{10 * i + m.Index}: unit {units[i].Id} side {units[i].Side} class {m.Class} at {m.X},{m.Y}");

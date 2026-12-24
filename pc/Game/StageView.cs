@@ -461,8 +461,9 @@ public partial class StageView : Node3D, IMapView
         float h = _info.HeightAt(cell);
         return new Vector3(cell.X, h, cell.Y + h);
     }
-    /// <summary>In the world, not in cells: figures are not stretched with the ground. They stand so near the lower edge that the cursor frames them.</summary>
-    Vector3 Feet(Vector2 cell) => (Corner(cell) + new Vector3(.5f, 0, .8f)) * new Vector3(1, Stretch, Stretch);
+    /// <summary>In the world, not in cells: figures are not stretched with the ground. They stand on the lower edge of the cell, where the
+    /// original's 24 x 24 dots end, so that the cursor frames them.</summary>
+    Vector3 Feet(Vector2 cell) => (Corner(cell) + new Vector3(.5f, 0, 1)) * new Vector3(1, Stretch, Stretch);
 
     void PaintLayers()
     {
@@ -724,6 +725,13 @@ public partial class StageView : Node3D, IMapView
             return null;
         var p = from - dir * (from.Y / dir.Y);
         var c = new Cell(Mathf.FloorToInt(p.X), Mathf.FloorToInt(p.Z / Stretch));
+        // that holds for flat ground; the eye sees high cells further out, by up to a cell
+        const int around = 2;
+        var cells = from y in Enumerable.Range(c.Y - around, 2 * around + 1) from x in Enumerable.Range(c.X - around, 2 * around + 1) select new Cell(x, y);
+        var seen = cells.Where(_scene.Battle.Ground.Inside).Where(at => _info.HeightAt(new Vector2(at.X, at.Y)) != 0 || at == c)
+            .Select(at => (Cell: at, Box: BoxOf(at))).Where(at => at.Box.HasPoint(point)).ToList();
+        if (seen.Count > 0)
+            return seen.MinBy(at => at.Box.GetCenter().DistanceSquaredTo(point)).Cell;
         return _scene.Battle.Ground.Inside(c) ? c : null;
     }
 }
