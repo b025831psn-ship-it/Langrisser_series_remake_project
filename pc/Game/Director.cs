@@ -162,8 +162,7 @@ public partial class Director(Theatre stage) : Node
             case ItemEquipped i:
                 await Message(Texts.Fill(Texts.System(50), NameOf(i.Unit), Texts.Item(i.Item)), null);
                 break;
-            case MoneyGained m: await Message($"{m.Amount * 10}P를 얻었다!", null); break;
-            case ValueRaised v: await Message($"{NameOf(v.Unit)}의 능력치가 {v.By} 올랐다!", v.Unit); break;
+            case MoneyGained or ValueRaised: break;     // silent in the original (0x060279A8, 0x06027428): the script itself tells it
             case LevelUp l: await LevelUp(l); break;
             case AskClass q: await AskClass(q); break;
             case ClassChanged c:

@@ -320,8 +320,7 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
     async Task CastSpell(Member caster)
     {
         var known = Spells.Known(Battle, caster);
-        int line = await InWindows(() => stage.Windows.Ask($"마법   MP {Spells.Mp(caster)}",
-            [.. known.Select(s => new Choice(stage.Texts.Spell(s), Spells.CanPay(Battle, caster, s), $"MP {Battle.Tables.Spell(s).Mp}"))]));
+        int line = await FromList([.. known.Select(s => new SpellList.Line(stage.Texts.Spell(s), Battle.Tables.Spell(s).Mp))], caster, Spells.Mp(caster));
         if (line < 0)
             return;
         int spell = known[line];
@@ -345,6 +344,15 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
             }
         }
     }
+
+    Task<int> FromList(IReadOnlyList<SpellList.Line> lines, Member caster, int mp) => InWindows(async () =>
+    {
+        var list = new SpellList(stage.Texts, lines, mp, caster.Unit[0].Has(MemberState.Mute));
+        stage.Windows.AddChild(list);
+        int line = await list.Run();
+        list.QueueFree();
+        return line;
+    });
 
     /// <summary>0x06021CF4: first where to, then the cells it strikes are shown and the player confirms.</summary>
     async Task<Cell?> Aim(Member caster, int spell)
@@ -396,14 +404,17 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
     async Task Summon(Member m)
     {
         var list = Summoning.Choices(Battle, m.Unit);
-        int line = await InWindows(async () =>
+        if (!Summoning.HasRoom(Battle))
         {
-            if (Summoning.HasRoom(Battle))
-                return await stage.Windows.Ask($"소환   MP {m.Unit.Mp}", [.. list.Select(n =>
-                    new Choice(stage.Texts.Monster(n), Summoning.CanCall(Battle, m.Unit, n), $"MP {Summoning.Monster(Battle.Tables, n).Mp}"))]);
-            await stage.Windows.Tell(stage.Texts.System(13));
-            return Menu.Cancelled;
-        });
+            const int tooMany = 13;
+            await InWindows(async () =>
+            {
+                await OrderWindows.Tell(stage.Windows, stage.Texts.System(tooMany), 5, 8, 22);
+                return true;
+            });
+            return;
+        }
+        int line = await FromList([.. list.Select(n => new SpellList.Line(stage.Texts.Monster(n), Summoning.Monster(Battle.Tables, n).Mp))], m, m.Unit.Mp);
         if (line >= 0)
             await director.Play(flow.Summon(m.Unit, list[line]));
     }

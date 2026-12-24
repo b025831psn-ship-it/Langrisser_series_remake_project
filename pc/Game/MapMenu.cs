@@ -7,33 +7,13 @@ namespace Langrisser.Game;
 /// The menu of an empty cell and what it opens (0x0603C624): saving, loading, the goals, the settings. As in the original
 /// all windows lie in one layer, so an upper one hides what is below it.
 /// </summary>
-public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Director director, Func<SavedGame> now) : Control
+public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Director director, Func<SavedGame> now) : MapWindows
 {
     public MapMenu() : this(null!, null!, null!, null!, null!) { }
 
-    const int Side = 40, Smaller = 56;
-    const float RowsAbove = 2.75f;
-    readonly CanvasGroup _page = new() { FitMargin = 40, ClearMargin = 40 };
+    const int Smaller = 56;
 
     Texts Texts => stage.Texts;
-
-    public override void _Ready()
-    {
-        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        MouseFilter = MouseFilterEnum.Stop;
-        AddChild(_page);
-        _page.Position = new Vector2(MathF.Round((GetViewportRect().Size.X - OrderWindows.Across * Side) / 2), 0);
-    }
-
-    /// <summary>A window at its place on the original's screen, but never over the status bar.</summary>
-    Sheet Open(int column, int row, int across, int down, Action<Sheet> draw)
-    {
-        float lowest = (GetViewportRect().Size.Y - StatusBar.Height - 10) / Side - down;
-        var sheet = new Sheet(column, Math.Max(0, Math.Min(row - RowsAbove, lowest)), across, down, draw) { Side = Side };
-        _page.AddChild(sheet);
-        Sounds.Effect(Sounds.Opened);
-        return sheet;
-    }
 
     /// <summary>A game was chosen to go on from.</summary>
     public SavedGame? Loaded { get; private set; }
@@ -67,15 +47,6 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
     }
 
     Sheet Line(string text) => Open(8, 5, 18, 4, s => s.Line(text, 1));
-
-    async Task Button()
-    {
-        var reader = new Reader { AlsoCancel = true };
-        AddChild(reader);
-        await reader.Done;
-        reader.QueueFree();
-        Sounds.Effect(Sounds.Decide);
-    }
 
     /// <summary>The question in one window, yes and no in a second one; it begins at no.</summary>
     async Task<bool> Asks(string question, int across = 18)

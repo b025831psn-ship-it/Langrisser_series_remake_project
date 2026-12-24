@@ -13,7 +13,7 @@ public static class OrderWindows
     const int Dot = 5;
     public const int Tile = Letters.Dots * Dot;
     /// <summary>The rows of tiles that lie above the wide screen.</summary>
-    const float RowsAbove = 2.75f;
+    public const float RowsAbove = 2.75f;
 
     /// <summary>A window at a place of the original's screen, but never over the status bar.</summary>
     public static void Place(Control window, int column, int row, int across, int down)
@@ -67,6 +67,24 @@ public static class OrderWindows
         int answer = await windows.AnswerOf(menu, lines[0]);
         menu.QueueFree();
         return answer;
+    }
+
+    /// <summary>A line of text at a place of the original's screen that waits for a button.</summary>
+    public static async Task Tell(Windows windows, string text, int column, int row, int across)
+    {
+        var box = Skin.Panel(WindowColour.Player);
+        var label = Skin.Label(text, null, Skin.Fitting(text, (across - 2) * Tile, LargeText));
+        label.VerticalAlignment = VerticalAlignment.Center;
+        box.AddChild(label);
+        windows.AddChild(box);
+        Place(box, column, row, across, 4);
+        Sounds.Effect(Sounds.Opened);
+        var reader = new Reader { AlsoCancel = true };
+        windows.AddChild(reader);
+        await reader.Done;
+        Sounds.Effect(Sounds.Decide);
+        reader.QueueFree();
+        box.QueueFree();
     }
 
     /// <summary>A line of text along the bottom that waits for a button (0x060396C0 and its like). True if it was the one that takes back.</summary>

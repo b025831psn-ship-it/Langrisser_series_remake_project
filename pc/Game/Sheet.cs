@@ -142,6 +142,17 @@ public partial class Sheet(float column, float row, int across, int down, Action
         Sign(hire ? SmallP : LetterP, end, y, Letters.Ink.Yellow);
     }
 
+    /// <summary>Two tiles high; the last figure stands on `end`.</summary>
+    public void TallNumber(int n, int end, float y)
+    {
+        string s = $"{n}";
+        for (int i = 0; i < s.Length; i++)
+        {
+            Sign(TallDigits + s[i] - '0', end - s.Length + 1 + i, y);
+            Sign(TallDigits + LowerHalves + s[i] - '0', end - s.Length + 1 + i, y + 1);
+        }
+    }
+
     public void Money(int amount, int end, float y)
     {
         string s = amount == 0 ? "0" : $"{amount}0";
