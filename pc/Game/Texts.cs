@@ -44,6 +44,9 @@ public sealed partial class Texts
         [.. Fill(_scenario.GetValueOrDefault((block, line - 1), ""), values).Split("[page]")
             .Select(p => p.Replace("[wait]", "").Trim('\n')).Where(p => p.Trim() != "")];
 
+    /// <summary>A line of the story window (0x06027B50); its number is that of the turns played so far.</summary>
+    public string Told(int line, int turns) => string.Join("\n", Pages("objectives", line, $"{turns}"));
+
     public string Line(string block, int line) => string.Join("\n", Pages(block, line));
 
     /// <summary>Puts names or numbers into a message, one after the other, and picks the particles that fit them.</summary>

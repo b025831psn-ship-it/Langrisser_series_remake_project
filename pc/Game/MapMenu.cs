@@ -110,10 +110,14 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
         return false;
     }
 
+    /// <summary>The story flag after which a scenario has another aim (0x0603BDE8).</summary>
+    static readonly Dictionary<int, int> NewAim = new() { [21] = 94, [55] = 94, [60] = 96, [89] = 108, [90] = 109 };
+
     /// <summary>0x0603BDE8. The lines stand at their places even if some are empty.</summary>
     async Task Goals()
     {
-        const int first = 4;
+        var save = stage.Scene.Battle.Save;
+        int first = NewAim.TryGetValue(save.Scenario, out int flag) && save.Story[flag] ? 9 : 4;
         int[] lines = [1, first, first + 1, first + 2, 2, 3, first + 3, first + 4];
         var box = Open(4, 2, 32, 18, s =>
         {

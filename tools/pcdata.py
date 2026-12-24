@@ -14,7 +14,8 @@ import struct
 import sys
 import zipfile
 
-from PIL import Image
+import numpy as np
+from PIL import Image, ImageFilter
 
 import lgdata as lg
 from lgcomp import decompress
@@ -102,7 +103,7 @@ def screen(files, out):
 
     # pictures that move over the map, side by side in one row each
     pictures = [("ball", 0xE7, 0, 0xA00, 16, 16, 1), ("explosion", 0xE7, 0, 0, 32, 32, 5), ("sparkle", 0x0F, 2, 21 * 32 + 24 * 24 // 2, 16, 16, 1),
-                ("title_letters", 3, 5, 0, 16, 24, 12)]
+                ("title_letters", 3, 5, 0, 16, 24, 12), ("flags", 2, -8, 60 * 32, 24, 24, 3)]
     pictures += [(f"heal{n}", 0x0F, 2, 32 * tile, 24, height, 1) for n, (tile, height) in enumerate(((0, 8), (3, 8), (6, 16), (12, 24), (21, 24)))]
     for name, entry, palette, start, width, height, count in pictures:
         data = decompress(entries[entry])[0]
@@ -126,7 +127,48 @@ def screen(files, out):
             large.paste(part, (glyph % 16 * 16 + quarter % 2 * 8, block * 64 + glyph // 16 * 16 + quarter // 2 * 8))
     large.save(f"{folder}/large_letters.png")
     save_letters(game, entries, common).save(f"{folder}/save_letters.png")
+    changed_tiles(game, out)
     return "letters, status bar, cursor, pictures over the map"
+
+
+# What events put onto the maps and what the maps do not show elsewhere: scenario, map in it, number of the map, its stage, place, tile
+CHANGED_TILES = [(6, 0, 6, 8, 2, 5, 0x9C), (6, 0, 6, 8, 11, 3, 0xE0), (6, 0, 6, 8, 12, 3, 0xE1),        # a door opens, a statue goes blind
+                 (11, 0, 9, 13, 15, 4, 0xD0), (11, 0, 9, 13, 16, 4, 0xD1),                                # the sword leaves its altar
+                 (17, 0, 16, 21, 8, 12, 0xFD), (5, 0, 5, 6, 8, 8, 0x80)]      # an open coffin, fire
+
+
+def changed_tiles(game, out):
+    """Pictures of those tiles, 48 x 48: the stage's own art, with the Saturn's dots in the art's colours where the tile differs."""
+    folder = f"{out}/screen/tiles"
+    os.makedirs(folder, exist_ok=True)
+    entries = lg.archive(game.file("SCEN.DAT"))
+    for scenario, layer, number, stage, x, y, tile in CHANGED_TILES:
+        metatiles, layout, tiles = lg.Scenario(entries[scenario - 1]).maps()[layer][1:]
+        palettes, across = lg.map_palettes(game, number), layout[0]
+        other = bytearray(layout)
+        other[2 + y * across + x] = tile
+        before, after = (lg.render_map(metatiles, bytes(m), tiles, palettes) for m in (layout, other))
+        cell = (slice(24 * y, 24 * y + 24), slice(24 * x, 24 * x + 24))
+        target = f"{folder}/{number:02d}_{tile:02X}.png"
+        if tile == 0x80:
+            Image.fromarray(after[cell]).resize((48, 48), Image.NEAREST).save(target)
+            continue
+        if not os.path.exists(f"{out}/stages/map{stage:02d}/ground.webp"):
+            continue
+        art = Image.open(f"{out}/stages/map{stage:02d}/ground.webp").convert("RGBA")
+        art.alpha_composite(Image.open(f"{out}/stages/map{stage:02d}/cut.webp").convert("RGBA"))
+        art = np.asarray(art.convert("RGB")).astype(float)
+        differs = Image.fromarray(((before[cell] != after[cell]).any(-1) * 255).astype(np.uint8)).resize((48, 48), Image.NEAREST)
+        differs = np.asarray(differs.filter(ImageFilter.MaxFilter(11))) > 0      # the art is not drawn dot for dot like the Saturn's
+        top, left = max(0, y - 3), max(0, x - 3)
+        around = before[24 * top:24 * (y + 4), 24 * left:24 * (x + 4)].repeat(2, 0).repeat(2, 1)
+        painted = art[48 * top:48 * (y + 4), 48 * left:48 * (x + 4)]
+        picture = art[48 * y:48 * y + 48, 48 * x:48 * x + 48].copy()
+        wanted = after[cell].repeat(2, 0).repeat(2, 1)
+        for colour in {tuple(c) for c in after[cell].reshape(-1, 3)}:
+            same = (around == colour).all(-1)
+            picture[(wanted == colour).all(-1) & differs] = painted[same].mean(0) if same.any() else np.array(colour) * .8
+        Image.fromarray(picture.astype(np.uint8)).save(target)
 
 
 def save_letters(game, entries, common):
