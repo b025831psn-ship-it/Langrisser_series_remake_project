@@ -205,6 +205,9 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     {
         if (byPlayer)
             AimAt(attacker, defender);
+        if (byPlayer)
+            events.State.SceneFrom = null;
+        events.State.SceneTo = null;
         foreach (var show in events.BeforeFight(attacker, defender))
             yield return show;
         if (!byPlayer)
@@ -213,7 +216,8 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
             yield break;
         if (attacker.Unit.OnMap && defender.Unit.OnMap && attacker.Alive && defender.Alive)
         {
-            var fight = Combat.Begin(battle, attacker, defender, FightScenes, meantFrom);
+            var left = battle.Fixes[Fixes.CounterAfterScene] ? (null, null) : (events.State.SceneFrom, events.State.SceneTo);
+            var fight = Combat.Begin(battle, attacker, defender, FightScenes, left.Item1 ?? meantFrom, meantAt: left.Item2);
             yield return new FightScene(attacker, defender, fight);
             var result = fight.Play();
             Combat.Finish(attacker, defender, result);
@@ -287,8 +291,14 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
             Turns.MakeReady(battle);
     }
 
+    /// <summary>The order before this one was a walk, so what its events left behind still counts.</summary>
+    bool _walked;
+
     IEnumerable<Show> CarryOut(Order order)
     {
+        if (!(_walked && order is AttackOrder))
+            events.State.SceneFrom = null;
+        _walked = order is MoveOrder;
         switch (order)
         {
             case BeginOrder begin:
