@@ -644,7 +644,7 @@ public partial class Director(Theatre stage) : Node
         _spells.Scenes = FightScenes;
         if (!comes)
             await _spells.Play(SpellShow.Vanish, t.Caster[0], new Cell(t.Target[0].X, t.Target[0].Y), whom);
-        if (t.Kind != TeleportKind.Vanish)
+        else                                                     // after a move Arrived follows
             await _spells.Arrive(t.Caster[0], t.Target);
         Sounds.Silence();
     }
