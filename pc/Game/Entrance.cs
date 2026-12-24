@@ -4,8 +4,8 @@ using Langrisser.Rules;
 namespace Langrisser.Game;
 
 /// <summary>
-/// Not in the original, after the third game's way into fights and 태우's wishes: both faces rush in and strike each
-/// other, everything is quickly drawn into the point where they met while the map sinks into the dark, and in it the fight opens.
+/// Not in the original, after the third game's way into fights and 태우's wishes: both faces come in, look at each
+/// other for a moment, draw back and strike each other; everything is quickly drawn into the point where they met while the map sinks into the dark, and in it the fight opens.
 /// </summary>
 public partial class Entrance(MapScene scene, Func<IMapView> view) : Control
 {
@@ -37,11 +37,13 @@ public partial class Entrance(MapScene scene, Func<IMapView> view) : Control
 
     /// <summary>Where all of it goes, in parts of the screen: the middle of the fight's ground.</summary>
     public static readonly Vector2 Point = new(.5f, .44f);
+    /// <summary>Both have come in and face each other; they draw back; they run at each other.</summary>
+    public const float Arrived = .24f, BackFrom = .6f, ChargeFrom = .76f;
     /// <summary>The portraits meet; everything stands still for a moment; it begins to be drawn in.</summary>
-    public const float Impact = .22f, Stop = .06f, SuckFrom = .4f;
+    public const float Impact = .88f, Stop = .06f, SuckFrom = Impact + .18f;
     /// <summary>The last seconds of the flight are seen together with the fight.</summary>
     public const float Shared = .38f;
-    const float DiveFrom = .18f, DiveTime = .84f, Length = DiveFrom + DiveTime;
+    const float DiveFrom = Impact - .04f, DiveTime = .84f, Length = DiveFrom + DiveTime;
     float _now;
 
     /// <summary>
@@ -68,7 +70,7 @@ public partial class Entrance(MapScene scene, Func<IMapView> view) : Control
             }
             foreach (var face in _faces.GetChildren().OfType<EntranceFace>())
                 face.Show(t, Point * Size, Size.X);
-            _shade.Color = new Color(.01f, .01f, .04f, Mathf.Clamp(t / Impact, 0, 1) * .35f + .37f * Mathf.SmoothStep(SuckFrom, SuckFrom + .2f, t));
+            _shade.Color = new Color(.01f, .01f, .04f, Mathf.Clamp(t / Arrived, 0, 1) * .35f + .37f * Mathf.SmoothStep(SuckFrom, SuckFrom + .2f, t));
             _sparks.QueueRedraw();
             flight?.Invoke(Mathf.Clamp((t - DiveFrom) / DiveTime, 0, 1));
             float after = t - Impact, trembling = after < 0 ? 0 : .011f * Mathf.Exp(-after * 9);
