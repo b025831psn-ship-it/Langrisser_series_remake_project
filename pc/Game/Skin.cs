@@ -138,6 +138,15 @@ public static class Skin
         return size;
     }
 
+    /// <summary>Letters with their shadow; `at` is where their line begins.</summary>
+    public static void Write(CanvasItem on, Vector2 at, string text, int size, Color? colour = null, bool shadow = true)
+    {
+        if (shadow)
+            on.DrawString(Font, at + new Vector2(2, 2), text, fontSize: size, modulate: Colors.Black);
+        on.DrawString(Font, at, text, fontSize: size, modulate: colour ?? Colors.White);
+        Traces.Text(on, at, text, size);
+    }
+
     public static Label Label(string text, Color? colour = null, int size = TextSize)
     {
         var l = new Label { Text = text, MouseFilter = Control.MouseFilterEnum.Ignore };

@@ -136,8 +136,11 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
         float gauge = 0x1F - scene.Battle.Tables.ExpNeeded(m.Class);
         float Length(string t) => (Skin.Font.GetStringSize(t, fontSize: TextSize).X + Dot) / Tile;
         var (cls, name) = (texts.Class(m.Class), texts.Name(u.Id));
+        float after = 0xB + Length(cls) + .5f, place = m.IsCommander ? Math.Max(after, Math.Min(0x15, gauge - Length(name) - .1f)) : 0x15;
         Write(cls, 0xB, 1);
-        Write(name, m.IsCommander ? Math.Max(0xB + Length(cls) + .5f, Math.Min(0x15, gauge - Length(name) - .1f)) : 0x15, 1);
+        // three monsters are called what they are, and both words together would reach under the bar
+        if (cls != name || place + Length(name) <= gauge)
+            Write(name, place, 1);
         Sign(10, 0xB, 2);
         Sign(Letters.Digits + u.Level, 0xC, 2);
         var v = Combat.Values(scene.Battle, m, new Cell(m.X, m.Y));
@@ -200,14 +203,17 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
     void Write(string text, float x, int y)
     {
         var at = At(x, y) + new Vector2(0, Tile - 9 - Clear);
-        DrawString(Skin.Font, at + new Vector2(2, 2), text, fontSize: TextSize, modulate: Colors.Black);
-        DrawString(Skin.Font, at, text, fontSize: TextSize);
+        Skin.Write(this, at, text, TextSize);
     }
 
     void Item(int item, int x)
     {
         if (item != 0)
-            DrawTextureRect(Picture(Sheet.PictureOf(item)), new Rect2(At(x + 4, 1), 2 * Tile, 2 * Tile), false);
+        {
+            var (picture, place) = (Picture(Sheet.PictureOf(item)), new Rect2(At(x + 4, 1), 2 * Tile, 2 * Tile));
+            DrawTextureRect(picture, place, false);
+            Traces.Picture(this, picture, new Rect2(Vector2.Zero, picture.GetSize()), place, "thing");
+        }
     }
 
     Texture2D Picture(string file) => _pictures.TryGetValue(file, out var p) ? p : _pictures[file] = Assets.Texture(file);
@@ -224,7 +230,9 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
 
         void Part(int tile)
         {
-            on.DrawTextureRectRegion(cells, new Rect2(at, size, size), new Rect2(tile % across * Letters.Dots, tile / across * Letters.Dots, Letters.Dots, Letters.Dots));
+            Rect2 place = new(at, size, size), part = new(tile % across * Letters.Dots, tile / across * Letters.Dots, Letters.Dots, Letters.Dots);
+            on.DrawTextureRectRegion(cells, place, part);
+            Traces.Picture(on, cells, part, place, "gauge", Traces.Kind.Sign);
             at.X += size;
         }
     }

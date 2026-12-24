@@ -58,7 +58,11 @@ public partial class Sheet(float column, float row, int across, int down, Action
             draw(this);
             Shift(0);
             if (Pointer is { } at)
-                _signs.DrawTextureRect(Mark, new Rect2(at * Side, new Vector2(Side, 2 * Side)), false);
+            {
+                var place = new Rect2(at * Side, new Vector2(Side, 2 * Side));
+                _signs.DrawTextureRect(Mark, place, false);
+                Traces.Picture(_signs, Mark, new Rect2(Vector2.Zero, Mark.GetSize()), place, "pointer");
+            }
         };
         AddChild(_signs);
     }
@@ -88,12 +92,15 @@ public partial class Sheet(float column, float row, int across, int down, Action
         var at = new Vector2(x, y) * Side + new Vector2(0, size * .84f + 2 + lower);
         if (right)
             at.X -= Skin.Font.GetStringSize(text, fontSize: size).X;
-        _signs.DrawString(Skin.Font, at + new Vector2(2, 2), text, fontSize: size, modulate: pale ? Colors.Transparent : Colors.Black);
-        _signs.DrawString(Skin.Font, at, text, fontSize: size, modulate: pale ? Pale : colour ?? Colors.White);
+        Skin.Write(_signs, at, text, size, pale ? Pale : colour, shadow: !pale);
     }
 
     /// <summary>What is written from here on stands so many columns further to the right.</summary>
-    public void Shift(float columns) => _signs.DrawSetTransform(new Vector2(columns * Side, 0));
+    public void Shift(float columns)
+    {
+        _signs.DrawSetTransform(new Vector2(columns * Side, 0));
+        Traces.Shift(columns * Side);
+    }
 
     /// <summary>So far a line stands from the frame; Korean words are shorter than the original's and need not cling to it.</summary>
     public const float Margin = 1.8f;
@@ -138,7 +145,8 @@ public partial class Sheet(float column, float row, int across, int down, Action
     /// <summary>An amount as it is kept, a tenth of what is shown; the P stands on `end`.</summary>
     public void Price(int amount, int end, float y, bool hire = false, bool pale = false)
     {
-        Number(amount, end - 2, y, pale: pale);
+        if (amount > 0)
+            Number(amount, end - 2, y, pale: pale);
         Sign(Letters.Digits, end - 1, y, pale: pale);
         Sign(hire ? SmallP : LetterP, end, y, Letters.Ink.Yellow, pale);
     }
@@ -166,8 +174,13 @@ public partial class Sheet(float column, float row, int across, int down, Action
     }
 
     /// <summary>24 x 24 dots.</summary>
-    public void Figure(Texture2D picture, float x, float y) =>
-        _signs.DrawTextureRect(picture, new Rect2(new Vector2(x, y) * Side, new Vector2(3, 3) * Side), false);
+    public void Figure(Texture2D picture, float x, float y) => Picture(picture, new Rect2(new Vector2(x, y) * Side, new Vector2(3, 3) * Side), "figure");
+
+    void Picture(Texture2D picture, Rect2 place, string what)
+    {
+        _signs.DrawTextureRect(picture, place, false);
+        Traces.Picture(_signs, picture, new Rect2(Vector2.Zero, picture.GetSize()), place, what);
+    }
 
     static readonly Dictionary<int, Texture2D> Things = [];
 
@@ -180,7 +193,7 @@ public partial class Sheet(float column, float row, int across, int down, Action
             return;
         if (!Things.TryGetValue(item, out var picture))
             Things[item] = picture = Assets.Texture(PictureOf(item));
-        _signs.DrawTextureRect(picture, new Rect2(new Vector2(x, y) * Side, new Vector2(2, 2) * Side), false);
+        Picture(picture, new Rect2(new Vector2(x, y) * Side, new Vector2(2, 2) * Side), "thing");
     }
 
     static Texture2D? _cells;
@@ -322,8 +335,7 @@ public partial class Sheet(float column, float row, int across, int down, Action
     {
         if (_lines is not { Pages: > 1 } lines || !ArrowsShine)
             return;
-        void Arrow(int which, float at, float y) =>
-            _signs.DrawTextureRect(PageArrows[which], new Rect2(new Vector2(at, y) * Side, new Vector2(Side / 2f, Side)), false);
+        void Arrow(int which, float at, float y) => Picture(PageArrows[which], new Rect2(new Vector2(at, y) * Side, new Vector2(Side / 2f, Side)), "arrow");
         if (Page > 0)
             Arrow(0, x + .4f, lines.Row);
         if (Page < lines.Pages - 1)

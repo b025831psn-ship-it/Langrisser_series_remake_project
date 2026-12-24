@@ -144,6 +144,8 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
     const int FaceSide = 256;
     /// <summary>The three names begin close under the frame and end where the face does, clear of the values too.</summary>
     const int NamesTop = 28, NamesStep = 68;
+    /// <summary>The things are higher than the letters beside them, but do not touch the name above.</summary>
+    const int ThingsTop = 166;
     readonly Texture2D _cells = Assets.Texture("screen/cells.png");
     readonly PanelContainer _box = Skin.Covering(Skin.Panel(MapScene.SideOf(unit)));
     readonly Control _signs = new() { MouseFilter = MouseFilterEnum.Ignore };
@@ -227,10 +229,13 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
     void Write(string text, float x, float y, int size)
     {
         var at = new Vector2(x, y) * Tile + new Vector2(0, size * .84f + 2);
-        _signs.DrawString(Skin.Font, at + new Vector2(2, 2), text, fontSize: size, modulate: Colors.Black);
-        _signs.DrawString(Skin.Font, at, text, fontSize: size);
+        Skin.Write(_signs, at, text, size);
     }
 
-    void Item(int item, float x) =>
-        _signs.DrawTextureRect(Assets.Texture(Sheet.PictureOf(item)), new Rect2(x * Tile, NamesTop + 2 * NamesStep + OrderWindows.LargeText / 2 - Tile, 2 * Tile, 2 * Tile), false);
+    void Item(int item, float x)
+    {
+        var (picture, place) = (Assets.Texture(Sheet.PictureOf(item)), new Rect2(x * Tile, ThingsTop, 2 * Tile, 2 * Tile));
+        _signs.DrawTextureRect(picture, place, false);
+        Traces.Picture(_signs, picture, new Rect2(Vector2.Zero, picture.GetSize()), place, "thing");
+    }
 }

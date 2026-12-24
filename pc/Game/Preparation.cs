@@ -191,6 +191,9 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         MainWindows();
     }
 
+    /// <summary>The values stand so much lower than in the original, clear of the Korean letters above them.</summary>
+    const float Under = .35f;
+
     /// <summary>0x0603A718.</summary>
     void DrawCommander(Sheet s)
     {
@@ -199,17 +202,17 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         s.Line(Texts.Name(u.Id), 1);
         s.Line(Texts.Class(u[0].Class), 3);
         s.Shift(.8f);
-        s.Signs(1, 5, Letters.Ink.Green, 10, 7);
-        s.Number(u.Level, 4, 5);
-        s.Gauge(u, t.ExpNeeded(u[0].Class), 5, 5);
-        s.Signs(1, 6, Letters.Ink.Yellow, 1, 2);
-        s.Number(u.At + t.ItemEffect(u, 0), 4, 6);
-        s.Signs(6, 6, Letters.Ink.Yellow, 3, 4);
-        s.Number(u.Df + t.ItemEffect(u, 1), 9, 6);
-        s.Signs(1, 7, Letters.Ink.Green, 5, 6);
-        s.Number(u.Mp, 4, 7);
-        s.Thing(u.Item1, 10, 6);
-        s.Thing(u.Item2, 12, 6);
+        s.Signs(1, 5 + Under, Letters.Ink.Green, 10, 7);
+        s.Number(u.Level, 4, 5 + Under);
+        s.Gauge(u, t.ExpNeeded(u[0].Class), 5, 5 + Under);
+        s.Signs(1, 6 + Under, Letters.Ink.Yellow, 1, 2);
+        s.Number(u.At + t.ItemEffect(u, 0), 4, 6 + Under);
+        s.Signs(6, 6 + Under, Letters.Ink.Yellow, 3, 4);
+        s.Number(u.Df + t.ItemEffect(u, 1), 9, 6 + Under);
+        s.Signs(1, 7 + Under, Letters.Ink.Green, 5, 6);
+        s.Number(u.Mp, 4, 7 + Under);
+        s.Thing(u.Item1, 10, 6 + Under);
+        s.Thing(u.Item2, 12, 6 + Under);
         int hired = Trade.Hired(u);
         if (hired == 0)
             return;
@@ -310,6 +313,9 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         _about!.Fresh();
     }
 
+    /// <summary>Letters for the kinds of troops, the longest of which has three syllables.</summary>
+    const int Kind = 48;
+
     void DrawKinds(Sheet s, IReadOnlyList<int> kinds)
     {
         var t = Battle.Tables;
@@ -319,7 +325,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             s.Figure(stage.Scene.Figures.Icon(troop, Facing.Right), 2, y);
             s.Write(Texts.Class(troop), 5, y + 1 - Clear, Sheet.Small);
             s.Price(Trade.Price(Battle, troop), 18, y + 1 - Clear, hire: true);
-            s.Write(Texts.Troop(t.TroopType(troop)), 20, y + 1 - Clear);
+            s.Write(Texts.Troop(t.TroopType(troop)), 19.5f, y + 1, Kind);          // clear of the page's arrows
             s.Signs(5, y + 2, Letters.Ink.Yellow, 1, 2);
             s.Number(t.ClassAt(troop), 8, y + 2);
             s.Signs(10, y + 2, Letters.Ink.Yellow, 3, 4);
@@ -344,7 +350,10 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         s.Sign(0x90 + hired, 8, 6);
         s.Sign(Letters.Slash, 9, 6);
         s.Number(Trade.HireLimit(Battle, u), 10, 6);
-        s.Write(Texts.Troop(Battle.Tables.TroopType(troop)), 11.3f, 5.3f);
+        const float kind = 11.3f, room = 17 - 1 - .8f - kind;
+        string type = Texts.Troop(Battle.Tables.TroopType(troop));
+        int size = Skin.Fitting(type, room * s.Side, s.Large);
+        s.Write(type, kind, size == s.Large ? 5.3f : 5.6f, size == s.Large ? 0 : size);
         s.Write("결정", 2.4f, 7);
     }
 

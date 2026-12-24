@@ -47,6 +47,8 @@ public partial class Main : Node
         layer.AddChild(_screen);
         if (Script.FromCommandLine() is { } script)
             AddChild(new ScriptPlayer(this, script));
+        if (Measure.FromCommandLine() is { } measure)
+            AddChild(measure);
         AddChild(new Sounds());
         AddChild(new Gamepad(() => _theatre != null && WaitsForInput));
         var settings = Settings.Now;

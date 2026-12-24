@@ -51,16 +51,22 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
         const float step = 2.6f;                // a line more than there on the same height
         int[] places = [Saves.InBattle, .. Enumerable.Range(Saves.FirstBetween, Saves.Between), Saves.Automatic];
         var games = places.Select(Saves.Read).ToList();
-        var box = Open(7, 6, 30, 17, s =>
+        var told = places.Select((p, i) => Saves.Describe(p, games[i], Texts, battle.Tables).ToList()).ToList();
+        // the longest title with a turn of three figures would reach over the frame; all lines take the same letters
+        const int across = 30, half = 8;
+        int letters = Smaller;
+        while (told.Max(line => Skin.Font.GetStringSize(string.Concat(line.Select(t => t.Text)), fontSize: letters).X) > (across - 2 - Sheet.Margin) * Side)
+            letters -= half;
+        var box = Open(7, 6, across, 17, s =>
         {
             s.Line(Texts.System(question), 1);
             for (int i = 0; i < places.Length; i++)
             {
                 float x = 2;
-                foreach (var (text, colour) in Saves.Describe(places[i], games[i], Texts, battle.Tables))
+                foreach (var (text, colour) in told[i])
                 {
-                    s.Write(text, x, row + step * i, Smaller, colour: colour);
-                    x += Skin.Font.GetStringSize(text, fontSize: Smaller).X / Side;
+                    s.Write(text, x, row + step * i, letters, colour: colour);
+                    x += Skin.Font.GetStringSize(text, fontSize: letters).X / Side;
                 }
             }
         });
@@ -123,9 +129,9 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
                     s.Write(name, 2, y);
                     foreach (var (value, at) in new[] { (values[0], one), (values[1], other) })
                         if (values == switches)
-                            s.Capitals(value, at, y);
+                            s.Capitals(value, at + .2f, y);
                         else
-                            s.Write(value, at, y);
+                            s.Write(value, at + .2f, y);          // clear of the sign before it
                     int x = (first(Settings.Now) ? one : other) - 1;
                     s.Sign(upper, x, y);
                     s.Sign(lower, x, y + 1);

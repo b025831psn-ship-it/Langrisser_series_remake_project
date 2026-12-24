@@ -27,7 +27,7 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
     public FightPanel() : this(null!, null!) { }
 
     /// <summary>So many dots of the scene are not seen, to have a higher panel below.</summary>
-    public const int CutOff = 22;
+    public const int CutOff = 24;
     /// <summary>The feet are drawn so far below the ground's own height.</summary>
     public const int GroundShift = 10;
 
@@ -43,8 +43,8 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
     }
 
     const int StageHeight = 136, HpDigits = 0x06074418, HpSide = 3, Column = 40, Sign = 32;
-    const int NameSize = 48, GaugeTop = 42, NameTop = 67, HpTop = 104, MiddleTop = 130, ValuesTop = 198, ValueStep = 31;
-    const float FaceSize = 256, FaceEdge = 40, FaceTop = 37;
+    const int NameSize = 48, GaugeTop = 42, NameTop = 69, HpTop = 110, MiddleTop = 136, ValuesTop = 204, ValueStep = 31;
+    const float MiddleGap = 40, FaceSize = 256, FaceEdge = 40, FaceTop = 37;
 
     (PanelSide Side, int Gauge, int Name, int Hp, int Values)[] _sides = [];
     int[] _hp = [], _exp = [];
@@ -86,7 +86,10 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
             Skin.AddPortrait(this, TalkWindow.PictureOf(scenario, who.Unit.Face << 8 | who.Unit.SmallFace), new Rect2(i == 0 ? FaceEdge : Size.X - FaceEdge - FaceSize, FaceTop, FaceSize, FaceSize));
             const float width = 400;
             float name = _sides[i].Name * Column;
-            Write(texts.Class(who.Class), i == 0 ? name : name - width, NameTop, width, i == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right, NameSize);
+            string cls = texts.Class(who.Class);
+            // the two longest would meet in the middle
+            float outward = Math.Max(0, Skin.Font.GetStringSize(cls, fontSize: NameSize).X + MiddleGap / 2 - (Size.X / 2 - 11 * Column));
+            Write(cls, i == 0 ? name - outward : name - width + outward, NameTop, width, i == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right, NameSize);
         }
         Write("지형", 18 * Column, ValuesTop + 2 * ValueStep, 4 * Column, HorizontalAlignment.Center, Sign, Skin.Yellow);
         if (_magic)
@@ -133,7 +136,10 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
         const int across = 32, high = 16;
         const float left = 20 * Column - 2 * Sign;
         if (!_magic)
+        {
             DrawTextureRectRegion(_signs!, new Rect2(left, MiddleTop, 4 * Sign, 2 * Sign), new Rect2(0, 0, across, high));
+            Traces.Picture(this, _signs!, new Rect2(0, 0, across, high), new Rect2(left, MiddleTop, 4 * Sign, 2 * Sign), "VS");
+        }
         for (int row = 0; row < 2; row++)
             DrawTextureRectRegion(_signs!, new Rect2(left, ValuesTop + row * ValueStep, 4 * Sign, Sign), new Rect2(0, high + row * Letters.Dots, across, Letters.Dots));
         for (int i = 0; i < _sides.Length; i++)
@@ -153,7 +159,9 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
         void Put(int tile, float x, float y)
         {
             const int inRow = 16;
-            DrawTextureRectRegion(_letters!, new Rect2(x, y, Sign, Sign), new Rect2(tile % inRow * Letters.Dots, tile / inRow * Letters.Dots, Letters.Dots, Letters.Dots));
+            Rect2 place = new(x, y, Sign, Sign), part = new(tile % inRow * Letters.Dots, tile / inRow * Letters.Dots, Letters.Dots, Letters.Dots);
+            DrawTextureRectRegion(_letters!, place, part);
+            Traces.Picture(this, _letters!, part, place, "#", Traces.Kind.Sign);
         }
     }
 

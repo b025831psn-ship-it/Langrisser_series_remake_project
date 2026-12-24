@@ -95,8 +95,8 @@ public partial class ClassChange(Battle battle, AskClass question, Figures figur
         const int left = 11, values = 5, choices = 3, spells = 4, none = 255;
         var t = battle.Tables;
         s.Figure(figures.Icon(Who.Id, cls), 8, 1);
-        s.Write(texts.Name(Who.Id), left, .8f, colour: Skin.Yellow);
-        s.Write(texts.Class(cls), left, 2.7f);
+        s.Write(texts.Name(Who.Id), left + .3f, .8f, colour: Skin.Yellow);
+        s.Write(texts.Class(cls), left + .3f, 2.7f);
         s.Write("지휘 범위", 27, 2, Sheet.Small);
         s.Number(t.Class(cls, 7), 33, 2);
 
