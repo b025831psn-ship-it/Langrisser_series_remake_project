@@ -18,8 +18,11 @@ public sealed partial class Texts
         _common = Read(Assets.File("text/common.csv"), "ko");
         // the words after the opening questions lie in the questions' file, in the place of the victory conditions
         bool after = scenario == ScenarioFile.AfterQuestions;
-        _scenario = Read(Assets.File($"text/scenario{(after ? ScenarioFile.Questions : scenario):D2}.csv"), "ko");
-        if (after)
+        // scenes without words (104, 106, 107) have no file
+        var file = Assets.File($"text/scenario{(after ? ScenarioFile.Questions : scenario):D2}.csv");
+        _scenario = scenario <= ScenarioFile.AfterQuestions || File.Exists(file) ? Read(file, "ko") : [];
+        // and so do the words of the scenes after the last chapter, whose own block of talk is empty (ScenarioFile.Text)
+        if (after || scenario > ScenarioFile.AfterQuestions && !_scenario.Keys.Any(k => k.Block == "dialogue"))
             _scenario = _scenario.Where(l => l.Key.Block == "objectives").ToDictionary(l => ("dialogue", l.Key.Index), l => l.Value);
     }
 
@@ -43,6 +46,9 @@ public sealed partial class Texts
     public string[] Pages(string block, int line, params string[] values) =>
         [.. Fill(_scenario.GetValueOrDefault((block, line - 1), ""), values).Split("[page]")
             .Select(p => p.Replace("[wait]", "").Trim('\n')).Where(p => p.Trim() != "")];
+
+    /// <summary>A line of the story window (0x06027B50); its number is that of the turns played so far.</summary>
+    public string Told(int line, int turns) => string.Join("\n", Pages("objectives", line, $"{turns}"));
 
     public string Line(string block, int line) => string.Join("\n", Pages(block, line));
 

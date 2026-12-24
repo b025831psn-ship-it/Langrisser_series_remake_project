@@ -110,10 +110,14 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
         return false;
     }
 
+    /// <summary>The story flag after which a scenario has another aim (0x0603BDE8).</summary>
+    static readonly Dictionary<int, int> NewAim = new() { [21] = 94, [55] = 94, [60] = 96, [89] = 108, [90] = 109 };
+
     /// <summary>0x0603BDE8. The lines stand at their places even if some are empty.</summary>
     async Task Goals()
     {
-        const int first = 4;
+        var save = stage.Scene.Battle.Save;
+        int first = NewAim.TryGetValue(save.Scenario, out int flag) && save.Story[flag] ? 9 : 4;
         int[] lines = [1, first, first + 1, first + 2, 2, 3, first + 3, first + 4];
         var box = Open(4, 2, 32, 18, s =>
         {
@@ -158,7 +162,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
                     s.Sign(upper, x, y);
                     s.Sign(lower, x, y + 1);
                 }
-                s.Write("소리와 화질, 게임 끝내기", 2, 1 + step * lines.Length);
+                s.Write("편의 기능, 소리, 화질, 끝내기", 2, 1 + step * lines.Length);
             });
             while ((line = await box.Choose(new(1, 1, lines.Length + 1, step), line)) >= 0 && line < lines.Length)
             {

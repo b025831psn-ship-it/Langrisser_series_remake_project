@@ -14,6 +14,8 @@ public sealed record LookAt(Unit Unit) : Show;
 public sealed record Marched(Member Member, Cell From, IReadOnlyList<Cell> Way, bool Follows = false) : Show;
 /// <summary>A monster was called.</summary>
 public sealed record Summoned(Member Monster) : Show;
+/// <summary>A unit that was sent away with Teleport stands in its new place.</summary>
+public sealed record Arrived(Member Caster, Unit Unit) : Show;
 /// <summary>
 /// Two figures fight. The screen may step through <see cref="Fight"/>; whatever it leaves is worked out afterwards, so it
 /// can also ignore it. The HP in the units change after this record.
@@ -139,6 +141,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     /// <summary>Spell 20: sends a unit of the player's side to another place.</summary>
     public IEnumerable<Show> Send(Member caster, Unit sent, Cell to)
     {
+        Cursor.MoveTo(sent[0]);     // the player pointed at the unit before pointing at the place
         battle.Cells.Follow();
         battle.Cells.Vanish(sent);
         ScenarioStart.TakeAway(battle, sent);
@@ -149,7 +152,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
         caster.Set(MemberState.Acted);
         Cursor.MoveTo(sent[0]);
         Cursor.HideAnew();
-        yield return new RedrawUnits();
+        yield return new Arrived(caster, sent);
         foreach (var show in events.AfterSpell().Concat(Settle()))
             yield return show;
     }
@@ -188,13 +191,17 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     }
 
     /// <summary>What happens between two actions: the defeated leave the map and levels rise.</summary>
-    IEnumerable<Show> Settle()
+    /// <param name="troopFought">a troop of the computer has fought: its next order (0x0602A17C) comes while
+    /// the main program waits for the first time, and sends the cursor back to where it is. Where nobody is left
+    /// to remove, that first wait is the cursor's way to whoever rises, which ends after one step.</param>
+    IEnumerable<Show> Settle(bool troopFought = false)
     {
         if (Over)
             yield break;
         foreach (var show in Aftermath.ClearFallen(battle).Concat(Growth.LevelUps(battle)))
         {
-            Cursor.SeeGrowth(show);
+            Cursor.SeeGrowth(show, stopped: troopFought);
+            troopFought = false;
             yield return show;
         }
     }
@@ -214,7 +221,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
             AimAt(attacker, defender);
         if (Over)
             yield break;
-        if (attacker.Unit.OnMap && defender.Unit.OnMap && attacker.Alive && defender.Alive)
+        if (battle.StillFights(attacker.Unit) && battle.StillFights(defender.Unit) && attacker.Alive && defender.Alive)
         {
             var left = battle.Fixes[Fixes.CounterAfterScene] ? (null, null) : (events.State.SceneFrom, events.State.SceneTo);
             var fight = Combat.Begin(battle, attacker, defender, FightScenes, left.Item1 ?? meantFrom, meantAt: left.Item2);
@@ -279,7 +286,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
             foreach (var order in Ai.Act(battle, unit, troopsOnly: side == 1))
             {
                 waits &= order is BeginOrder;
-                foreach (var show in CarryOut(order).Concat(Settle()))
+                foreach (var show in CarryOut(order).Concat(Settle(order is AttackOrder { Member.IsCommander: false })))
                     yield return show;
                 if (Over)
                     yield break;

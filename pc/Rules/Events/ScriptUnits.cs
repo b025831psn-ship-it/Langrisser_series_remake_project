@@ -246,14 +246,14 @@ public sealed partial class ScenarioEvents
         var caster = Battle.Find(c[1]);
         State.Acting = caster?[0];
         if (caster == null)
-            return [];
+            yield break;
         Battle.CommanderTakesOver = true;
         var target = Battle.Find(c[2]) ?? caster;
         State.Target = target[0];
         if (kind == TeleportKind.Vanish)
         {
             if (caster[0].Has(MemberState.Fallen))
-                return [];
+                yield break;
             Battle.Cursor.MoveInside(caster);
             State.SceneFrom = State.SceneTo = Combat.Of(caster[0]);
             VanishFrom(Battle.Cells.Index(target[0]));
@@ -262,7 +262,8 @@ public sealed partial class ScenarioEvents
             else
                 foreach (var m in target.All.Where(m => m.Class < 0xFF00))
                     m.Set(MemberState.Fallen);
-            return [new Teleport(caster, target, kind)];
+            yield return new Teleport(caster, target, kind);
+            yield break;
         }
         if (kind == TeleportKind.Appear)
         {
@@ -274,15 +275,16 @@ public sealed partial class ScenarioEvents
             State.SceneFrom = State.SceneTo = Battle.Cursor.At;
             AppearAt(target, c.Cell(4), target);
         }
-        else if (kind == TeleportKind.ShowOnly)
+        else if (kind == TeleportKind.Move)
         {
             Battle.Cursor.MoveInside(caster);
             State.SceneFrom = State.SceneTo = Combat.Of(caster[0]);
+            yield return new Teleport(caster, target, kind);        // still in the old place
             AppearAt(target, c.Cell(4), VanishFrom(Battle.Cells.Index(target[0])));
         }
         if (caster.Id != bernhardt)
             PayForSpell(caster, teleport);
-        return [new Teleport(caster, target, kind)];
+        yield return kind == TeleportKind.Move ? new Arrived(caster[0], target) : new Teleport(caster, target, kind);
     }
 
     /// <summary>0x060463AC: whoever the tables have on the cell; after command 56 the commander alone.</summary>

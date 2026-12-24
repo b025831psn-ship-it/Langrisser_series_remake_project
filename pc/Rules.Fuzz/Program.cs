@@ -31,12 +31,16 @@ int games = args.Length > 0 ? int.Parse(args[0]) : 1000, first = args.Length > 1
 var ends = new ConcurrentDictionary<string, int>();
 var found = new ConcurrentDictionary<string, ConcurrentBag<(int Seed, string Text)>>();
 var fired = new ConcurrentDictionary<string, int>();
+var foreseen = new ConcurrentBag<(Outlook Foreseen, int Attacker, int Defender)>();
 long steps = 0;
 var watch = Stopwatch.StartNew();
 Parallel.For(first, first + games, seed =>
 {
     var g = new RandomGame(world, seed, wild);
     g.Play();
+    foreach (var f in g.Foreseen)
+        if (f.Left is var (a, d))
+            foreseen.Add((f.Foreseen, a, d));
     ends.AddOrUpdate(g.End, 1, (_, n) => n + 1);
     Interlocked.Add(ref steps, g.Steps);
     foreach (var f in g.Fired)
@@ -52,6 +56,12 @@ foreach (var e in ends.OrderByDescending(e => e.Value))
 Console.WriteLine($"event scripts that ran: {fired.Count} of {world.Scenario.Events.Conditions.Count}");
 foreach (var c in world.Scenario.Events.Conditions.Select(RandomGame.NameOf).Where(n => !fired.ContainsKey(n)))
     Console.WriteLine($"  never: {c}");
+if (!foreseen.IsEmpty)
+{
+    Console.WriteLine($"{foreseen.Count} fights foreseen: HP left {foreseen.Average(f => f.Foreseen.Attacker.Hp):F2} and {foreseen.Average(f => f.Foreseen.Defender.Hp):F2}, came {foreseen.Average(f => f.Attacker):F2} and {foreseen.Average(f => f.Defender):F2}");
+    foreach (var g in foreseen.GroupBy(f => (f.Foreseen.Defender.Falls + 9) / 10 * 10).OrderBy(g => g.Key))
+        Console.WriteLine($"  defender falls, foreseen up to {g.Key,3}%: came in {100.0 * g.Count(f => f.Defender == 0) / g.Count():F0}% of {g.Count()}");
+}
 foreach (var (kind, list) in found.OrderByDescending(f => f.Value.Count))
 {
     Console.WriteLine($"PROBLEM {kind}: in {list.Count} games");

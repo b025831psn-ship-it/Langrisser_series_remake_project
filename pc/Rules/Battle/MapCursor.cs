@@ -67,13 +67,16 @@ public sealed class MapCursor(Battle battle)
             return;
         }
         while (At != goal)
-        {
-            var next = new Cell(At.X + Math.Sign(goal.X - At.X), At.Y + Math.Sign(goal.Y - At.Y));
-            View = new(Scroll(At.X, next.X, View.X, MostView.X, 11), Scroll(At.Y, next.Y, View.Y, MostView.Y, 7));
-            At = next;
-            if (!InEvent && Owner() is var owner && owner != Nobody && owner != _focus)
-                ShowRange(owner);
-        }
+            Step(goal);
+    }
+
+    void Step(Cell goal)
+    {
+        var next = new Cell(At.X + Math.Sign(goal.X - At.X), At.Y + Math.Sign(goal.Y - At.Y));
+        View = new(Scroll(At.X, next.X, View.X, MostView.X, 11), Scroll(At.Y, next.Y, View.Y, MostView.Y, 7));
+        At = next;
+        if (!InEvent && Owner() is var owner && owner != Nobody && owner != _focus)
+            ShowRange(owner);
     }
 
     internal void MoveTo(Member m) => MoveTo(Combat.Of(m));
@@ -174,11 +177,15 @@ public sealed class MapCursor(Battle battle)
     }
 
     /// <summary>The cursor goes to whoever rises, and is hidden while the message is read.</summary>
-    internal void SeeGrowth(Show show)
+    /// <param name="stopped">the cursor comes no further than one step</param>
+    internal void SeeGrowth(Show show, bool stopped = false)
     {
         if (((show as LevelUp)?.Unit ?? (show as AskClass)?.Unit) is not { } u)
             return;
-        MoveTo(u[0]);
+        if (stopped && _follows)
+            Step(Combat.Of(u[0]));
+        else
+            MoveTo(u[0]);
         HideAnew();
         Show();
     }

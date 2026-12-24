@@ -17,6 +17,8 @@ sealed class Playthrough
     public int WalksFrom { get; init; } = 1;
     /// <summary>Percentage of the player's units that defeat somebody in a turn.</summary>
     public int Strength { get; init; } = 40;
+    /// <summary>The movies that were shown, each with the turn: 1 is also the opening.</summary>
+    public List<(int Number, int Turn)> Movies { get; } = [];
     /// <summary>For so many turns there has been no enemy on the map.</summary>
     int _quiet;
 
@@ -96,7 +98,9 @@ sealed class Playthrough
 
     void Answer(Show show)
     {
-        if (show is EventFight fight)
+        if (show is Movie movie)
+            Movies.Add((movie.Number, Battle.Save.Turn));
+        else if (show is EventFight fight)
             fight.HpAfter = (fight.Attacker.Hp, _random.Next(fight.Defender.Hp + 1));
         else if (show is Question { Answered: false } q)
             q.Answer = _random.Next(q switch { AskOfThree => 3, AskClass c => c.Classes.Count, AskDiscard d => d.Rows.Count, _ => 2 });

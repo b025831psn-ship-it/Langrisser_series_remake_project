@@ -20,6 +20,18 @@ public sealed partial class SpellShow
         Spells.Attack1 or Spells.Attack2 => RingAndGlow(41, 37),
         Spells.Resist or Spells.Quick => RingAndGlow(32, null),
         Spells.Charm => Charm(),
+        Spells.Blast => Blast(),
+        Spells.Meteor => Meteor(),
+        Spells.Blizzard => Blizzard(),
+        Spells.Tornado => Tornado(),
+        Spells.Earthquake => Earthquake(),
+        Spells.Sleep => Sleep(),
+        Spells.Mute => Mute(),
+        Spells.Zone => Zone(),
+        Spells.Decline => Decline(),
+        Vanish => TeleportAway(),
+        Appear => TeleportHere(),
+        Summon => RiseMonster(),
         _ => [],
     };
 
@@ -50,13 +62,13 @@ public sealed partial class SpellShow
     }
 
     /// <summary>0x06044504.</summary>
-    void Explode(int size)
+    void Explode(int size, Spot off = default)
     {
         int width = size * CellSize - 2;
         for (int i = 0; i < 6; i++)
         {
             int delay = _rng.Next(30);
-            Add(new Puff(MiddleOf(_at), i * 60, _rng.Next(width) + 2, delay, _at));
+            Add(new Puff(MiddleOf(_at) + off, i * 60, _rng.Next(width) + 2, delay, _at));
         }
         Sound(20);
     }

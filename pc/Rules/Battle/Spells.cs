@@ -4,7 +4,8 @@ namespace Langrisser.Rules;
 public readonly record struct Casting(int Spell, Cell At);
 
 /// <summary>What a spell did to one figure.</summary>
-public readonly record struct SpellHit(Member Target, int HpBefore, int HpAfter, bool Worked);
+/// <param name="State">The two states before the spell.</param>
+public readonly record struct SpellHit(Member Target, int HpBefore, int HpAfter, bool Worked, MemberState State, UnitStatus Status);
 
 /// <summary>The spells 0 to 25 (0x0601911C and around it), and calling monsters.</summary>
 public static partial class Spells
@@ -108,7 +109,10 @@ public static partial class Spells
             target.Hp = spell is Heal1 or ForceHeal1 ? Math.Min(10, before + 3) : 10;
         else
             ChangeState(battle, spell, caster.Unit, target);
-        fell = before > 0 && target.Hp == 0;
+        // 0x060182A8 looks only whether he has no HP now: one who fell long ago and is still in the tables counts once more
+        bool again = before == 0 && DoesDamage(spell) && Resistance(battle, target) < 100
+            && !(spell == Earthquake && battle.TroopType(target) == FlyerType);
+        fell = target.Hp == 0 && (before > 0 || again);
         if (fell)
             return battle.Tables.Class(target.Class, 15);
         return spell is >= Heal1 and <= ForceHeal2 && before != 10 ? 1 : 0;
@@ -249,7 +253,7 @@ public static partial class Spells
                 battle.Cells.Leave(m);                      // 0x060185CC writes the same mark as a teleport
             exp = fell ? Math.Min(255, exp + worth) : exp + worth & 255;
             kills += fell ? 1 : 0;
-            hits.Add(new SpellHit(m, before, m.Hp, before != m.Hp || states != (m.State, m.Unit.Status, m.Unit.Side)));
+            hits.Add(new SpellHit(m, before, m.Hp, before != m.Hp || states != (m.State, m.Unit.Status, m.Unit.Side), states.State, states.Status));
         }
         if (spell == TurnUndead && !byPlayer)
         {

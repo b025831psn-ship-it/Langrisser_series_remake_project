@@ -58,6 +58,29 @@ public static class ScenarioStart
         battle.Cells.Remember();
     }
 
+    /// <summary>
+    /// 0x06041800: the player puts a commander onto a start cell. Whoever holds it changes places with him, or has none if
+    /// the newcomer had none. A soldier holds a cell like his commander does. False if he stands there already.
+    /// </summary>
+    public static bool PlaceAt(Battle battle, Unit unit, Cell cell)
+    {
+        var before = IsPlaced(unit) ? new Cell(unit[0].X, unit[0].Y) : (Cell?)null;
+        if (before == cell)
+            return false;
+        TakeAway(battle, unit);
+        if (battle.At(cell)?.Unit is { Side: 1 } other)
+        {
+            TakeAway(battle, other);
+            if (before is { } free)
+                Deploy(battle, other, free);
+        }
+        Deploy(battle, unit, cell);
+        return true;
+    }
+
+    /// <summary>Before the first turn: has this commander got a cell?</summary>
+    public static bool IsPlaced(Unit unit) => unit[0].X != 255;
+
     public static void TakeAway(Battle battle, Unit unit)
     {
         foreach (var m in unit.All)

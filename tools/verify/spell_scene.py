@@ -2,12 +2,12 @@
 
 Usage: SH2_RAM=FOLDER python3 spell_scene.py FIGHT.DAT OUT.json SPELL [UNIT [SEED]]
 Works like spell_show.py. Every picture also has "sol", the record of the caster on the stage, "tints", what is added to red, green
-and blue of the layers (4 = behind the figures, 65340 = everything), and "fight", the pieces of the magic arrow's bolts."""
+and blue of the layers (4 = behind the figures, 65340 = everything), and "fight", the pieces of the magic arrow's bolts,
+"other" where the target stands, if it is on the stage, and "scroll" how far the background is moved."""
 from spell_show import *
 
 FIGHT,CASTER,LOAD_GRAPHICS,KILL_TASK,CLEAR=0x60381d0,0x60a4c70,0x6046c10,0x601ea44,0x6031a50
 EFFECTS,PIECES=0x60a0130,0x60a4a80
-BEHIND,ALL=4,0xff3c
 # the screen, the disc and the panel below: display, tiles, portraits, texts, palettes, tasks
 HARDWARE=[0x6014bc0,0x6014b9c,0x6014e10,0x6011840,0x601158c,0x6011378,0x6015358,0x60154bc,0x6036ac4,0x6036ba0,0x602bd54,0x602bdbc,0x6036ce0,
     0x6036f28,0x6011f8c,0x6012010,0x6017150,0x601d840,0x601ded0,0x6014ef4,0x6015158,0x601518c,0x60172ec,0x601c80c,0x6015090,0x6035f44,
@@ -25,24 +25,25 @@ class Scene(Show):
         ctypes.memmove((U*16).in_dll(L,'R'),saved[1],64)
     def note(self):
         b=rd(CASTER,56);f=rd(PIECES,40*12);x,y,z=struct.unpack('>3h',b[8:14])
-        self.pictures[-1].update(sol=dict(hp=b[0],strikes=b[2],kind=b[3],state=b[6],xyz=(x,y,z),mirrored=b[0x33],motion=b[43]),
+        self.pictures[-1].update(scroll=[s32(0x6095104),s32(0x60868bc)],other=self.other(),sol=dict(hp=b[0],strikes=b[2],kind=b[3],state=b[6],xyz=(x,y,z),mirrored=b[0x33],motion=b[43]),
             tints=dict(self.tints),fight=[struct.unpack('>4h2H',f[12*i:12*i+12])[2:] for i in range(40) if f[12*i]])
         self.pictures.append(self.empty())
+    def other(self):
+        b=rd(CASTER+10*56,56)
+        return dict(xyz=struct.unpack('>3h',b[8:14]),mirrored=b[0x33]) if b[0] else None
     def handler(self,at):
         a=at&0xfffffff;R=(U*16).in_dll(L,'R')
-        if a==TINT:
-            r=[ctypes.c_int32(R[i]).value for i in range(16)];self.tints[r[5]&0xffff]=(r[6],r[7],s32(R[15]));return
         if a==LOAD_GRAPHICS:self.task=True;wr(EFFECTS,bytes(80*52));return
         if a==KILL_TASK:self.task=False;return
         return super().handler(at)
-    def scene(self,spell,unit=0,seed=0):
-        """The commander of a unit casts; only his own cell and what he is matter."""
+    def scene(self,spell,unit=0,seed=0,target=None,member=0):
+        """The commander of a unit casts; only his own cell and what he is matter, and for the teleport the target's commander, for the summoning the monster."""
         self.tints={ALL:(0,0,0),BEHIND:(0,0,0)};self.task=False;self.scroll=self.start=(0,0)
         u=0x609cdb0+104*unit;x,y=r8(u+4),r8(u+5)
-        for a,v in((0x609cd94,u),(0x609cda4,0),(0x609cda0,0),(0x609c970,1),(0x60a7154,1),(0x60a7150,spell),(0x60a74f8,spell),
+        for a,v in((0x609cd94,u),(0x609cda4,0),(0x609cda0,0x609cdb0+104*target if target is not None else 0),(0x609cd9c,member),(0x609c970,1),(0x60a7154,1),(0x60a7150,spell),(0x60a74f8,spell),
             (0x609988c,x),(0x6099874,y),(0x6099890,x),(0x6099990,y),*((a,0) for a in ZERO)):w32(a,v)
         w16(0x6081158,seed)
-        self.pictures=[self.empty()];stubs(HARDWARE);traps([WAIT,PLAY,ADD,TINT,LOAD_GRAPHICS,KILL_TASK])
+        self.pictures=[self.empty()];stubs(HARDWARE);traps([WAIT,PLAY,ADD,TINT,PLAY_NOW,LOAD_GRAPHICS,KILL_TASK])
         run(CLEAR,sp=0x6003f00);run(FIGHT,sp=0x6003f00,handler=self.handler)
         return self.pictures[:-1]
 def lit(pictures):
