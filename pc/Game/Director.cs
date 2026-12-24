@@ -5,7 +5,10 @@ namespace Langrisser.Game;
 
 /// <summary>The parts of the screen that a battle plays on.</summary>
 public sealed record Theatre(MapScene Scene, Texts Texts, Overlay Overlay, Hud Hud, TalkWindow Talk, FightScreen Fights, Windows Windows,
-    ColorRect Curtain, Func<IMapView> View);
+    ColorRect Curtain, Func<IMapView> View, params IMapView[] Views)
+{
+    public void EachView(Action<IMapView> tell) => Array.ForEach(Views, tell);
+}
 
 /// <summary>Plays what the rules report, one record after the other, and brings back the answers to their questions.</summary>
 public partial class Director(Theatre stage) : Node
@@ -146,6 +149,11 @@ public partial class Director(Theatre stage) : Node
                 await (p.Phase == Phase.Player ? stage.Hud.Banner($"TURN {p.Turn,3}", 18, BannerTime) : stage.Hud.Banner("ENEMY PHASE", 24, BannerTime));
                 Scene.CursorHidden = false;
                 break;
+            case ChangeMap:
+                stage.EachView(v => v.MapChanged());
+                break;
+            case ChangeTiles t: stage.EachView(v => v.TilesChanged(t.Cells)); break;
+            case ChangeColours: break;                  // only the prologue has them: three maps a little darker
             case Camera c: await LookAt(c.To, always: true); break;
             case MoveCursor c:
                 await GoTo(c.To, Comfort);
@@ -155,6 +163,8 @@ public partial class Director(Theatre stage) : Node
                 break;
             case Fade f: await Fade(f.ToBlack, f.Speed * 8 / 60.0); break;
             case WhiteScreen w: await White(w.On, w.Frames / 60.0); break;
+            case DimLayer d: _dims = d.On; break;
+            case StoryWindow w: OpenStory(w); break;
             case ShakeScreen: Sounds.Effect(Sounds.Quake); await Shake(); break;
             case Wait w: await Pace.Seconds(this, w.Frames / 60.0); break;
             case CursorFollow f: _follows = f.Follows; break;
@@ -172,9 +182,7 @@ public partial class Director(Theatre stage) : Node
             case MoneyGained or ValueRaised: break;     // silent in the original (0x060279A8, 0x06027428): the script itself tells it
             case LevelUp l: await LevelUp(l); break;
             case AskClass q: await AskClass(q); break;
-            case ClassChanged c:
-                await Message($"{NameOf(c.Unit)}{Particle(c.Unit, "은", "는")}\n{Texts.Class(c.Class)}{Texts.Particle(Texts.Class(c.Class), "이", "가")} 되었다!", c.Unit);
-                break;
+            case ClassChanged c: await ChangeShape(c.Unit[0]); break;
             case AskDiscard q: await AskDiscard(q); break;
             case ClearBanner:
                 Sounds.Music(Sounds.MusicCleared);
@@ -329,10 +337,28 @@ public partial class Director(Theatre stage) : Node
 
     public async Task Fade(bool toBlack, double seconds)
     {
+        const float half = 127 / 255f;
         var curtain = stage.Curtain;
         curtain.Visible = true;
+        stage.EachView(v => v.Dim(_dims ? half : 0));       // 0x06012A48: seen only as long as the brightness changes
         await Animate(seconds, t => curtain.Color = Colors.Black with { A = toBlack ? t : 1 - t });
         curtain.Visible = toBlack;
+        if (toBlack)
+        {
+            _story?.QueueFree();
+            _story = null;
+        }
+    }
+
+    bool _dims;
+    StoryWords? _story;
+
+    void OpenStory(StoryWindow window)
+    {
+        _story?.QueueFree();
+        _story = new StoryWords([.. Enumerable.Range(window.FirstText + 1, StoryWords.Lines).Select(l => Texts.Told(l, window.TotalTurns))]);
+        Scene.CursorHidden = true;
+        stage.Talk.AddSibling(_story);
     }
 
     async Task White(bool on, double seconds)
@@ -342,10 +368,24 @@ public partial class Director(Theatre stage) : Node
         await Pace.Seconds(this, seconds);
     }
 
+    /// <summary>0x06049190, which gives these places one after the other, a picture each: wider up to eleven dots, then less and less.</summary>
+    static readonly int[] Quake = [.. Swings().SelectMany(s => s)];
+
+    static IEnumerable<IEnumerable<int>> Swings()
+    {
+        yield return [4, 6, 8, -1, -3, -5, -7, -9, 1, 3, 5, 7, 9, 10, -1, -3, -5, -7, -9, -11];
+        for (int far = 9; far > 0; far--)
+        {
+            yield return Enumerable.Range(1, far);
+            yield return Enumerable.Range(1, far + 1).Select(n => -n);
+        }
+        yield return [1];
+    }
+
     async Task Shake()
     {
-        var at = stage.View().Center;
-        await Animate(.6, t => stage.View().Focus(at + new Vector2(Mathf.Sin(t * 60) * .15f * (1 - t), 0)));
+        await Animate(Quake.Length / 60.0, t => Scene.Shake = new Vector2(Quake[Math.Min((int)(t * Quake.Length), Quake.Length - 1)], 0));
+        Scene.Shake = Vector2.Zero;
     }
 
     // ------------------------------------------------------------ figures
@@ -560,6 +600,7 @@ public partial class Director(Theatre stage) : Node
         _spells.Scenes = FightScenes;
         Sounds.Call(c.Spell, c.Caster);
         await _spells.Play(c.Spell, c.Caster, c.At, [.. c.Hits.Select(h => h.Target)], SidesBefore(c));
+        stage.EachView(v => v.TilesChanged(c.Broken));         // 0x0601A328, when the effect is over
         Sounds.Silence();
         Scene.HpBefore.Clear();
     }
@@ -634,22 +675,54 @@ public partial class Director(Theatre stage) : Node
         return Message(string.Join("\n", lines), l.Unit);
     }
 
+    /// <summary>0x06042C64, 0x06042AA4: the choice is only good once it has been confirmed.</summary>
     async Task AskClass(AskClass q)
     {
-        if (q.Classes.Count <= 1)
+        const int intoClass = 74;
+        await GoTo(new Cell(q.Unit[0].X, q.Unit[0].Y), Comfort, rest: 0);
+        if (Pace.Automatic)
             return;
-        var t = Battle.Tables;
-        q.Answer = await stage.Windows.Ask($"{NameOf(q.Unit)}: 클래스 체인지",
-            [.. q.Classes.Select(c => new Choice(Texts.Class(c), Note: $"이동 {t.ClassMove(c)}  A+{t.Class(c, 8)} D+{t.Class(c, 9)}"))], mayCancel: false);
+        var windows = new ClassChange(Battle, q, Scene.Figures, Texts);
+        stage.Windows.AddChild(windows);
+        await windows.Notice();
+        int row = 0;
+        do
+        {
+            row = await windows.Choose(row);
+            string cls = Texts.Class(q.Classes[row]), text = $"{NameOf(q.Unit)}{Particle(q.Unit, "은", "는")}\n{Texts.Fill("[name]" + Texts.System(intoClass), cls)}";
+            var who = new Speaker(q.Unit, 0, q.Unit.Face << 8 | q.Unit.SmallFace, SpeakerColour.Player, null);
+            windows.Visible = false;
+            await stage.Talk.Page(Battle.Save.Scenario, who, "", text, still: true);
+        }
+        while (await AgreesNot());
+        windows.QueueFree();
+        q.Answer = row;
+
+        async Task<bool> AgreesNot()
+        {
+            bool no = await OrderWindows.AskYesNo(stage.Windows, Texts) != 0;
+            stage.Talk.Close();
+            windows.Visible = true;
+            return no;
+        }
+    }
+
+    /// <summary>0x0604256C: he is gone for a moment and stands there in his new shape.</summary>
+    async Task ChangeShape(Member m)
+    {
+        Scene.Poses[m] = new Pose { Hidden = true };
+        await Pace.Seconds(this, 4 / 60.0);
+        Scene.Poses.Remove(m);
+        await Pace.Seconds(this, 6 / 60.0);
     }
 
     async Task AskDiscard(AskDiscard q)
     {
-        await Message(Texts.System(5) + "\n" + Texts.System(6), null);
-        q.Answer = await stage.Windows.Ask(Texts.System(7), [.. q.Rows.Select(r =>
-        {
-            int item = r < 0 ? q.Item : Battle.Save.Bag[r].Item;
-            return new Choice(Texts.Item(item) + (r < 0 ? " (새 물건)" : ""), Picture: Icon(item));
-        })], mayCancel: false);
+        if (Pace.Automatic)
+            return;
+        var windows = new DiscardScreen(Battle, q, Texts);
+        stage.Windows.AddChild(windows);
+        q.Answer = await windows.Run();
+        windows.QueueFree();
     }
 }

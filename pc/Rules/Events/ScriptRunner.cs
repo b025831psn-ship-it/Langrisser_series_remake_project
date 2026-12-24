@@ -23,7 +23,7 @@ public sealed partial class ScenarioEvents
     internal Action<int>? CommandStarts { get; set; }
 
     /// <summary>Runs a script to its end or to the end of the scenario.</summary>
-    internal IEnumerable<Show> Run(int address)
+    public IEnumerable<Show> Run(int address)
     {
         for (_next = address; _script[_next] != EventScript.End;)
         {

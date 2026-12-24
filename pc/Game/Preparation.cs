@@ -22,16 +22,22 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
     {
         // 0x0603A47C: a hero may stand nowhere yet if the player is to place them
         _party = [.. Battle.Units.Where(u => u.Side == 1 && SaveData.IsHero(u.Id) && u[0].Exists)];
+        if (!file.CellsAreFixed)
+            _party.ForEach(u => ScenarioStart.TakeAway(Battle, u));
         if (Windows.Automatic != null)
         {
             foreach (var u in _party)
             {
                 while (Trade.Hire(Battle, u, Trade.Hirable(Battle, u)[0])) { }
+                ScenarioStart.PlaceAt(Battle, u, file.StartCells[file.Party.ToList().IndexOf(u.Id)]);
                 Deploy(u);
             }
             return true;
         }
+        Bag.ReturnFromAbsent(Battle.Save, [.. _party.Select(u => u.Id)]);
         stage.Scene.MenuOpen = true;
+        stage.View().Focus(new Vector2(file.StartCells[0].X + .5f, file.StartCells[0].Y + .5f));
+        ShowFlags();
         stage.Hud.ShowTurn(always: true);
         Sounds.Music(Sounds.MusicPreparation);
         stage.Hud.Point(new Cell((int)stage.View().Center.X, (int)stage.View().Center.Y));
@@ -51,6 +57,11 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
                 }
                 continue;
             }
+            if (work == Off && !_party.All(ScenarioStart.IsPlaced))
+            {
+                await Message(Texts.System(87), solid: false);
+                continue;
+            }
             if (work == Off)
             {
                 Shut();
@@ -62,7 +73,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             while (again && await _names!.Choose(Names, _at) is >= 0 and var chosen)
             {
                 _at = chosen;
-                again = work switch { Hiring => await Hire(_party[chosen]), Things => await Wear(), _ => await Place() };
+                again = work switch { Hiring => await Hire(_party[chosen]), Things => await Wear(), _ => await Place(_party[chosen]) };
             }
             if (_about != null)
                 await SwingBack();
@@ -117,7 +128,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
     {
         s.Line(title, 1);
         for (int i = 0; i < _party.Count; i++)
-            s.Write(Texts.Name(_party[i].Id), NameColumn(s), 3 + 2 * i, pale: _party[i][0].X != 255);
+            s.Write(Texts.Name(_party[i].Id), NameColumn(s), 3 + 2 * i, pale: ScenarioStart.IsPlaced(_party[i]));
     });
 
     /// <summary>Where the commanders' names begin in their window.</summary>
@@ -317,9 +328,14 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         s.Write("결정", 3, 7);
     }
 
-    /// <summary>0x06041C88: the windows close and the cursor goes to the commander with his new soldiers.</summary>
+    /// <summary>
+    /// 0x06041C88: the windows close and the cursor goes to the commander with his new soldiers. Without a cell there is
+    /// nothing to see, and the first menu comes back.
+    /// </summary>
     async Task<bool> ShowHired(Unit u)
     {
+        if (!ScenarioStart.IsPlaced(u))
+            return false;
         Shut();
         stage.Scene.MenuOpen = false;
         await director.CursorTo(new Cell(u[0].X, u[0].Y));
@@ -330,10 +346,12 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
 
     void Deploy(Unit u)
     {
-        int place = file.Party.ToList().IndexOf(u.Id);
-        if (place >= 0)
-            ScenarioStart.Deploy(Battle, u, file.StartCells[place]);
+        if (ScenarioStart.IsPlaced(u))
+            ScenarioStart.Deploy(Battle, u, new Cell(u[0].X, u[0].Y));
+        ShowFlags();
     }
+
+    void ShowFlags() => stage.Scene.Flags = file.CellsAreFixed ? [] : [.. file.StartCells.Where(c => Battle.At(c) is not { } m || stage.Scene.PoseOf(m).Hidden)];
 
     // ------------------------------------------------------------ things and the map
 
@@ -352,27 +370,28 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         return false;
     }
 
-    /// <summary>0x06041A08, as far as every hero has his cell: a walk over the map with the cursor.</summary>
-    async Task<bool> Place()
+    int _nextCell;
+
+    /// <summary>0x06041A08: the player gives the commander one of the start cells; where they are fixed he only looks at the map.</summary>
+    async Task<bool> Place(Unit chosen)
     {
         Shut();
         if (file.CellsAreFixed)
             await Say(9, 6, sounds: true, solid: false, Texts.System(73), Texts.System(89));
         stage.Scene.MenuOpen = false;
-        var first = file.StartCells[0];
-        stage.Scene.Cursor ??= first;
-        int next = 0;
+        stage.Scene.Cursor ??= file.StartCells[0];
         while (true)
         {
             var act = await input();
             if (act is Act.Next)
             {
-                next = (next + 1) % file.StartCells.Count;
-                await director.CursorTo(file.StartCells[next]);
+                _nextCell = (_nextCell + 1) % file.StartCells.Count;
+                await director.CursorTo(file.StartCells[_nextCell]);
                 continue;
             }
             if (act is Act.Pick(var c) && !file.StartCells.Contains(c))
             {
+                await Pictures(7);
                 if (Battle.At(c) is { } m)
                     await Describe(m);
                 else
@@ -381,11 +400,32 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             }
             if (act is not (Act.Cancel or Act.Pick))
                 continue;
+            if (act is Act.Pick(var cell) && !file.CellsAreFixed)
+                await Stand(chosen, cell);
             Sounds.Effect(Sounds.Decide);
             if (act is Act.Cancel && stage.Scene.Cursor is { } at && Battle.At(at) is { } hero && _party.IndexOf(hero.Unit) is >= 0 and var who)
                 _at = who;
             stage.Scene.MenuOpen = true;
             return false;
+        }
+    }
+
+    /// <summary>0x06041800: the commander and one soldier after the other appear; whoever stood there is already elsewhere.</summary>
+    async Task Stand(Unit u, Cell cell)
+    {
+        if (!ScenarioStart.PlaceAt(Battle, u, cell))
+            return;
+        foreach (var m in u.All)
+            stage.Scene.Poses[m] = new Pose { Hidden = true };
+        ShowFlags();
+        await director.CursorTo(cell);
+        foreach (var m in u.All)
+        {
+            stage.Scene.Poses.Remove(m);
+            if (m.IsCommander)
+                ShowFlags();
+            if (m.Alive)
+                await Pictures(m.IsCommander ? 9 : 6);
         }
     }
 

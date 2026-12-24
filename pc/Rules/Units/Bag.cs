@@ -44,6 +44,17 @@ public sealed class Bag(byte[] bytes, int at)
         }
     }
 
+    /// <summary>0x06041524, before a scenario: heroes who are not in it lay down everything they wear.</summary>
+    public static void ReturnFromAbsent(SaveData save, IReadOnlyCollection<int> party)
+    {
+        for (int i = 0; i < Size; i++)
+            if (save.Bag[i] is var (item, owner) && owner != Nobody && !party.Contains(owner))
+            {
+                (save.Hero(owner).Item1, save.Hero(owner).Item2) = (0, 0);
+                save.Bag[i] = (item, Nobody);
+            }
+    }
+
     static bool OutOfOrder((int Item, int Owner) a, (int Item, int Owner) b, int keep)
     {
         if (a.Owner == keep)

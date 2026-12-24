@@ -29,7 +29,8 @@ void fragment() {
 	}
 	vec4 c = textureGrad(picture, uv, dx, dy);
 	if (c.a < 0.5) discard;
-	vec3 a = c.rgb * tint.rgb;
+	vec4 other = patch_at(wp);
+	vec3 a = mix(c.rgb, other.rgb, other.a) * tint.rgb;
 	a = mix(a, vec3(dot(a, vec3(0.3, 0.59, 0.11))), calm);
 	if (clouds > 0.0) {
 		float k = n1(wp.xz * vec2(.16, .13) + TIME * .05) * .65 + n1(wp.xz * .37 - TIME * .03) * .35;
@@ -47,6 +48,6 @@ void fragment() {
 		vec3 q1 = cross(py, N), q0 = cross(N, px);
 		vec3 T = q1 * dx.x + q0 * dy.x, B = q1 * dx.y + q0 * dy.y;
 		float s = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
-		NORMAL = normalize(N - (T * gu + B * gv) * s * sign(dot(cross(px, py), N)) * bump);
+		NORMAL = normalize(N - (T * gu + B * gv) * s * sign(dot(cross(px, py), N)) * bump * (1.0 - other.a));
 	}
 }

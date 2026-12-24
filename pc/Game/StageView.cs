@@ -69,14 +69,9 @@ public partial class StageView : Node3D, IMapView
 
     public override void _Ready()
     {
-        _info = StageInfo.Load(Folder);
         AddLight();
         AddChild(_ground);
-        var ground = _scene.Battle.Ground;
-        _layers = Image.CreateEmpty(ground.Width, ground.Height, false, Image.Format.Rgba8);
-        _layerPicture = ImageTexture.CreateFromImage(_layers);
-        AddStage();
-        AddWater();
+        BuildGround();
         _camera = new Camera3D { Fov = 20, Near = 1, Far = 200, Current = true };
         AddChild(_camera);
         AddGrade();
@@ -90,7 +85,116 @@ public partial class StageView : Node3D, IMapView
             _shown = null;
     }
 
-    string Folder => $"stages/map{_scene.Battle.Save.Map:D2}";
+    string Folder { get; set; } = "";
+
+    void BuildGround()
+    {
+        Folder = StageInfo.FolderOf(_scene.Battle.Save.Map);
+        _info = StageInfo.Load(Folder);
+        var ground = _scene.Battle.Ground;
+        _layers = Image.CreateEmpty(ground.Width, ground.Height, false, Image.Format.Rgba8);
+        _layerPicture = ImageTexture.CreateFromImage(_layers);
+        _layersShown = (-1, null, default, 0);
+        AddStage();
+        AddWater();
+        TilesChanged(from y in Enumerable.Range(0, ground.Height) from x in Enumerable.Range(0, ground.Width) select new Cell(x, y));
+    }
+
+    public void MapChanged()
+    {
+        foreach (var part in _ground.GetChildren())
+        {
+            _ground.RemoveChild(part);
+            part.QueueFree();
+        }
+        _surfaces.Clear();
+        _trees.Clear();
+        (_patches, _patchPicture, _art) = (null, null, null);
+        BuildGround();
+    }
+
+    public void Dim(float amount) => _surfaces.ForEach(m => m.SetShaderParameter("dim", amount));
+
+    // ------------------------------------------------------------ cells that look different now
+
+    const int CellDots = 48, Covered = 255;
+    Image? _patches, _art;
+    ImageTexture? _patchPicture;
+
+    /// <summary>
+    /// The art lies on the stage as it is drawn, so a cell gets another picture by laying it over everything that is seen
+    /// there: walls, trees and ground.
+    /// </summary>
+    public void TilesChanged(IEnumerable<Cell> cells)
+    {
+        var ground = _scene.Battle.Ground;
+        bool changed = false;
+        foreach (var c in cells)
+        {
+            int at = c.Y * ground.Width + c.X;
+            if (at >= ground.Tile.Length)
+                continue;
+            var place = new Rect2I(c.X * CellDots, c.Y * CellDots, CellDots, CellDots);
+            if (ground.Tile[at] == ground.Untouched[at])
+            {
+                if (_patches == null || _patches.GetPixel(place.Position.X, place.Position.Y).A == 0)
+                    continue;
+                _patches.FillRect(place, Colors.Transparent);
+            }
+            else
+            {
+                _patches ??= Image.CreateEmpty(ground.Width * CellDots, ground.Height * CellDots, false, Image.Format.Rgba8);
+                PutTile(ground.Tile[at], place);
+            }
+            changed = true;
+            if (_trees.TryGetValue(new Vector2I(c.X, c.Y), out var tree))
+                tree.Visible = ground.Tile[at] == ground.Untouched[at];
+        }
+        if (!changed)
+            return;
+        if (_patchPicture != null)
+            _patchPicture.Update(_patches);
+        else
+        {
+            _patchPicture = ImageTexture.CreateFromImage(_patches);
+            foreach (var m in _surfaces)
+                m.SetShaderParameter("patches", _patchPicture);
+        }
+    }
+
+    /// <summary>The picture of a tile: drawn for this (tools/pcdata.py, tiles), or as the map shows the same tile elsewhere.</summary>
+    void PutTile(int tile, Rect2I place)
+    {
+        string own = Assets.File($"screen/tiles/{_scene.Battle.Save.Map:D2}_{tile:X2}.png");
+        if (tile == Covered)
+            _patches!.FillRect(place, Colors.Black);
+        else if (File.Exists(own))
+        {
+            var picture = Image.LoadFromFile(own);
+            picture.Convert(Image.Format.Rgba8);
+            _patches!.BlitRect(picture, new Rect2I(Vector2I.Zero, place.Size), place.Position);
+        }
+        else if (Array.IndexOf(_scene.Battle.Ground.Untouched, (byte)tile) is >= 0 and var same)
+        {
+            _art ??= WholeArt();
+            var at = new Vector2I(same % _info.Width, same / _info.Width) * CellDots;
+            _patches!.BlitRect(_art, new Rect2I(at, place.Size), place.Position);
+        }
+    }
+
+    Image WholeArt()
+    {
+        Image Part(string name)
+        {
+            var part = Image.LoadFromFile(Assets.File($"{Folder}/{name}.webp"));
+            part.Convert(Image.Format.Rgba8);
+            return part;
+        }
+        var art = Part("ground");
+        var above = Part("cut");
+        art.BlendRect(above, new Rect2I(Vector2I.Zero, above.GetSize()), Vector2I.Zero);
+        return art;
+    }
 
     void ApplyQuality()
     {
@@ -221,7 +325,7 @@ public partial class StageView : Node3D, IMapView
     /// <summary>A tree covers its own cell and most of the one behind it.</summary>
     void FadeTrees()
     {
-        var taken = _scene.Visible.Select(m => (Vector2I)_scene.PlaceOf(m).Round()).ToHashSet();
+        var taken = _scene.Visible.Select(m => (Vector2I)_scene.PlaceOf(m).Round()).Concat(_scene.Flags.Select(c => new Vector2I(c.X, c.Y))).ToHashSet();
         foreach (var (cell, tree) in _trees)
             tree.MaterialOverride = taken.Contains(cell) || taken.Contains(cell + Vector2I.Up) ? _seeThrough : _tree;
     }
@@ -340,8 +444,32 @@ public partial class StageView : Node3D, IMapView
         }
         const float cellsPerDot = FigureSize / 24;
         (_camera.HOffset, _camera.VOffset) = (_scene.Shake.X * cellsPerDot, -_scene.Shake.Y * cellsPerDot);
+        PaintFlags();
         FadeTrees();
         PaintLayers();
+    }
+
+    readonly List<MeshInstance3D> _flags = [];
+    Texture2D? _flagPictures;
+
+    void PaintFlags()
+    {
+        if (_scene.Flags.Count > 0)
+            _flagPictures ??= Assets.Texture("screen/flags.png");
+        while (_flags.Count < _scene.Flags.Count)
+        {
+            var flag = AddFigure();
+            ((ShaderMaterial)flag.MaterialOverride).SetShaderParameter("picture", _flagPictures!);
+            _flags.Add(flag);
+        }
+        for (int i = 0; i < _flags.Count; i++)
+        {
+            _flags[i].Visible = i < _scene.Flags.Count;
+            if (!_flags[i].Visible)
+                continue;
+            ((ShaderMaterial)_flags[i].MaterialOverride).SetShaderParameter("frame", MapScene.FlagPicture);
+            _flags[i].Position = Feet(new Vector2(_scene.Flags[i].X, _scene.Flags[i].Y)) + new Vector3(0, Lift, 0);
+        }
     }
 
     /// <summary>

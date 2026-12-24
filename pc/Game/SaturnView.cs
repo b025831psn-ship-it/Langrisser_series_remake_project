@@ -9,6 +9,7 @@ public partial class SaturnView : Node2D, IMapView
     const int Dots = 24;
 
     readonly MapScene _scene;
+    Texture2D _flags = null!;
     Vector2 _center;
     int _scale = 3;
 
@@ -28,9 +29,10 @@ public partial class SaturnView : Node2D, IMapView
 
     public override void _Ready()
     {
-        _ground.Texture = Assets.Texture($"maps/{_scene.Battle.Save.Scenario:D3}.png");
+        _flags = Assets.Texture("screen/flags.png");
         TextureFilter = TextureFilterEnum.Nearest;
         AddChild(_ground);
+        MapChanged();
     }
 
     public Vector2 Inside(Vector2 cell, bool beyond) => cell;
@@ -71,9 +73,39 @@ public partial class SaturnView : Node2D, IMapView
     {
         _step = step;
         Shake();
-        ((ShaderMaterial)_ground.Material).SetShaderParameter("tint", _scene.Tint);
+        ((ShaderMaterial)_ground.Material).SetShaderParameter("tint", _scene.Tint - Vector3.One * _dim);
         QueueRedraw();
     }
+
+    const int TilesAcross = 16;
+    Image _tiles = null!, _map = null!;
+    float _dim;
+
+    /// <summary>The map is put together from its 256 pictures (tools/pcdata.py, saturn_tiles).</summary>
+    public void MapChanged()
+    {
+        var ground = _scene.Battle.Ground;
+        _tiles = Image.LoadFromFile(Assets.File($"maps/tiles{_scene.Battle.Save.Map:D2}.png"));
+        _map = Image.CreateEmpty(ground.Width * Dots, ground.Height * Dots, false, _tiles.GetFormat());
+        for (int i = 0; i < ground.Tile.Length; i++)
+            Put(new Cell(i % ground.Width, i / ground.Width));
+        _ground.Texture = ImageTexture.CreateFromImage(_map);
+    }
+
+    public void TilesChanged(IEnumerable<Cell> cells)
+    {
+        foreach (var c in cells.Where(_scene.Battle.Ground.Inside))
+            Put(c);
+        ((ImageTexture)_ground.Texture).Update(_map);
+    }
+
+    void Put(Cell c)
+    {
+        int tile = _scene.Battle.Ground.TileAt(c);
+        _map.BlitRect(_tiles, new Rect2I(tile % TilesAcross * Dots, tile / TilesAcross * Dots, Dots, Dots), new Vector2I(c.X, c.Y) * Dots);
+    }
+
+    public void Dim(float amount) => _dim = amount;
 
     // 0x0607077C
     static readonly Color[] RangeColours = [Color.Color8(64, 64, 208), Color.Color8(0, 248, 0), Color.Color8(248, 0, 0)];
@@ -93,6 +125,9 @@ public partial class SaturnView : Node2D, IMapView
         if (_scene.ShowsRange)
             foreach (var c in _scene.CommandCells(_scene.Led!))
                 DrawRect(Box(new Vector2(c.X, c.Y)), RangeColours[(int)MapScene.SideOf(_scene.Led!)] with { A = _scene.RangeStrength });
+        foreach (var c in _scene.Flags)
+            DrawTextureRectRegion(_flags, new Rect2(new Vector2(c.X, c.Y) * Dots + MapScene.FlagOffset, Dots, Dots),
+                new Rect2(MapScene.FlagPicture * Dots, 0, Dots, Dots));
         foreach (var m in _scene.Visible.OrderBy(m => m.Y))
         {
             var facing = _scene.FacingOf(m);

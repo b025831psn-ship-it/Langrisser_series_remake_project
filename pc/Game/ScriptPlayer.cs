@@ -7,10 +7,10 @@ namespace Langrisser.Game;
 /// <summary>
 /// Plays a list of actions for checks without a person: `Game -- --script "start; cell 20,32; shot a.png"`.
 /// Actions: start (only as the first; on to the player's first turn, with all soldiers hired), settle (waits until the player can move), hurry 0/1 (nobody has to click texts away),
-/// open (the same up to the opening scene), story (up to the world map before the scenario), cell x,y (as if that cell were clicked), over x,y (mouse over that cell), line n (of the open menu),
+/// open (the same up to the opening scene), story (up to the world map before the scenario), prepare (up to the preparation; with `--scenario N` that of another scenario), cell x,y (as if that cell were clicked), over x,y (mouse over that cell), line n (of the open menu),
 /// put member,x,y (stands somebody elsewhere), learn unit,spell, units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot),
 /// spell n,a,b (only the pictures of spell n, cast by member a at where member b stands; with a fourth number every picture is kept), strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
-/// play NAME (one of the records of <see cref="RecordsOf"/>, while the script goes on), ending (settlement and what follows),
+/// play NAME (one of the records of <see cref="RecordsOf"/>, while the script goes on), event HEX (commands of the original's event language, docs/FORMATS.md), ending (settlement and what follows),
 /// auto SEED FOLDER [strong] [quick] (plays the scenario to its end and takes pictures; strong: with heroes who win; quick: without fight scenes), wait seconds, shot file, quit.
 /// </summary>
 public static class Script
@@ -31,7 +31,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
     {
         if (actions.FirstOrDefault(a => a.StartsWith("auto")) is { } auto)
             Prepare(auto.Split(' '));
-        else if (actions.FirstOrDefault() is "start" or "open" or "story")       // before the title asks
+        else if (actions.FirstOrDefault() is "start" or "open" or "story" or "prepare")       // before the title asks
             (Pace.Automatic, Windows.Automatic) = (true, (_, _) => 0);
         await Wait(.5);
         foreach (var action in actions)
@@ -61,6 +61,14 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                     };
                     await reached.Task;
                     RenderingServer.RenderLoopEnabled = true;
+                    break;
+                case "prepare":         // the screen before the battle, at its own pace
+                    RenderingServer.RenderLoopEnabled = false;
+                    game.BeforeStory = () => Windows.Automatic = null;
+                    while (game.Theatre is not { Scene.MenuOpen: true })
+                        await Wait(.05);
+                    RenderingServer.RenderLoopEnabled = true;
+                    Pace.Automatic = false;
                     break;
                 case "show": Pace.Shown = n[0] != 0; break;
                 case "settle": await Settle(); break;
@@ -92,6 +100,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "strike": await Strike(rest); break;
                 case "fight": ShowFight((int)n[0], (int)n[1]); break;
                 case "play": PlayRecords(rest); break;
+                case "event": PlayCommands(rest); break;
                 case "ending": ShowEnding(); break;
                 case "magic": await Magic(rest); break;
                 case "view": game.SwitchView(); break;
@@ -171,6 +180,20 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         AddChild(director);
         await director.Play(RecordsOf(name, game.Flow!.Battle));
         director.QueueFree();
+    }
+
+    async void PlayCommands(string bytes)
+    {
+        const int start = 13;
+        byte[] noConditions = [12, 0, 12, 0, 12, 0, 12, 0, 12, 0, 0, 0, EventScript.End];
+        await Settle();
+        var flow = game.Flow!;
+        byte[] script = [.. noConditions, .. Convert.FromHexString(bytes.Replace(" ", "")), EventScript.End];
+        var director = new Director(game.Theatre!);
+        AddChild(director);
+        await director.Play(new ScenarioEvents(flow.Battle, flow.Events.Scenario, new EventScript(script)).Run(start));
+        director.QueueFree();
+        GD.Print("event over");
     }
 
     static Show[] RecordsOf(string name, Battle battle)
