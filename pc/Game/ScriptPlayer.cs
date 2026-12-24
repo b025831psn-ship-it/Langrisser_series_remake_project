@@ -491,7 +491,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         bool over = false;
         game.Seed = seed;
         Pace.Automatic = true;
-        Windows.Automatic = (_, choices) => begun == 0 ? 0 : random.Next(choices.Count);       // a new game at the title
+        Windows.Automatic = (_, choices) => begun == 0 || over ? 0 : random.Next(choices.Count);       // a new game at the title
         game.Autopilot = (director, flow) => Sweep(director, flow, random);
         game.BeforeStory = () =>
         {
@@ -533,8 +533,12 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 continue;
             var enemies = battle.Units.Where(e => e.OnMap && (e.Side & 12) != 0 && e[0].Alive).ToList();
             var target = enemies.Count > 0 && random.Next(3) > 0 ? enemies[random.Next(enemies.Count)][0] : null;
+            IEnumerable<Cell> Beside(Member m) =>
+                Movement.Around(new Cell(m.X, m.Y)).Where(c => Movement.Playable(battle, c) && battle.At(c) == null);
+            if (target != null && !Beside(target).Any())        // his own troops stand all around him
+                target = target.Unit.All.FirstOrDefault(m => m.Alive && Beside(m).Any());
             var place = target == null ? new Cell(random.Next(1, battle.Ground.Width - 1), random.Next(1, battle.Ground.Height - 1))
-                : Movement.Around(new Cell(target.X, target.Y)).Where(c => Movement.Playable(battle, c) && battle.At(c) == null).FirstOrDefault(new Cell(u[0].X, u[0].Y));
+                : Beside(target).First();
             if (battle.At(place) == null)
                 TurnFlow.Put(u[0], place);
             if (target != null && place.Distance(new Cell(target.X, target.Y)) == 1)
