@@ -32,6 +32,8 @@ public sealed partial class ScenarioEvents
         _script = script ?? scenario.Events;
         if (battle.Fixes[Fixes.ImpossibleScenarios])
             _script = ScriptRepairs.Apply(scenario.Number, _script);
+        if (battle.Fixes[Fixes.WrongFaces])
+            _script = ScriptRepairs.RightFaces(scenario.Number, _script);
     }
 
     public Battle Battle { get; }

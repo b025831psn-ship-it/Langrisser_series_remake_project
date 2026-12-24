@@ -77,7 +77,7 @@ public partial class StoryScreen(Battle battle, int fromMap, Figures figures, Te
         _shadow.Visible = true;
         await Shadow(64, 0, half);
         await Heading();
-        string number = battle.Tables.Chapter(battle.Save.Scenario).ToString();
+        string number = Texts.Chapter(battle.Tables.Chapter(battle.Save.Scenario));
         var pages = texts.Pages("briefing", 1, number);
         // Korean lines are longer than the original's: where one would leave the map, the whole story begins further to the left
         float widest = pages.SelectMany(p => p.Split('\n')).Max(l => Skin.Font.GetStringSize(l, fontSize: LargeText).X) / Tile;
@@ -141,7 +141,7 @@ public partial class StoryScreen(Battle battle, int fromMap, Figures figures, Te
         var heading = new Control { MouseFilter = MouseFilterEnum.Ignore };
         Page.AddChild(heading);
         Write(heading, "시나리오", Left + 10, Top + 1, LargeText);
-        Write(heading, battle.Tables.Chapter(battle.Save.Scenario).ToString().PadLeft(2), Left + 18.5f, Top + 1, LargeText);
+        Write(heading, Texts.Chapter(battle.Tables.Chapter(battle.Save.Scenario)).PadLeft(2), Left + 18.5f, Top + 1, LargeText);
         var party = battle.Units.Where(u => u.Side == 1 && u[0].Exists).ToList();
         for (int i = 0; i < Math.Min(party.Count, columns.Length); i++)
         {

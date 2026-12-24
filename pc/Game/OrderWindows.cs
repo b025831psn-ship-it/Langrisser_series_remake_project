@@ -213,5 +213,5 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
     }
 
     void Item(int item, float x) =>
-        _signs.DrawTextureRect(Assets.Texture($"icons/{item - 1:D2}.png"), new Rect2(x * Tile, NamesTop + 2 * NamesStep + OrderWindows.LargeText / 2 - Tile, 2 * Tile, 2 * Tile), false);
+        _signs.DrawTextureRect(Assets.Texture(Sheet.PictureOf(item)), new Rect2(x * Tile, NamesTop + 2 * NamesStep + OrderWindows.LargeText / 2 - Tile, 2 * Tile, 2 * Tile), false);
 }

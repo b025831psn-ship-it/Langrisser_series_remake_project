@@ -97,12 +97,13 @@ public class ScenarioTests
     }
 
     [GameDataFact]
-    public void TheFixChangesThreeScriptsOnly()
+    public void TheFixesChangeThreeScriptsEachOnly()
     {
         for (int scenario = 1; scenario <= LastScenario; scenario++)
         {
             var script = GameData.Scenario(scenario).Events;
             Assert.Equal(scenario is 7 or 30 or 88, !ReferenceEquals(script, ScriptRepairs.Apply(scenario, script)));
+            Assert.Equal(scenario is 11 or 20 or 21, !ReferenceEquals(script, ScriptRepairs.RightFaces(scenario, script)));
         }
     }
 }

@@ -31,7 +31,7 @@ public partial class SheetScreen : Control
     protected Task Pictures(int n) => Pace.Seconds(this, n / 60.0);
 
     /// <summary>0x0603F1EC and its like: lines that wait for a button.</summary>
-    protected async Task Say(int row, int down, bool sounds, bool solid, params string[] lines)
+    protected async Task<bool> Say(int row, int down, bool sounds, bool solid, params string[] lines)
     {
         int across = down < 8 ? 32 : 34, room = (int)((across - 2 * Sheet.Margin) * Sheet.Tile);
         var box = Open((Across - across) / 2, row, across, down, s =>
@@ -47,6 +47,7 @@ public partial class SheetScreen : Control
         await reader.Done;
         reader.QueueFree();
         box.QueueFree();
+        return !reader.Cancelled;
     }
 
     /// <summary>0: as large as everything else.</summary>
@@ -74,5 +75,5 @@ public partial class SheetScreen : Control
         return answer == 0;
     }
 
-    protected Task Message(string text, bool solid = true) => Say(6, 8, sounds: false, solid, text.Split('\n'));
+    protected Task<bool> Message(string text, bool solid = true) => Say(6, 8, sounds: false, solid, text.Split('\n'));
 }
