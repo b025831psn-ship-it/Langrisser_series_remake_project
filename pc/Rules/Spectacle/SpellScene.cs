@@ -55,12 +55,16 @@ public sealed class SpellScene
 
     /// <summary>Where the feet of the one who is teleported are on the picture.</summary>
     public (int X, int Y)? Other { get; }
+    /// <summary>The ground below the caster's place and below the other one, for shadows of those who fly.</summary>
+    public int Ground => Stage.GroundAt(_goal) - _z;
+    public int OtherGround { get; private set; }
 
     (int, int) PlaceOf(Battle battle, FightData data, Member m)
     {
         var (x, z) = data.Place(Fight.FirstPlaceOf(m.Class, 1, Stage));
         x = (Stage.RightMirrored ? 0x158 : 0x160) - x;
         int ground = Stage.GroundAt(x);
+        OtherGround = ground - z;
         return (x + Stage.Slant(z, Stage.RightMirrored), (battle.Tables.Class(m.Class, 1) != 0 ? Math.Min(ground, HighestOfFlyers) : ground) - z);
     }
 
