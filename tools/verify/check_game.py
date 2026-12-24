@@ -5,7 +5,8 @@
     check_game.py FOLDER/game*.txt -o OUT.json.gz  also keeps what the original did, for WholeGameTests
 
 What runs is the program itself: turn loop, menus' choices, events, the computer's thinking and orders, walks, fights with the
-scene on, experience. Left out: drawing, sound, reading the disc, and the random number each frame of waiting uses up outside
+scene on, experience. The scenes of vanishing and
+appearing (0x06046670 to 0x060466F4) run as well, because they and not the commands empty and fill the cells. Left out: drawing, sound, reading the disc, and the random number each frame of waiting uses up outside
 fights (it depends on how long the player thinks); a fight starts and goes on with the same numbers on both sides.
 Needs SH2_RAM (see sh2.py) and LANG_FILES (see lgdata.py)."""
 import ctypes,gzip,json,multiprocessing,os,struct,sys
@@ -14,7 +15,7 @@ import lgdata as lg
 VR=(ctypes.c_uint8*(1<<24)).in_dll(L,'VR');ROM=(ctypes.c_uint8*(1<<19)).in_dll(L,'ROM');AT=(ctypes.c_uint8*(1<<20)).in_dll(L,'at')
 HB,LB=open(RAM+'/hi.bin','rb').read(),open(RAM+'/lo.bin','rb').read()
 REG=(U*16).in_dll(L,'R');NAMES=('PC','PR','GBR','MACH','MACL','T','S','Q','M');REST=[g(n) for n in NAMES];END=0x0FFFFFF0
-HELD=0x0602BBFC;TELEPORT,PLACE_MENU=20,0x06022488;DEBUG='LANG_DEBUG' in os.environ
+HELD=0x0602BBFC;TELEPORT,PLACE_MENU,CAST_TELEPORT=20,0x06022488,0x060465E4;MOVES_UNITS={0x1B:0x06046670,0x1C:0x0604669C,0x1D:0x060466F4};DEBUG='LANG_DEBUG' in os.environ;GROUND='LANG_GROUND' in os.environ;MAP_W,MAP_H=0x06094310,0x060880F0
 HIDE_CURSOR,SHOW_CURSOR=0x0602070C,0x06020760
 UNITS,SAVE,SAVE_SIZE,EVENTS,TEXT=0x0609CDB0,0x0609C960,0x42C,0xE7F000,0x20299000
 SCENARIO,RNG,TURN,PHASE,RESULT,NEXT,START_MODE=0x0609C960,0x06081158,0x0609C968,0x0609FC4C,0x0609FBB4,0x0609EFE4,0x0609EFE0
@@ -32,7 +33,8 @@ QUIET=(0x0601D794,0x0601AEE0,0x0601DED0,0x06012D58,0x06012D70,0x06014DDC,0x06014
     0x06016208,0x06017F9C,0x060159F4,0x06015B20,0x060138D0,0x0601FB60,0x0603C728,0x06027F94,0x06011318,0x06038A98,0x06038AF4,0x0603E124,0x0603E18C,
     0x06038D04,0x06015358,0x060154BC,0x0603DBD4,0x0601EA44,0x060397C8,
     0x06011C8C,0x0601CA14,0x0601C154,0x06014EF4,0x06016AB0,0x0601C80C,0x060172EC,0x06011F8C,0x06036F28,0x060134D4,0x06036CE0,0x06015158,0x060373FC,
-    0x06037454,0x06015F84,0x06012EE8,0x06012E88,0x06035F44,0x06012010,0x06036A00,0x06036AC4,0x06036BA0,0x060372B0,0x0604D7A0,0x06014C00)
+    0x06037454,0x06015F84,0x06012EE8,0x06012E88,0x06035F44,0x06012010,0x06036A00,0x06036AC4,0x06036BA0,0x060372B0,0x0604D7A0,0x06014C00,
+    0x06043EF4,0x06044278,0x06046C10)
 IN_FIGHT=(0x06011378,0x0601158C)          # unpacking of pictures; the scenario needs these two before
 STOPS=(WAIT,CREATE,FINISH_TASK,FIGHT,FIGHT_DONE,GO_HOME,SAY,ASK,WALK,LEVEL,ITEM,MENU,PAGED,HEAL,SPELL_SCENE,*((HELD,) if DEBUG else ()),TURN_BANNER,ENEMY_BANNER,CLASS,THREE,DISCARD,*OPS)
 DISC=lg.Game(os.environ['LANG_FILES'],2);SCEN=lg.archive(DISC.file('SCEN.DAT'));FIGHT_DATA=DISC.file('FIGHT.DAT')
@@ -77,6 +79,12 @@ class Game:
     def say(s,*w):s.lines.append(' '.join(map(str,w)))
     def debug(s):
         if DEBUG:s.lines.append('# at %08X cursor %d,%d shown %d phase %d hidden %d lit %d chosen %d'%(g('PC').value,r32(CX),r32(CY),r32(0x0609432C),r32(PHASE)>>24,r32(0x0609F1CC),sum(r8(0x06091DB0+4*i)>>6&1 for i in range(2048)),r8(0x0609F20C)))
+    def ground(s):
+        if not GROUND:return
+        w,h=r32(MAP_W),r32(MAP_H);n=0;t=rd(0x0609A950,4*w*h)
+        for i in range(w*h):n=(n*31+t[4*i]*256+t[4*i+1])%1000003
+        s.say('ground',w,h,n);o=rd(0x06097150,4*w*h);m=rd(0x06091DB0,4*w*h)
+        s.say('cells',*(f'{i%w},{i//w}:{o[4*i]}.{o[4*i+1]}.{m[4*i]&15}' for i in range(w*h) if o[4*i]!=255 or m[4*i]&15))
     def state(s):return f'{rd(UNITS,2080).hex().upper()} {rd(SAVE,SAVE_SIZE).hex().upper()} {r16(RNG):04X}'
     def who(s,u,m):return f'{(r32(u)-UNITS)//104} {r32(m)}'
     def talk(s):
@@ -84,6 +92,10 @@ class Game:
         return f'{r32(0x0609FED0)} face {r32(0x0609FEBC)} colour {r32(0x0609FC58)} text {VR[(r32(0x0609FEB0)&0xFFFFFF)+4]} voices {voices}'
     def answer(s):
         n=s.answers.pop(0);s.say(f'> answer {n}');return n
+    def scene_begins(s):
+        for a,v in zip((0x060A7110,0x060A74F0,0x060A7584,0x060A714C),REG[4:8]):w32(a,v)
+        if r32(0x060A7150)==0x1D:w32(0x060A715C,r32(TARGET))
+        w32(0x0609F1CC,0);s.sub(HIDE_CURSOR)
     # ---- the player
     def press(s,button,x,y):
         """the cursor goes there as it does by itself: what it passes on the way changes the command range on the screen"""
@@ -93,7 +105,7 @@ class Game:
     def play(s,at):
         """the main task waits at `at`: decide by the place in the program what the player does"""
         if at==0x06020466:                                              # nothing chosen yet
-            s.say('state',s.state())
+            s.ground();s.say('state',s.state())
             if not s.orders:raise RuntimeError('no more orders')
             s.debug();s.order=s.orders.pop(0);s.say('>',*s.order);s.chosen=False
             if s.order[0]=='end':wr(PAD,b'\x08\0');return
@@ -139,8 +151,9 @@ class Game:
         if s.fight and q==s.fight[0]:wr(RNG,s.fight[1]);s.fight=None;s.mark([q],0);s.mark(IN_FIGHT,0);return 'go'
         if q==SPELL_SCENE:
             if r32(0x060A7150)==TELEPORT and s.sends() and g('PR').value>>8==0x06021E:
-                w32(0x0609F198,0);g('PC').value=PLACE_MENU;return 'switched'
-            w32(0x0609F1CC,0);s.sub(HIDE_CURSOR)
+                s.scene_begins();g('PC').value=CAST_TELEPORT;return 'switched'
+            s.scene_begins()
+            if r32(0x060A7150) in MOVES_UNITS:s.sub(MOVES_UNITS[r32(0x060A7150)])
             if r32(0x060A7150)<0x1B:s.say('spell',r32(0x060A7150),s.who(CUR,MEMBER),arg(2),arg(3))
             for a,v in((0x0609988C,0),(0x06099874,1),(0x06099890,0),(0x06099990,1)):w32(a,arg(v))
             return
@@ -188,7 +201,7 @@ class Game:
         w32(TURN,1);s.run(0x0601B5F8);s.run(0x0601FD2C);wr(PHASE,bytes([r8(PHASE)|0x80]))
         try:s.run(0x060244CC);s.run(0x06020020)
         except Finished:pass
-        s.lines.append('state '+s.state());e=struct.unpack('>i',rd(RESULT,4))[0];s.say('end',e,r32(NEXT))
+        s.ground();s.lines.append('state '+s.state());e=struct.unpack('>i',rd(RESULT,4))[0];s.say('end',e,r32(NEXT))
         return s.lines
 def compare(name):
     """(name, what the original did, the first line that differs or None)"""
