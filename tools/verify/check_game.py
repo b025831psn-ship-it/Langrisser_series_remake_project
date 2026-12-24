@@ -130,7 +130,7 @@ class Game:
             if s.fight:wr(RNG,struct.pack('>H',(r16(RNG)+1)*0x3D09&0xFFFF));return
             if not s.inside:s.cursor()
             s.idle=s.idle+1 if len(s.lines)==s.seen else 0;s.seen=len(s.lines)
-            if s.idle>20000:raise RuntimeError(f'waits for ever at {pr:08X} other {s.other and s.other[1][1]:08X} cursor {r32(CX)},{r32(CY)} goal {r32(GX)},{r32(GY)} scroll {r32(0x06099A3C)} frames {r32(CURSOR_FRAMES)} task {[r32(0x0609A730+r32(CURSOR_TASK)*0x34+4*i) for i in range(4)]} ')
+            if s.idle>20000:raise RuntimeError(f'waits for ever at {pr:08X} other {s.other[1][1] if s.other else 0:08X} cursor {r32(CX)},{r32(CY)} goal {r32(GX)},{r32(GY)} scroll {r32(0x06099A3C)} frames {r32(CURSOR_FRAMES)} task {[r32(0x0609A730+r32(CURSOR_TASK)*0x34+4*i) for i in range(4)]} ')
             if s.other:REG[0]=0;g('PC').value=pr;s.switch();return 'switched'
             s.play(pr);return
         if q==CREATE:

@@ -385,7 +385,10 @@ sealed class GamePlan(GameRecord game, Random random)
 
     string[]? Send(Member m)
     {
-        var ours = _battle.Units.Where(u => u.OnMap && u.Side == 1).ToList();
+        int range = Spells.Range(_battle, Spells.Teleport, m);
+        var ours = _battle.Units.Where(u => u.OnMap && u.Side == 1 && Combat.Of(u[0]).Distance(Combat.Of(m)) <= range).ToList();
+        if (ours.Count == 0)
+            return null;
         var sent = ours[random.Next(ours.Count)];
         var cells = Spells.TeleportCells(_battle, m, sent).ToList();
         if (cells.Count == 0)

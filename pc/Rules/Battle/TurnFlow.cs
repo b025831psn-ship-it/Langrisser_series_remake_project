@@ -139,6 +139,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     public IEnumerable<Show> Send(Member caster, Unit sent, Cell to)
     {
         battle.Cells.Follow();
+        battle.Cells.WayMarks.UnionWith(sent.All.Where(m => m.Alive).Select(Combat.Of));    // 0x0604448C leaves F0 as the mark
         ScenarioStart.TakeAway(battle, sent);
         Placement.SetDownUnit(battle, sent, to.X, to.Y);
         Placement.Enter(battle, sent);
