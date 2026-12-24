@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Export the PC version for Windows and pack it with its data.
 
+Writes OUT_1_게임.zip, OUT_2_영상.zip and OUT_3_소리.zip, to be unpacked in one place.
+
 Usage: pcpack.py OUT.zip all|SCENARIO...
 All effects are packed, but music and voices only of the scenarios that are named, or everything with "all". Needs godot with its export
 templates; run it anywhere, the paths are taken from this file.
@@ -17,6 +19,16 @@ import zipfile
 PC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pc")
 FOLDER = "Langrisser2"
 ANYWHERE = {0, 21, 22, 26, 31, 33}          # settlement, preparation, story, cleared (two), title
+# the shared folder takes no file as large as the whole game
+PARTS = {"1_게임": [], "2_영상": ["data/movies/"], "3_소리": ["data/audio/"]}
+HOW = """랑그릿사 2 리마스터
+
+1. 압축 파일 세 개(1_게임, 2_영상, 3_소리)를 모두 같은 곳에 풉니다. Langrisser2 폴더 하나로 합쳐집니다.
+2. Langrisser2 폴더 안의 Langrisser2.exe를 실행합니다.
+
+세 개를 다 풀지 않으면 영상이나 소리가 빠져 게임이 멈출 수 있습니다.
+저장한 게임은 이 폴더가 아니라 윈도우 사용자 폴더에 남으므로, 새 판으로 바꿔도 없어지지 않습니다.
+"""
 NOT_FOR_PLAYERS = {"golden"}                # recordings for the tests
 
 
@@ -50,12 +62,18 @@ def main():
                 for name in os.listdir(f"{folder}/{kind}") if os.path.isdir(f"{folder}/{kind}") else []:
                     if chosen is not None and f"{kind}/{name}" not in chosen:
                         os.remove(f"{folder}/{kind}/{name}")
-        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as z:
-            for folder, _, names in os.walk(work):
-                for name in names:
-                    path = os.path.join(folder, name)
-                    z.write(path, os.path.join(FOLDER, os.path.relpath(path, work)))
-    print(f"{out}: {os.path.getsize(out) / 1e6:.0f} MB, {"all" if chosen is None else len(chosen)} pieces of music and voices")
+        with open(f"{work}/읽어보기.txt", "w", encoding="utf-8-sig", newline="\r\n") as f:
+            f.write(HOW)
+        others = [inner for inside in PARTS.values() for inner in inside]
+        for part, inside in PARTS.items():
+            name = f"{out.removesuffix('.zip')}_{part}.zip"
+            with zipfile.ZipFile(name, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as z:
+                for folder, _, files in os.walk(work):
+                    for file in files:
+                        inner = os.path.relpath(os.path.join(folder, file), work)
+                        if inner.startswith(tuple(inside)) if inside else not inner.startswith(tuple(others)):
+                            z.write(os.path.join(work, inner), os.path.join(FOLDER, inner))
+            print(f"{name}: {os.path.getsize(name) / 1e6:.0f} MB")
 
 
 if __name__ == "__main__":
