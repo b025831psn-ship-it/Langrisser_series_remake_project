@@ -9,7 +9,9 @@ public partial class SaturnView : Node2D, IMapView
     const int Dots = 24;
 
     readonly MapScene _scene;
-    Texture2D _map = null!;
+    Texture2D? _loaded;
+    /// <summary>Not read before somebody wants to see it.</summary>
+    Texture2D Map => _loaded ??= Assets.Texture($"maps/{_scene.Battle.Save.Scenario:D3}.png");
     Vector2 _center;
     int _scale = 3;
 
@@ -23,7 +25,6 @@ public partial class SaturnView : Node2D, IMapView
 
     public override void _Ready()
     {
-        _map = Assets.Texture($"maps/{_scene.Battle.Save.Scenario:D3}.png");
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
@@ -69,7 +70,7 @@ public partial class SaturnView : Node2D, IMapView
 
     public override void _Draw()
     {
-        DrawTexture(_map, Vector2.Zero);
+        DrawTexture(Map, Vector2.Zero);
         var ground = _scene.Battle.Ground;
         if (_scene.Open is { } open)
             for (int y = 0; y < ground.Height; y++)

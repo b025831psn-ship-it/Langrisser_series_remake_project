@@ -3,7 +3,7 @@ using Langrisser.Rules;
 
 namespace Langrisser.Game;
 
-/// <summary>0x06020194: what comes when a scenario is over, won or lost.</summary>
+/// <summary>0x06020194: what comes when a scenario is over, won or lost. After the last chapter <see cref="Finale"/> follows.</summary>
 public sealed class Ending(Control screen, Theatre theatre, Texts texts)
 {
     /// <summary>The next scenario, or null: back to the title.</summary>
@@ -46,6 +46,8 @@ public sealed class Ending(Control screen, Theatre theatre, Texts texts)
             await page.Run();
             page.QueueFree();
         }
+        else
+            return null;                        // no money, no saving: the last chapter is over
         var save = battle.Save;
         save.Scenario = events.Outcome.Next;
         var places = new SaveScreen(save, texts, battle.Tables);
