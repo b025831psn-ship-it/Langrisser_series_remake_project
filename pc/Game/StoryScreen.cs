@@ -49,7 +49,9 @@ public partial class StoryScreen(Battle battle, int fromMap, Figures figures, Te
         _paper.Size = _over.Size = _shadow.Size = new Vector2(Across, Down) * Tile;
         _shadow.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Sub };
         _shadow.Visible = false;
-        Page.AddChild(_paper);
+        AddChild(_paper);
+        MoveChild(_paper, 1);               // below the layer of the windows: subtracting there would make it transparent
+        _paper.Position = Page.Position;
         _paper.AddChild(_map);
         _over.Draw += () =>
         {
