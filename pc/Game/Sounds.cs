@@ -224,6 +224,9 @@ public partial class Sounds : Node
             Play($"{Fx}spell/p{person:D2}/{Path.GetFileName(file)}");
     }
 
+    /// <summary>The ground shakes in a story.</summary>
+    public const int Quake = 38;
+
     public static void Hush() => _here?._voice.Stop();
 
     AudioStream? Load(string file)

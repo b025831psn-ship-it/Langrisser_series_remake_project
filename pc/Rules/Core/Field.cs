@@ -13,6 +13,8 @@ public sealed class Ground(int width, int height, byte[] tile, byte[] terrain, b
     public int Width { get; } = width;
     public int Height { get; } = height;
     public byte[] Tile { get; } = tile;
+    /// <summary>The pictures as the map has them before anything is smashed or changed.</summary>
+    public byte[] Untouched { get; } = [.. tile];
     public byte[] Terrain { get; } = terrain;
 
     public bool Inside(Cell c) => c.X >= 0 && c.Y >= 0 && c.X < Width && c.Y < Height;

@@ -110,10 +110,14 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
         return false;
     }
 
+    /// <summary>The story flag after which a scenario has another aim (0x0603BDE8).</summary>
+    static readonly Dictionary<int, int> NewAim = new() { [21] = 94, [55] = 94, [60] = 96, [89] = 108, [90] = 109 };
+
     /// <summary>0x0603BDE8. The lines stand at their places even if some are empty.</summary>
     async Task Goals()
     {
-        const int first = 4;
+        var save = stage.Scene.Battle.Save;
+        int first = NewAim.TryGetValue(save.Scenario, out int flag) && save.Story[flag] ? 9 : 4;
         int[] lines = [1, first, first + 1, first + 2, 2, 3, first + 3, first + 4];
         var box = Open(4, 2, 32, 18, s =>
         {
@@ -220,12 +224,12 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
     {
         const int value = 21;
         const float step = 2.4f;
-        string[] names = ["전투 결과 예측", "적 공격 범위 (T)", "탐색 마법", "진행 속도"];
+        string[] names = ["전투 결과 예측", "적 공격 범위 (T)", "탐색 마법", "전투 돌입 연출", "진행 속도"];
         static string Switched(bool on) => on ? "켬" : "끔";
-        var box = Open(6, 3, 28, 11, s =>
+        var box = Open(6, 3, 28, 13, s =>
         {
             var now = Settings.Now;
-            string[] values = [Switched(now.Foresees), Switched(now.ShowsThreat), Switched(now.Searches), $"{now.Speed}배"];
+            string[] values = [Switched(now.Foresees), Switched(now.ShowsThreat), Switched(now.Searches), Switched(now.Dives), $"{now.Speed}배"];
             for (int i = 0; i < names.Length; i++)
             {
                 s.Write(names[i], 2, 1 + step * i);
@@ -241,6 +245,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
                 0 => now with { Foresees = !now.Foresees },
                 1 => now with { ShowsThreat = !now.ShowsThreat },
                 2 => now with { Searches = !now.Searches },
+                3 => now with { Dives = !now.Dives },
                 _ => now with { Speed = now.Speed >= 4 ? 1 : now.Speed * 2 },
             });
             box.Fresh();

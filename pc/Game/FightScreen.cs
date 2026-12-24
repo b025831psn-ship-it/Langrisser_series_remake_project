@@ -51,9 +51,11 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         _demo = caption != null;
         _panel.Visible = false;
         Visible = true;
-        _sinceEntry = Settled;
+        _sinceEntry = entrance == null ? Settled : 0;
         if (entrance == null)
             await Dark(true);
+        else
+            (SelfModulate, _black.Color) = (Colors.Transparent, Colors.Transparent);
         _fight = scene.Fight;
         _members = [scene.Attacker, scene.Defender];
         _playing.Clear();
@@ -74,9 +76,9 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
             Cry(scene.Attacker);
         if (entrance != null)
         {
-            entrance.Leave();
-            _sinceEntry = 0;
-            _black.Color = Colors.White;
+            _entrance = entrance;
+            for (Settle(0); _sinceEntry < MarchFrom && !_skip && !Pace.Skipping; Settle(GetProcessDeltaTime()))
+                await Pace.Frame(this);
         }
         else
         {
@@ -96,7 +98,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         if (_skip)
         {
             _fight.Play();
-            Settle(Settled);
+            Arrive();
         }
         while (!_skip && _fight.WalkHome())
             await Step();
@@ -114,22 +116,52 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         Visible = false;
     }
 
-    /// <summary>After an <see cref="Entrance"/> the white fades and the picture draws back to its place while the soldiers march in.</summary>
-    const double Settled = .45;
-    const float Closer = .5f;
+    /// <summary>0x06043920, the epilogue: somebody alone in his place, with nothing in the panel. <see cref="StepOn"/> moves him.</summary>
+    public void Stand(Fight fight, Member who)
+    {
+        EmptyPanel();
+        (_fight, _members, _demo, Visible) = (fight, [who, who], true, true);
+        _playing.Clear();
+        _black.Color = Colors.Transparent;
+        (_left, _right) = (Background(fight.Stage.LeftBackground), Background(fight.Stage.RightBackground));
+        Advance();
+        QueueRedraw();
+    }
+
+    public Task StepOn()
+    {
+        _fight!.Step();
+        return Step();
+    }
+
+    /// <summary>
+    /// After an <see cref="Entrance"/> the camera is still on its way over the map: the panel comes up from below, the
+    /// fight's ground appears in front of it and moves on with it until both stand still; meanwhile the soldiers march in.
+    /// </summary>
+    const double Settled = .75, PanelTime = .28, FadeFrom = .18, FadeTo = Entrance.Shared, MarchFrom = .32;
+    const float Farther = .1f;
     double _sinceEntry = Settled;
+    Entrance? _entrance;
 
     void Settle(double time)
     {
         if (_sinceEntry >= Settled)
             return;
         _sinceEntry = Math.Min(Settled, _sinceEntry + time);
-        _black.Color = Colors.White with { A = (float)Math.Max(0, 1 - _sinceEntry / .2) };
-        if (_sinceEntry >= Settled)
-            _black.Color = Colors.Black with { A = 0 };
+        float up = 1 - Mathf.Pow(1 - (float)Math.Min(1, _sinceEntry / PanelTime), 3);
+        _panel.Position = new Vector2(0, PanelBox.Size.Y * (1 - up));
+        SelfModulate = Colors.White with { A = Mathf.SmoothStep(0, 1, (float)Math.Clamp((_sinceEntry - FadeFrom) / (FadeTo - FadeFrom), 0, 1)) };
+        QueueRedraw();
+        if (_sinceEntry < FadeTo)
+            return;
+        _entrance?.Leave();
+        _entrance = null;
     }
 
-    float Zoomed => 1 + Closer * Mathf.Pow(1 - (float)(_sinceEntry / Settled), 3);
+    /// <summary>At once, whatever is still moving.</summary>
+    void Arrive() => Settle(Settled);
+
+    float Zoomed => 1 - Farther * Mathf.Pow(1 - (float)(_sinceEntry / Settled), 2);
 
     static Texture2D Background(int n) => Assets.Texture($"terrain/{n:D2}.png");
 
@@ -207,16 +239,25 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
 
     // ------------------------------------------------------------ the picture
 
+    /// <summary>So many dots of the scene's upper end are not seen, to have a higher panel below.</summary>
+    public float CutOff { get; init; }
+
+    public Rect2 PanelBox => new(0, (StageHeight - CutOff) * Dot, Size.X, Size.Y - (StageHeight - CutOff) * Dot);
+
     float Dot => Math.Min(Size.X / Stage.Width, Size.Y * .7556f / StageHeight);
 
     public override void _Draw()
     {
         if (_fight is not { } fight)                         // only the map growing dark or light again
             return;
-        DrawRect(new Rect2(Vector2.Zero, Size), Colors.Black);
+        bool coming = _sinceEntry < FadeTo;
+        if (!coming)                                         // until then the map is seen through it
+            DrawRect(new Rect2(Vector2.Zero, Size), Colors.Black);
         float beside = (Size.X - Stage.Width * Dot) / 2;
-        var still = new Vector2(Stage.Middle, 100) * Dot;     // the ground in the middle stays where it is
-        DrawSetTransform(new Vector2(beside, 0) + still * (1 - Zoomed), 0, Vector2.One * Zoomed);
+        var still = new Vector2(Stage.Middle, StageHeight) * Dot;
+        DrawSetTransform(new Vector2(beside, -CutOff * Dot) + still * (1 - Zoomed), 0, Vector2.One * Zoomed);
+        if (Zoomed < 1)
+            DrawAround(fight.Stage);
         DrawStage(fight.Stage);
         var things = fight.Soldiers.Where(s => s.OnStage && _playing.ContainsKey(s)).Select(s => (s.Z, (Action)(() => DrawSoldier(s))))
             .Concat(fight.Effects.Where(e => e.Drawn).Select(e => (e.Z, (Action)(() => DrawEffect(e)))));
@@ -227,7 +268,26 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         DrawSetTransform(Vector2.Zero);
         DrawRect(new Rect2(0, 0, beside, Size.Y), Colors.Black);
         DrawRect(new Rect2(Size.X - beside, 0, beside, Size.Y), Colors.Black);
-        DrawRect(new Rect2(0, StageHeight * Dot, Size.X, Size.Y), new Color(.01f, .01f, .06f));
+        DrawRect(PanelBox, new Color(.01f, .01f, .06f));
+    }
+
+    /// <summary>Seen from farther away the picture is too small: it goes on mirrored at its sides and above.</summary>
+    void DrawAround(Stage stage)
+    {
+        const float rim = Stage.Width / 16f;
+        void Strip(Texture2D picture, bool mirrored, Rect2 to, Rect2 from, bool flipX, bool flipY)
+        {
+            float k = picture.GetWidth() / (float)Stage.Width;
+            if (mirrored)
+                from.Position = new Vector2(Stage.Width - from.End.X, from.Position.Y);
+            to = new Rect2(to.Position * Dot, to.Size * Dot * new Vector2(flipX != mirrored ? -1 : 1, flipY ? -1 : 1));
+            DrawTextureRectRegion(picture, to, new Rect2(from.Position * k, from.Size * k));
+        }
+        var right = stage.Split ? _right! : _left!;
+        bool rightMirrored = stage.Split ? stage.RightMirrored : stage.LeftMirrored;
+        Strip(_left!, stage.LeftMirrored, new Rect2(-rim, 0, rim, StageHeight), new Rect2(0, 0, rim, StageHeight), true, false);
+        Strip(right, rightMirrored, new Rect2(Stage.Width, 0, rim, StageHeight), new Rect2(Stage.Width - rim, 0, rim, StageHeight), true, false);
+        Strip(_left!, stage.LeftMirrored, new Rect2(-rim, -rim, Stage.Width + 2 * rim, rim + .1f), new Rect2(0, 0, Stage.Width, 1), false, false);
     }
 
     void DrawStage(Stage stage)
@@ -380,11 +440,9 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     {
         foreach (var child in _panel.GetChildren())
             child.QueueFree();
-        float top = StageHeight * Dot;
         var box = Skin.Panel(WindowColour.Player);
         _panel.AddChild(box);
-        box.Position = new Vector2(0, top);
-        box.Size = new Vector2(Size.X, Size.Y - top);
+        (box.Position, box.Size) = (PanelBox.Position, PanelBox.Size);
         return box;
     }
 

@@ -7,11 +7,12 @@ namespace Langrisser.Game;
 /// <summary>
 /// Plays a list of actions for checks without a person: `Game -- --script "start; cell 20,32; shot a.png"`.
 /// Actions: start (only as the first; on to the player's first turn, with all soldiers hired), settle (waits until the player can move), hurry 0/1 (nobody has to click texts away),
-/// open (the same up to the opening scene), story (up to the world map before the scenario), cell x,y (as if that cell were clicked), over x,y (mouse over that cell), line n (of the open menu),
-/// units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot),
-/// meet a,b,kind (the same with an entrance: 1 short, 2 full),
+/// open (the same up to the opening scene), story (up to the world map before the scenario), prepare (up to the preparation; with `--scenario N` that of another scenario), cell x,y (as if that cell were clicked), over x,y (mouse over that cell), line n (of the open menu),
+/// put member,x,y (stands somebody elsewhere), learn unit,spell, smash x,y,x,y... (as a meteor smashes these cells), units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot),
 /// spell n,a,b (only the pictures of spell n, cast by member a at where member b stands; with a fourth number every picture is kept), strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
-/// play NAME (one of the records of <see cref="RecordsOf"/>, while the script goes on), ending (settlement and what follows),
+/// movie n (as the story shows it), finale n (what follows the last chapter with ending n, 80 to 94; with a second number the story flag 3E, 3F or 56 to set, in decimal),
+/// dives (whether walls are in the way of the camera that dives into fights, for the whole map),
+/// play NAME (one of the records of <see cref="RecordsOf"/>, while the script goes on), event HEX (commands of the original's event language, docs/FORMATS.md), ending (settlement and what follows),
 /// auto SEED FOLDER [strong] [quick] (plays the scenario to its end and takes pictures; strong: with heroes who win; quick: without fight scenes), wait seconds, shot file, quit.
 /// </summary>
 public static class Script
@@ -32,13 +33,13 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
     {
         if (actions.FirstOrDefault(a => a.StartsWith("auto")) is { } auto)
             Prepare(auto.Split(' '));
-        else if (actions.FirstOrDefault() is "start" or "open" or "story")       // before the title asks
+        else if (actions.FirstOrDefault() is "start" or "open" or "story" or "prepare")       // before the title asks
             (Pace.Automatic, Windows.Automatic) = (true, (_, _) => 0);
         await Wait(.5);
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "meet" or "spell" or "show" or "put" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" or "learn" or "movie" or "finale" or "smash" or "last" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -63,6 +64,14 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                     await reached.Task;
                     RenderingServer.RenderLoopEnabled = true;
                     break;
+                case "prepare":         // the screen before the battle, at its own pace
+                    RenderingServer.RenderLoopEnabled = false;
+                    game.BeforeStory = () => Windows.Automatic = null;
+                    while (game.Theatre is not { Scene.MenuOpen: true })
+                        await Wait(.05);
+                    RenderingServer.RenderLoopEnabled = true;
+                    Pace.Automatic = false;
+                    break;
                 case "show": Pace.Shown = n[0] != 0; break;
                 case "settle": await Settle(); break;
                 case "cell": await Settle(); game.PickCell(new Cell((int)n[0], (int)n[1])); break;
@@ -83,13 +92,28 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                     var moved = game.Flow!.Battle.Units[(int)n[0] / 10][(int)n[0] % 10];
                     (moved.X, moved.Y) = ((byte)n[1], (byte)n[2]);
                     break;
+                case "learn":           // a unit by its number, and a spell, or 26 and more for a monster to call
+                    await Settle();
+                    var pupil = game.Flow!.Battle.Units[(int)n[0]];
+                    (pupil.Spells, pupil.Mp) = (pupil.Spells | 1u << (int)n[1], 30);
+                    break;
+                case "smash":           // cells, as a meteor would do it
+                    await Settle();
+                    Cell[] cells = [.. n.Chunk(2).Select(c => new Cell((int)c[0], (int)c[1]))];
+                    Array.ForEach(cells, game.Flow!.Battle.Ground.Break);
+                    game.Theatre!.EachView(v => v.TilesChanged(cells));
+                    break;
                 case "units": ListUnits(); break;
                 case "spell": await ShowSpell((int)n[0], (int)n[1], (int)n[2], n.Length > 3); break;
                 case "strike": await Strike(rest); break;
                 case "fight": ShowFight((int)n[0], (int)n[1]); break;
-                case "meet": ShowFight((int)n[0], (int)n[1], (EntranceKind)(int)n[2]); break;
+                case "dives": CountDives(); break;
                 case "play": PlayRecords(rest); break;
+                case "event": PlayCommands(rest); break;
                 case "ending": ShowEnding(); break;
+                case "last": ShowLastPages((int)n[0], n.Length > 1 ? (int)n[1] : 0); break;
+                case "movie": ShowMovie((int)n[0]); break;
+                case "finale": ShowFinale((int)n[0], [.. n.Skip(1).Select(f => (int)f)]); break;
                 case "magic": await Magic(rest); break;
                 case "view": game.SwitchView(); break;
                 case "clock": GD.Print($"clock {rest}: picture {Engine.GetProcessFrames()}, {_watch.Elapsed.TotalSeconds:0.0} s"); break;
@@ -133,6 +157,22 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         await ClickCell(pair.t, file);
     }
 
+    /// <summary>For all neighbouring cells of the map: whether walls hide a fight between them from the camera that dives.</summary>
+    void CountDives()
+    {
+        var (battle, stage) = (game.Flow!.Battle, (StageView)game.View);
+        var ground = battle.Ground;
+        int type = battle.TroopType(battle.Units[0][0]);
+        bool Walks(Cell c) => battle.Tables.MoveCost(type, ground.TerrainAt(c)) is >= 0 and < 20;
+        var found = (from y in Enumerable.Range(0, ground.Height) from x in Enumerable.Range(0, ground.Width) from right in new[] { true, false }
+                     let a = new Cell(x, y) let b = right ? new Cell(x + 1, y) : new Cell(x, y + 1)
+                     where ground.Inside(b) && Movement.Playable(battle, a) && Movement.Playable(battle, b)
+                         && Walks(a) && Walks(b)
+                     select (a, b, Bad: stage.DiveBlocked(new(a.X, a.Y), new(b.X, b.Y)))).ToList();
+        var worst = found.OrderByDescending(f => f.Bad).Take(3).Select(f => $"{f.a.X},{f.a.Y}-{f.b.X},{f.b.Y}: {f.Bad}");
+        GD.Print($"dives: map {battle.Save.Map}, {found.Count} places, free {found.Count(f => f.Bad == 0)}, up to 4: {found.Count(f => f.Bad is > 0 and <= 4)}, more: {found.Count(f => f.Bad > 4)}; {string.Join("; ", worst)}");
+    }
+
     void ListUnits()
     {
         var units = game.Flow!.Battle.Units;
@@ -148,7 +188,14 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         var (c, t) = (battle.Units[caster / 10][caster % 10], battle.Units[target / 10][target % 10]);
         var at = new Cell(t.X, t.Y);
         Sounds.Call(spell, c);
-        var show = new SpellPictures(game.Theatre!).Play(spell, c, at, [.. Spells.Reached(battle, spell, c, at)]);
+        var pictures = new SpellPictures(game.Theatre!);
+        async Task Sent()
+        {
+            await pictures.Depart(c, t.Unit);
+            await pictures.Arrive(c, t.Unit);
+        }
+        var show = spell == Spells.Teleport ? Sent()
+            : pictures.Play(spell, c, at, spell == SpellShow.Summon ? [t] : [.. Spells.Reached(battle, spell, c, at)]);
         for (int i = 0; film && !show.IsCompleted; i++)
             await Shot($"spell{spell:D2}_{i:D3}.png");
         await show;
@@ -163,7 +210,21 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         director.QueueFree();
     }
 
-    static Show[] RecordsOf(string name, Battle battle)
+    async void PlayCommands(string bytes)
+    {
+        const int start = 13;
+        byte[] noConditions = [12, 0, 12, 0, 12, 0, 12, 0, 12, 0, 0, 0, EventScript.End];
+        await Settle();
+        var flow = game.Flow!;
+        byte[] script = [.. noConditions, .. Convert.FromHexString(bytes.Replace(" ", "")), EventScript.End];
+        var director = new Director(game.Theatre!);
+        AddChild(director);
+        await director.Play(new ScenarioEvents(flow.Battle, flow.Events.Scenario, new EventScript(script)).Run(start));
+        director.QueueFree();
+        GD.Print("event over");
+    }
+
+    static IEnumerable<Show> RecordsOf(string name, Battle battle)
     {
         var (hero, enemy) = (battle.Units[0], battle.Units[10]);
         Member[] soldiers = [.. enemy.All.Where(m => m.Alive)];
@@ -176,10 +237,34 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
             "fall" => [new Fall(soldiers)],
             "enter" => [new Appear(hero, [.. hero.All.Skip(1).Where(m => m.Alive)])],
             "heal" => [new Recovered([.. hero.All.Where(m => m.Alive)], [.. hero.All.Where(m => m.Alive).Select(_ => 7)])],
+            "class" => NewClass(battle, hero),
+            "bag" => FullBag(battle),
             "clear" => [new ClearBanner()],
             "over" => [new GameOver()],
-            _ => [],
+            _ => new Show[0],
         };
+    }
+
+    /// <summary>Over whatever is there, the title too: the way through a battle would take long.</summary>
+    async void ShowLastPages(int ending, int skipped)
+    {
+        var tables = GameTables.Load(Assets.Original);
+        await LastPages.Show(game.Screen, tables, ScenarioStart.NewGame(tables), ending, skipped);
+        GD.Print("last pages over");
+    }
+
+    static IEnumerable<Show> NewClass(Battle battle, Unit hero)
+    {
+        hero.Level = Growth.MaxLevel;
+        return Growth.LevelUps(battle, hero);
+    }
+
+    static IEnumerable<Show> FullBag(Battle battle)
+    {
+        const int things = 30, gained = 5;
+        for (int i = 0; i < Bag.Size; i++)
+            battle.Save.Bag[i] = (1 + i % things, Bag.Nobody);
+        return Bag.Add(battle, gained);
     }
 
     async void ShowEnding()
@@ -191,7 +276,27 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         await game.ShowEnding();
     }
 
-    async void ShowFight(int attacker, int defender, EntranceKind kind = EntranceKind.Original)
+    async void ShowMovie(int number)
+    {
+        double from = _watch.Elapsed.TotalSeconds;
+        bool broken = await Movies.Play(game, number);
+        GD.Print($"movie {number} {(broken ? "broken off" : "over")} after {_watch.Elapsed.TotalSeconds - from:0.0} s");
+    }
+
+    async void ShowFinale(int ending, int[] flags)
+    {
+        var save = ScenarioStart.NewGame(GameTables.Load(Assets.Original));
+        foreach (int flag in flags)
+        {
+            var story = save.Story;
+            story[flag] = true;
+        }
+        await Settle();
+        await game.Finale(save, ending);
+        GD.Print($"finale {ending} over; not shown: {string.Join(", ", Director.Missing)}");
+    }
+
+    async void ShowFight(int attacker, int defender)
     {
         await Settle();
         var battle = game.Flow!.Battle;
@@ -199,7 +304,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         var place = (d.X, d.Y);
         (d.X, d.Y) = (a.X + 1, a.Y);            // side by side as in the game; from afar everybody throws his weapon
         var scene = new FightScene(a, d, Combat.Begin(battle, a, d, animation: true));
-        await game.Theatre!.Fight(scene, kind: kind);
+        await game.Theatre!.Fight(scene);
         (d.X, d.Y) = place;
     }
 

@@ -98,11 +98,15 @@ def screen(files, out):
     picture(1, None, 16, [common]).save(f"{folder}/cells.png")
     bar = [t or None for t in game.exe_bytes(0x06071F14, 200)]
     picture(1, bar, 40, [common]).save(f"{folder}/bar.png")
+    # 0x06036F28: the frame under fights and the epilogue, 40 tiles wide
+    panel = decompress(lg.archive(game.file("MAP.DAT"))[5])[0]
+    panel = [t or None for t in struct.unpack(f">{(len(panel) - 2) // 2}H", panel[2:])]
+    picture(1, panel, 40, [common]).save(f"{folder}/fight_panel.png")
     picture(2, None, 16, [colours(0x0607075C)], 16).save(f"{folder}/cursor.png")
 
     # pictures that move over the map, side by side in one row each
     pictures = [("ball", 0xE7, 0, 0xA00, 16, 16, 1), ("explosion", 0xE7, 0, 0, 32, 32, 5), ("sparkle", 0x0F, 2, 21 * 32 + 24 * 24 // 2, 16, 16, 1),
-                ("title_letters", 3, 5, 0, 16, 24, 12)]
+                ("title_letters", 3, 5, 0, 16, 24, 12), ("flags", 2, -8, 60 * 32, 24, 24, 3)]
     pictures += [(f"heal{n}", 0x0F, 2, 32 * tile, 24, height, 1) for n, (tile, height) in enumerate(((0, 8), (3, 8), (6, 16), (12, 24), (21, 24)))]
     for name, entry, palette, start, width, height, count in pictures:
         data = decompress(entries[entry])[0]
@@ -126,7 +130,18 @@ def screen(files, out):
             large.paste(part, (glyph % 16 * 16 + quarter % 2 * 8, block * 64 + glyph // 16 * 16 + quarter // 2 * 8))
     large.save(f"{folder}/large_letters.png")
     save_letters(game, entries, common).save(f"{folder}/save_letters.png")
+    staff(game, out)
     return "letters, status bar, cursor, pictures over the map"
+
+
+def staff(game, out):
+    """0x06013678: the names of the staff, three entries of BG.DAT one below the other, 128 dots wide."""
+    entries = lg.archive(game.file("BG.DAT"))[68:71]
+    colours = [tuple((v >> s & 31) * 255 // 31 for s in (0, 5, 10)) for v in struct.unpack(">16H", entries[-1][:32])]
+    dots = [d for e in entries for b in e[32:32 + 0x20000] for d in (b >> 4, b & 15)]
+    image = Image.new("RGBA", (128, len(dots) // 128))
+    image.putdata([colours[d] + (255,) if d else (0, 0, 0, 0) for d in dots])
+    image.save(f"{out}/screen/staff.png")
 
 
 def save_letters(game, entries, common):
@@ -153,32 +168,22 @@ def save_letters(game, entries, common):
     return sheet
 
 
-def saturn_map(files, out, number):
+def saturn_tiles(files, out):
+    """The 256 pictures that each map of the game is put together from, those too that only a spell or an event shows."""
     game = lg.Game(files, 2)
-    attr, meta, layout, tile = next(iter(lg.Scenario(lg.archive(game.file("SCEN.DAT"))[number - 1]).maps()))
-    map_id = game.exe_bytes(lg.MAP_ID_TABLE[2], 107)[number - 1]
+    entries, numbers = lg.archive(game.file("SCEN.DAT")), game.exe_bytes(lg.MAP_ID_TABLE[2], 107)
+    layers = [(k, n, g) for k, e in enumerate(entries[:107]) if len(e) > 4096 for n, g in enumerate(lg.Scenario(e).maps())]
+    dots = {(g[0], g[1]): g[3] for _, _, g in layers if g[3]}
+    number_of = {g[2]: numbers[k] for k, n, g in reversed(layers) if n == 0}
     os.makedirs(f"{out}/maps", exist_ok=True)
-    Image.fromarray(lg.render_map(meta, layout, tile, lg.map_palettes(game, map_id))).save(f"{out}/maps/{number:03d}.png")
-    return f"map {number}"
-
-
-def portrait_names(files, folder):
-    """For every scenario the picture of each face number, counted from 1; the pictures are numbered as in extract.py."""
-    entries = lg.archive(lg.Game(files, 2).file("FACE.DAT"))
-    done = {name[:3]: name[:-4] for name in os.listdir(folder)}
-    seen, table = {}, {}
-    for k in range(0, len(entries) - 1, 2):
-        offsets = lg.nested_offsets(entries[k]) or ()
-        pictures = {}
-        for q in sorted(set(offsets)):
-            try:
-                z = decompress(entries[k], q)[0]
-            except (ValueError, IndexError):
-                continue
-            if lg.portrait(z) is not None:
-                pictures[q] = done.get(f"{seen.setdefault(z, len(seen) + 1):03d}")
-        table[k // 2 + 1] = [pictures.get(q) for q in offsets[::FACES_PER_SLOT]]
-    return table
+    done = set()
+    for k, n, (attr, metatiles, layout, tile) in layers:
+        number, tile = numbers[k] if n == 0 else number_of.get(layout), tile or dots.get((attr, metatiles))
+        if tile and number and number not in done:
+            sheet = bytes([16, 16, *range(256)])
+            Image.fromarray(lg.render_map(metatiles, sheet, tile, lg.map_palettes(game, number))).save(f"{out}/maps/tiles{number:02d}.png")
+            done.add(number)
+    return f"pictures of {len(done)} maps"
 
 
 def art(files, out, source):
@@ -198,7 +203,8 @@ def art(files, out, source):
         shutil.copyfile(path, f"{out}/text/scenario{os.path.basename(path).split('_')[0]}.csv")
     shutil.copyfile(f"{source}/other-art/pictures/{TITLE_PICTURE}.png", f"{out}/title.png")
     os.makedirs(f"{out}/backdrops", exist_ok=True)
-    for name in ("00", "01", "02", "03", "04", "05", "13", "worldmap"):                  # behind the saved games and the settlement
+    # behind the saved games and the settlement, the last pages, "the end" and the portraits beside the staff
+    for name in ("00", "01", "02", "03", "04", "05", "13", "worldmap", "06", "07", "08", "09", *map(str, range(36, 68))):
         shutil.copyfile(f"{source}/other-art/pictures/{name}.png", f"{out}/backdrops/{name}.png")
     names = portrait_names(files, f"{source}/{dots}/png")
     with open(f"{out}/portraits/scenarios.json", "w") as f:
@@ -230,7 +236,7 @@ def main():
     print(original(files, out))
     print(figures(files, out))
     print(screen(files, out))
-    print(saturn_map(files, out, 1))
+    print(saturn_tiles(files, out))
     if len(sys.argv) == 4:
         print(art(files, out, sys.argv[3]))
         print(audio(out, sys.argv[3]))

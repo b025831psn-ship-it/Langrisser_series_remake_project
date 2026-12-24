@@ -14,6 +14,8 @@ public sealed class Pose
     /// <summary>Which of the two walking pictures.</summary>
     public int? Foot { get; set; }
     public bool Hidden { get; set; }
+    /// <summary>Of its 24 rows of dots so many have come out of the ground.</summary>
+    public int Risen { get; set; } = 24;
     /// <summary>Drawn although it is not on the map any more.</summary>
     public bool StillThere { get; set; }
     /// <summary>0 to 1: turned white.</summary>
@@ -68,6 +70,15 @@ public sealed class MapScene(Battle battle, Figures figures)
     public static readonly Color ThreatColour = new(1, .42f, 0, .34f);
     /// <summary>Hidden places that a search has found; they glitter.</summary>
     public IReadOnlyList<Cell> Secrets { get; set; } = [];
+    /// <summary>0x0601AF20: start cells nobody has been given yet; a flag waves on each.</summary>
+    public IReadOnlyList<Cell> Flags { get; set; } = [];
+    /// <summary>While the player places the commanders: the original does not count them as standing there yet (0x0601DED0).</summary>
+    public IReadOnlyList<Cell> PlacingOn { get; set; } = [];
+    /// <summary>Pictures of data/screen/flags.png, one every 16 pictures.</summary>
+    static readonly int[] Waving = [0, 1, 2, 1];
+    public static int FlagPicture => Waving[Time.GetTicksMsec() * 60 / 1000 / 16 % 4];
+    /// <summary>A flag stands this many dots beside the corner of its cell.</summary>
+    public static readonly Vector2 FlagOffset = new(-1, -2);
     /// <summary>Who is about to attack, and whom he can reach.</summary>
     public (Member Attacker, HashSet<Member> Targets)? Attack { get; set; }
     /// <summary>The unit whose command range blinks and whose figures look out of the picture; it stays until the cursor meets another.</summary>
@@ -91,8 +102,12 @@ public sealed class MapScene(Battle battle, Figures figures)
     public bool CursorHidden { get; set; }
     /// <summary>A spell is seen: the original takes HP, sides, cursor and command range away.</summary>
     public bool Casting { get; set; }
+    /// <summary>A spell shakes the screen: by so many dots it has moved over the map.</summary>
+    public Vector2 Shake { get; set; }
+    /// <summary>What a spell adds to the colours of the ground, 1 being full brightness.</summary>
+    public Vector3 Tint { get; set; }
     public bool ShowsCursor => Cursor != null && !MenuOpen && !CursorHidden && !Casting;
-    public bool ShowsRange => Led is { OnMap: true } && !Story && !CursorHidden && !MenuOpen && !Casting;
+    public bool ShowsRange => Led is { OnMap: true } && PlacingOn.Count == 0 && !Story && !CursorHidden && !MenuOpen && !Casting;
 
     /// <summary>Counts up when <see cref="Open"/> or <see cref="Struck"/> changes.</summary>
     public int LayerVersion { get; private set; }
@@ -123,6 +138,16 @@ public sealed class MapScene(Battle battle, Figures figures)
 
     public IEnumerable<Member> Visible => battle.Units.SelectMany(u => u.All).Where(m =>
         !PoseOf(m).Hidden && (PoseOf(m).StillThere || m.Unit.OnMap && m.Alive && m.X != 255));
+
+    /// <summary>In the scenes after the last chapter nobody is seen until the script brings him (0x06010828).</summary>
+    public void HideAll()
+    {
+        foreach (var m in battle.Units.SelectMany(u => u.All).Where(m => m.Exists))
+            Poses[m] = new Pose { Hidden = true };
+    }
+
+    /// <summary>Who is seen on a cell.</summary>
+    public Member? SeenAt(Cell c) => battle.At(c) is { } m && PoseOf(m).Hidden ? Visible.FirstOrDefault(v => v.X == c.X && v.Y == c.Y) : battle.At(c);
 
     public Pose PoseOf(Member m) => Poses.GetValueOrDefault(m, Still);
     public Vector2 PlaceOf(Member m) => PoseOf(m).Cell ?? new Vector2(m.X, m.Y);
@@ -166,4 +191,10 @@ public interface IMapView
     void Pan(Vector2 pixels);
     void Zoom(int steps);
     void Paint(int step);
+    /// <summary>Another map is in the battle's ground (command 47).</summary>
+    void MapChanged();
+    /// <summary>These cells have other pictures now, by an event or a spell.</summary>
+    void TilesChanged(IEnumerable<Cell> cells);
+    /// <summary>How much darker the map is than the figures on it (command 42), 0 to 1.</summary>
+    void Dim(float amount);
 }

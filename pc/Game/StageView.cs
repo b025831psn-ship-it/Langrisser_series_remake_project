@@ -69,15 +69,10 @@ public partial class StageView : Node3D, IMapView
 
     public override void _Ready()
     {
-        _info = StageInfo.Load(Folder);
         AddLight();
         AddChild(_ground);
-        var ground = _scene.Battle.Ground;
-        _layers = Image.CreateEmpty(ground.Width, ground.Height, false, Image.Format.Rgba8);
-        _layerPicture = ImageTexture.CreateFromImage(_layers);
-        AddStage();
-        AddWater();
-        _camera = new Camera3D { Fov = UsualFov, Near = 1, Far = 200, Current = true };
+        BuildGround();
+        _camera = new Camera3D { Fov = UsualFov, Near = UsualNear, Far = 200, Current = true };
         AddChild(_camera);
         AddGrade();
         _shown = this;
@@ -90,7 +85,94 @@ public partial class StageView : Node3D, IMapView
             _shown = null;
     }
 
-    string Folder => $"stages/map{_scene.Battle.Save.Map:D2}";
+    string Folder { get; set; } = "";
+
+    void BuildGround()
+    {
+        _roofs.Clear();
+        _hidden.Clear();
+        Folder = StageInfo.FolderOf(_scene.Battle.Save.Map);
+        _info = StageInfo.Load(Folder);
+        var ground = _scene.Battle.Ground;
+        _layers = Image.CreateEmpty(ground.Width, ground.Height, false, Image.Format.Rgba8);
+        _layerPicture = ImageTexture.CreateFromImage(_layers);
+        _layersShown = (-1, null, default, 0);
+        AddStage();
+        AddWater();
+        TilesChanged(from y in Enumerable.Range(0, ground.Height) from x in Enumerable.Range(0, ground.Width) select new Cell(x, y));
+    }
+
+    public void MapChanged()
+    {
+        foreach (var part in _ground.GetChildren())
+        {
+            _ground.RemoveChild(part);
+            part.QueueFree();
+        }
+        _surfaces.Clear();
+        _trees.Clear();
+        (_patches, _patchPicture, _tiles) = (null, null, null);
+        BuildGround();
+    }
+
+    public void Dim(float amount) => _surfaces.ForEach(m => m.SetShaderParameter("dim", amount));
+
+    // ------------------------------------------------------------ cells that look different now
+
+    const int CellDots = 48, TilesAcross = 16;
+    Image? _patches, _tiles;
+    ImageTexture? _patchPicture;
+
+    /// <summary>
+    /// The art lies on the stage as it is drawn, so a cell gets another picture by laying it over everything that is seen
+    /// there: walls, trees and ground.
+    /// </summary>
+    public void TilesChanged(IEnumerable<Cell> cells)
+    {
+        var ground = _scene.Battle.Ground;
+        bool changed = false;
+        foreach (var c in cells)
+        {
+            int at = c.Y * ground.Width + c.X;
+            if (at >= ground.Tile.Length)
+                continue;
+            var place = new Rect2I(c.X * CellDots, c.Y * CellDots, CellDots, CellDots);
+            if (ground.Tile[at] == ground.Untouched[at])
+            {
+                if (_patches == null || _patches.GetPixel(place.Position.X, place.Position.Y).A == 0)
+                    continue;
+                _patches.FillRect(place, Colors.Transparent);
+            }
+            else
+            {
+                _patches ??= Image.CreateEmpty(ground.Width * CellDots, ground.Height * CellDots, false, Image.Format.Rgba8);
+                _tiles ??= TileSheet();
+                int tile = ground.Tile[at];
+                _patches.BlitRect(_tiles, new Rect2I(new Vector2I(tile % TilesAcross, tile / TilesAcross) * CellDots, place.Size), place.Position);
+            }
+            changed = true;
+            if (_trees.TryGetValue(new Vector2I(c.X, c.Y), out var tree))
+                tree.Visible = ground.Tile[at] == ground.Untouched[at];
+        }
+        if (!changed)
+            return;
+        if (_patchPicture != null)
+            _patchPicture.Update(_patches);
+        else
+        {
+            _patchPicture = ImageTexture.CreateFromImage(_patches);
+            foreach (var m in _surfaces)
+                m.SetShaderParameter("patches", _patchPicture);
+        }
+    }
+
+    /// <summary>All 256 pictures of the map, those too that only a spell or an event shows.</summary>
+    Image TileSheet()
+    {
+        var sheet = Image.LoadFromFile(Assets.File($"{Folder}/tiles.webp"));
+        sheet.Convert(Image.Format.Rgba8);
+        return sheet;
+    }
 
     void ApplyQuality()
     {
@@ -157,6 +239,8 @@ public partial class StageView : Node3D, IMapView
             // the stage was made with counter-clockwise front faces, Godot's are clockwise
             arrays[(int)Mesh.ArrayType.Index] = part.Value.GetProperty("i").EnumerateArray().Select(x => x.GetInt32())
                 .Chunk(3).SelectMany(t => new[] { t[0], t[2], t[1] }).ToArray();
+            if (part.Name is not ("ground" or "edge"))
+                MeasureRoofs(p, part.Value.GetProperty("i").EnumerateArray().Select(x => x.GetInt32()));
             var mesh = new ArrayMesh();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
             _ground.AddChild(new MeshInstance3D
@@ -221,7 +305,7 @@ public partial class StageView : Node3D, IMapView
     /// <summary>A tree covers its own cell and most of the one behind it.</summary>
     void FadeTrees()
     {
-        var taken = _scene.Visible.Select(m => (Vector2I)_scene.PlaceOf(m).Round()).ToHashSet();
+        var taken = _scene.Visible.Select(m => (Vector2I)_scene.PlaceOf(m).Round()).Concat(_scene.Flags.Select(c => new Vector2I(c.X, c.Y))).ToHashSet();
         foreach (var (cell, tree) in _trees)
             tree.MaterialOverride = taken.Contains(cell) || taken.Contains(cell + Vector2I.Up) ? _seeThrough : _tree;
     }
@@ -335,12 +419,39 @@ public partial class StageView : Node3D, IMapView
             look.SetShaderParameter("mirror", facing == Facing.Left ? 1 : 0);
             look.SetShaderParameter("grey", _scene.IsDone(m) ? 1 : 0);
             look.SetShaderParameter("flash", _scene.PoseOf(m).Flash);
+            look.SetShaderParameter("rows", _scene.PoseOf(m).Risen);
             s.Position = Feet(_scene.PlaceOf(m)) + new Vector3(0, Lift * _upright, 0);
             s.Scale = new Vector3(1, _upright, 1);
             s.Rotation = new Vector3(0, _yaw, 0);
         }
+        const float cellsPerDot = FigureSize / 24;
+        (_camera.HOffset, _camera.VOffset) = (_scene.Shake.X * cellsPerDot, -_scene.Shake.Y * cellsPerDot);
+        PaintFlags();
         FadeTrees();
         PaintLayers();
+    }
+
+    readonly List<MeshInstance3D> _flags = [];
+    Texture2D? _flagPictures;
+
+    void PaintFlags()
+    {
+        if (_scene.Flags.Count > 0)
+            _flagPictures ??= Assets.Texture("screen/flags.png");
+        while (_flags.Count < _scene.Flags.Count)
+        {
+            var flag = AddFigure();
+            ((ShaderMaterial)flag.MaterialOverride).SetShaderParameter("picture", _flagPictures!);
+            _flags.Add(flag);
+        }
+        for (int i = 0; i < _flags.Count; i++)
+        {
+            _flags[i].Visible = i < _scene.Flags.Count;
+            if (!_flags[i].Visible)
+                continue;
+            ((ShaderMaterial)_flags[i].MaterialOverride).SetShaderParameter("frame", MapScene.FlagPicture);
+            _flags[i].Position = Feet(new Vector2(_scene.Flags[i].X, _scene.Flags[i].Y)) + new Vector3(0, Lift, 0);
+        }
     }
 
     /// <summary>
@@ -352,8 +463,8 @@ public partial class StageView : Node3D, IMapView
         float h = _info.HeightAt(cell);
         return new Vector3(cell.X, h, cell.Y + h);
     }
-    /// <summary>In the world, not in cells: figures are not stretched with the ground.</summary>
-    Vector3 Feet(Vector2 cell) => (Corner(cell) + new Vector3(.5f, 0, _info.Map == 1 ? .8f : .6f)) * new Vector3(1, Stretch, Stretch);
+    /// <summary>In the world, not in cells: figures are not stretched with the ground. They stand so near the lower edge that the cursor frames them.</summary>
+    Vector3 Feet(Vector2 cell) => (Corner(cell) + new Vector3(.5f, 0, .8f)) * new Vector3(1, Stretch, Stretch);
 
     void PaintLayers()
     {
@@ -370,7 +481,10 @@ public partial class StageView : Node3D, IMapView
         }
         var colour = _scene.Struck != null ? MapScene.StruckColour : led == null ? Colors.Transparent : RangeColours[(int)MapScene.SideOf(led)] with { A = _scene.RangeStrength };
         foreach (var m in _surfaces)
+        {
             m.SetShaderParameter("range_color", colour);
+            m.SetShaderParameter("ground_tint", _scene.Tint);
+        }
     }
 
     /// <summary>Like the original's, the view ends where the map ends; only somebody who talks at its lower edge is lifted higher.</summary>
@@ -386,91 +500,171 @@ public partial class StageView : Node3D, IMapView
         static float Between(float at, float low, float high) => low > high ? (low + high) / 2 : Mathf.Clamp(at, low, high);
     }
 
+    // ------------------------------------------------------------ the camera's flight into a fight
+
+    const float UsualFov = 20, UsualNear = 1;
+    static readonly Color _night = new("0b1622"), _day = new("a9c4d8");
+
     /// <summary>While the camera flies, figures turn to it and are only as tall as its slant asks for.</summary>
     float _yaw, _upright = 1;
 
     /// <summary>What the camera looks at and from where; angles in degrees.</summary>
     readonly record struct Shot(Vector3 Target, float Pitch, float Yaw, float Distance, float Fov)
     {
-        public Shot To(Shot o, float t) => new(Target.Lerp(o.Target, t), Mathf.Lerp(Pitch, o.Pitch, t), Mathf.Lerp(Yaw, o.Yaw, t),
-            Mathf.Lerp(Distance, o.Distance, t), Mathf.Lerp(Fov, o.Fov, t));
+        public Vector3 Eye
+        {
+            get
+            {
+                var (a, yaw) = (Mathf.DegToRad(Pitch), Mathf.DegToRad(Yaw));
+                return Target + new Vector3(Mathf.Sin(yaw) * Mathf.Cos(a), Mathf.Sin(a), Mathf.Cos(yaw) * Mathf.Cos(a)) * Distance;
+            }
+        }
+
+        public float[] Numbers => [Target.X, Target.Y, Target.Z, Pitch, Yaw, Distance, Fov];
+        public static Shot Of(float[] n) => new(new Vector3(n[0], n[1], n[2]), n[3], n[4], n[5], n[6]);
     }
 
     void Take(Shot s)
     {
-        float a = Mathf.DegToRad(s.Pitch), yaw = Mathf.DegToRad(s.Yaw);
         _camera.Fov = s.Fov;
-        _camera.LookAtFromPosition(s.Target + new Vector3(Mathf.Sin(yaw) * Mathf.Cos(a), Mathf.Sin(a), Mathf.Cos(yaw) * Mathf.Cos(a)) * s.Distance, s.Target);
-        (_yaw, _upright) = (yaw, Mathf.Cos(Mathf.DegToRad(Pitch)) / Mathf.Max(Mathf.Cos(a), .6f));
+        _camera.LookAtFromPosition(s.Eye, s.Target);
+        (_yaw, _upright) = (Mathf.DegToRad(s.Yaw), Mathf.Cos(Mathf.DegToRad(Pitch)) / Mathf.Max(Mathf.Cos(Mathf.DegToRad(s.Pitch)), .6f));
     }
 
-    const float UsualFov = 20;
-    static readonly Color _night = new("0b1622");
     Shot Usual => new(new Vector3(_center.X, 0, (_center.Y + StatusBar.Height / 2f * CellsPerPixel) * Stretch), Pitch, 0, _distance, UsualFov);
     Vector3 BodyOf(Vector2 cell) => Feet(cell) + new Vector3(0, .5f, 0);
 
     /// <summary>
-    /// Up over the two, down past the defender close to the ground and across to the attacker's back. The function that
-    /// comes back shows the moment 0 to 1 and says how much the picture is drawn out.
+    /// Up over the two, down to the defender, round to the attacker's side and on over their heads, until the open ground
+    /// lies ahead as it does in the fight's picture. The function that comes back shows the moment 0 to 1 and says how much
+    /// the picture is drawn out.
     /// </summary>
     public Func<float, float> Dive(Vector2 attacker, Vector2 defender)
     {
         var (a, d) = (BodyOf(attacker), BodyOf(defender));
-        float side = a.X <= d.X ? -1 : 1;                   // the attacker's side of the defender
+        var shots = Flights(a, d).MinBy(f => Blocked(f, a, d))!;
         var middle = (a + d) / 2;
-        Shot[] path =
-        [
-            Usual, new(middle, 66, 0, 24, 26), new(d, 27, side * 14, 3.9f, 40), new(middle, 24, side * 40, 5.2f, 42),
-            new(a.Lerp(d, .35f), 22, side * 58, 5.6f, 42),
-        ];
-        float[] at = [0, .25f, .52f, .76f, 1];
-        var sky = _info.Indoor ? _night : new Color("a9c4d8");   // what lies beyond the edge of the map comes into view
-        _air.BackgroundColor = sky;
-        var fly = Fly(path, at, t => t is > .25f and < .52f ? .22f * Mathf.Sin((t - .25f) / .27f * Mathf.Pi) : t > .9f ? (t - .9f) * 4 : 0);
-        var hiding = _trees.Values.Where(x => Hides(x, middle, side)).ToList();
+        var hiding = _trees.Values.Where(tree => Hides(tree, middle)).ToList();
         _hidden.AddRange(hiding);
+        _air.BackgroundColor = _info.Indoor ? _night : _day;        // what lies beyond the edge of the map comes into view
+        _camera.Near = .05f;
         return t =>
         {
             foreach (var tree in hiding)
-                tree.Visible = t < .35f;                    // they go while the picture is drawn out
-            return fly(t);
+                tree.Visible = t < .32f;                    // they go while the picture is drawn out
+            Take(shots(t));
+            return .15f * Hill(t, .16f, .48f) + .10f * Hill(t, .74f, 1.1f);
         };
+        static float Hill(float t, float from, float to) => t <= from || t >= to ? 0 : Mathf.Pow(Mathf.Sin((t - from) / (to - from) * Mathf.Pi), 2);
+    }
+
+    /// <summary>Low ones first, and round to the attacker's side.</summary>
+    IEnumerable<Func<float, Shot>> Flights(Vector3 a, Vector3 d)
+    {
+        float side = a.X <= d.X ? -1 : 1;
+        return from raised in new[] { 0, 9, 18, 28 } from way in new[] { side, -side } select PathTo(a, d, way, raised);
+    }
+
+    /// <summary>For checks: how badly walls are in the way of the best flight between two cells.</summary>
+    internal int DiveBlocked(Vector2 attacker, Vector2 defender)
+    {
+        var (a, d) = (BodyOf(attacker), BodyOf(defender));
+        return Flights(a, d).Min(f => Blocked(f, a, d));
+    }
+
+    Func<float, Shot> PathTo(Vector3 a, Vector3 d, float side, float raised)
+    {
+        var middle = (a + d) / 2;
+        const float last = 9.5f, reach = 4;                 // so far down it looks in the end: the horizon is where the fight's is
+        float slant = Mathf.DegToRad(last);
+        var end = middle + new Vector3(0, 1.25f - Mathf.Sin(slant) * reach + raised * .03f, -1.1f - Mathf.Cos(slant) * reach);
+        return Smooth([0, .2f, .47f, .72f, 1],
+            [Usual, new(middle, 64, 0, 23, 26), new(d, 25 + raised, side * 7, 4.4f, 40), new(a.Lerp(d, .4f), 20 + raised, side * 32, 4.2f, 42), new(end, last, 0, reach, 42)]);
+    }
+
+    /// <summary>
+    /// A curve through all shots that never stands still in between and never swings beyond a shot (Fritsch and Carlson);
+    /// it starts and ends at rest.
+    /// </summary>
+    static Func<float, Shot> Smooth(float[] at, Shot[] shots)
+    {
+        var y = shots.Select(s => s.Numbers).ToArray();
+        int last = at.Length - 1, count = y[0].Length;
+        var speed = new float[at.Length, count];
+        for (int k = 0; k < count; k++)
+            for (int i = 1; i < last; i++)
+            {
+                float before = (y[i][k] - y[i - 1][k]) / (at[i] - at[i - 1]), after = (y[i + 1][k] - y[i][k]) / (at[i + 1] - at[i]);
+                speed[i, k] = before * after <= 0 ? 0 : 2 * before * after / (before + after);
+            }
+        return t =>
+        {
+            int i = 0;
+            while (i < last - 1 && t > at[i + 1])
+                i++;
+            float h = at[i + 1] - at[i], u = Mathf.Clamp((t - at[i]) / h, 0, 1), v = 1 - u;
+            var now = new float[count];
+            for (int k = 0; k < count; k++)
+                now[k] = v * v * (1 + 2 * u) * y[i][k] + u * u * (3 - 2 * u) * y[i + 1][k] + h * u * v * (v * speed[i, k] - u * speed[i + 1, k]);
+            return Shot.Of(now);
+        };
+    }
+
+    /// <summary>How high walls, roofs and rocks stand in each cell, measured in cells.</summary>
+    readonly Dictionary<Vector2I, float> _roofs = [];
+
+    void MeasureRoofs(float[] p, IEnumerable<int> corners)
+    {
+        foreach (var t in corners.Chunk(3))
+        {
+            float x0 = t.Min(i => p[3 * i]), x1 = t.Max(i => p[3 * i]), z0 = t.Min(i => p[3 * i + 2]), z1 = t.Max(i => p[3 * i + 2]), top = t.Max(i => p[3 * i + 1]);
+            const float within = .01f;
+            for (int x = Mathf.FloorToInt(x0 + within); x <= Mathf.FloorToInt(Math.Max(x0, x1 - within)); x++)
+                for (int z = Mathf.FloorToInt(z0 + within); z <= Mathf.FloorToInt(Math.Max(z0, z1 - within)); z++)
+                    _roofs[new(x, z)] = Math.Max(top, _roofs.GetValueOrDefault(new(x, z), -99));
+        }
+    }
+
+    float RoofAt(Vector3 place) => _roofs.GetValueOrDefault(new(Mathf.FloorToInt(place.X), Mathf.FloorToInt(place.Z / Stretch)), -99) * Stretch;
+
+    /// <summary>In how many moments the camera is inside a wall or a wall stands between it and the two.</summary>
+    int Blocked(Func<float, Shot> flight, Vector3 a, Vector3 d)
+    {
+        const float air = .3f;
+        int bad = 0;
+        for (float t = .3f; t <= 1; t += .05f)
+        {
+            var eye = flight(t).Eye;
+            if (eye.Y < RoofAt(eye) + air)
+                bad += 4;
+            if (t > .8f)                                    // past them
+                continue;
+            foreach (var who in new[] { a, d })
+                for (float way = .1f; way < .8f; way += .1f)
+                    if (eye.Lerp(who, way) is var p && p.Y < RoofAt(p))
+                    {
+                        bad++;
+                        break;
+                    }
+        }
+        return bad;
     }
 
     /// <summary>Trees between the low camera and the two; they come back with <see cref="Focus"/>.</summary>
     readonly List<MeshInstance3D> _hidden = [];
 
-    /// <summary>On the camera's side, which goes round from the front to the attacker's back.</summary>
-    static bool Hides(MeshInstance3D tree, Vector3 middle, float side)
+    static bool Hides(MeshInstance3D tree, Vector3 middle)
     {
-        const float near = 6.5f, beside = .8f;
+        const float near = 6.5f, beyond = 2.5f, beside = 3.5f;
         var at = tree.Position * new Vector3(1, Stretch, Stretch) - middle;
-        return new Vector2(at.X, at.Z).Length() < near && at.Z > -beside && at.X * side > -beside * 2;
+        return at.Z > -beyond && Math.Abs(at.X) < (at.Z > 0 ? near : beside) && at.Z < near;
     }
-
-    /// <summary>Only closer to the two.</summary>
-    public Func<float, float> Push(Vector2 attacker, Vector2 defender)
-    {
-        var from = Usual;
-        return Fly([from, new((BodyOf(attacker) + BodyOf(defender)) / 2, 34, 0, 9, 30)], [0, 1], t => t > .6f ? (t - .6f) * .9f : 0);
-    }
-
-    /// <summary>Smoothly through all shots without stopping at any (Catmull-Rom would overshoot; the middle ones are only slowed).</summary>
-    Func<float, float> Fly(Shot[] path, float[] at, Func<float, float> force) => t =>
-    {
-        int i = 0;
-        while (i < path.Length - 2 && t > at[i + 1])
-            i++;
-        float part = Mathf.Clamp((t - at[i]) / (at[i + 1] - at[i]), 0, 1);
-        Take(path[i].To(path[i + 1], Mathf.Lerp(part, Mathf.SmoothStep(0, 1, part), .75f)));
-        return force(t);
-    };
 
     public void Focus(Vector2 cell, bool beyond = false)
     {
         _hidden.ForEach(tree => tree.Visible = true);
         _hidden.Clear();
-        (_yaw, _upright, _camera.Fov, _air.BackgroundColor) = (0, 1, UsualFov, _night);
+        (_yaw, _upright, _camera.Fov, _camera.Near, _air.BackgroundColor) = (0, 1, UsualFov, UsualNear, _night);
         _center = Inside(cell, beyond);
         float a = Mathf.DegToRad(Pitch);
         // the status bar covers the lower part: the middle of what is left lies higher
