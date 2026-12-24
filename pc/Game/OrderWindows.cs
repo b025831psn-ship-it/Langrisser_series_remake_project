@@ -16,7 +16,7 @@ public static class OrderWindows
     public const float RowsAbove = 2.75f;
 
     /// <summary>A window at a place of the original's screen, but never over the status bar.</summary>
-    public static void Place(Control window, int column, int row, int across, int down)
+    public static void Place(Control window, int column, int row, int across, float down)
     {
         var screen = window.GetViewportRect().Size;
         var size = new Vector2(across * Tile, down * Tile);
@@ -27,11 +27,17 @@ public static class OrderWindows
     }
 
     /// <summary>A menu in large letters, a line every three tiles (0x0603956C and its like).</summary>
-    public static async Task<int> Ask(Windows windows, IReadOnlyList<string> lines, int column, int row, int across, int start = 0)
+    /// <param name="top">It may not begin higher, in pixels, but still ends above the status bar.</param>
+    public static async Task<int> Ask(Windows windows, IReadOnlyList<string> lines, int column, int row, int across, int start = 0, float top = 0)
     {
         var menu = new Menu([.. lines.Select(l => new Choice(l))], "", start: start, large: true);
         windows.Layer.AddChild(Skin.Covering(menu));
         Place(menu, column, row, across, 3 * lines.Count + 1);
+        if (menu.Position.Y < top)
+        {
+            menu.Lower(menu.Position.Y + menu.Size.Y - top);
+            menu.Position = new Vector2(menu.Position.X, top);
+        }
         menu.Center();
         Sounds.Effect(Sounds.Opened);
         int answer = await windows.AnswerOf(menu, lines[0]);
@@ -101,7 +107,9 @@ public static class OrderWindows
     /// <summary>A line of text along the bottom that waits for a button (0x060396C0 and its like). True if it was the one that takes back.</summary>
     public static async Task<bool> Say(Windows windows, string text, WindowColour colour, int column, int across)
     {
-        const int row = 17, down = 4;
+        // half a tile lower than the original's, or it would come too close to the values above it on this lower screen
+        const int row = 17;
+        const float down = 3.5f;
         var box = Skin.Covering(Skin.Panel(colour));
         box.AddChild(Line(text, across));
         windows.Layer.AddChild(box);
@@ -120,6 +128,9 @@ public static class OrderWindows
 public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Control
 {
     public CommanderWindow() : this(null!, null!, null!) { }
+
+    /// <summary>Where the soldiers' orders may begin: they hide no more of the face's frame than its lowest tile, as in the original.</summary>
+    public const float FaceEnds = (4 - 1 - OrderWindows.RowsAbove) * Tile + FaceSide - Tile;
 
     /// <summary>Its upper left corner; without it the original's place on the map.</summary>
     public Vector2? At { get; init; }

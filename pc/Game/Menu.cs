@@ -94,6 +94,15 @@ public partial class Menu : PanelContainer
         Arrange(left, left + PointerWidth, HorizontalAlignment.Left);
     }
 
+    /// <summary>The lines move together so that the whole window is not higher than that.</summary>
+    public void Lower(float height)
+    {
+        var box = GetThemeStylebox("panel");
+        float room = height - box.GetMargin(Side.Top) - box.GetMargin(Side.Bottom) - _choices.Count * LargeRow;
+        ((VBoxContainer)GetChild(0)).AddThemeConstantOverride("separation", (int)(room / (_choices.Count - 1)));
+        (CustomMinimumSize, Size) = (new Vector2(Size.X, height), new Vector2(Size.X, height));
+    }
+
     /// <summary>Every line stands in the middle of the window, the pointer before the longest one.</summary>
     public void Center() => Arrange(MathF.Max(-6, MathF.Round((Inner - Widest) / 2) - PointerWidth), 0, HorizontalAlignment.Center);
 

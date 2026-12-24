@@ -220,7 +220,7 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
                 return null;
             if (orders[line] != Order.Orders)
                 return orders[line];
-            int order = await OrderWindows.Ask(stage.Windows, ["전투", "돌격", "방어", "수동"], 9, 10, 7, m.Unit.Order);
+            int order = await OrderWindows.Ask(stage.Windows, ["전투", "돌격", "방어", "수동"], 9, 10, 7, m.Unit.Order, CommanderWindow.FaceEnds);
             if (order >= 0)
                 m.Unit.Order = order;
         }
