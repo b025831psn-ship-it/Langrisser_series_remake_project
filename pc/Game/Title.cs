@@ -11,7 +11,7 @@ public sealed class Title(Control screen, Texts texts)
     /// opening again, and after each the title. That goes on until one is broken off or something is chosen; after that
     /// the title waits.
     /// </summary>
-    const double Patience = 599 / 60.0;
+    const double Patience = 599 * Pace.Picture;
     static bool _seen, _fightsNext;
 
     /// <summary>Whether to play at all, and if so from which saved game; none is a new one.</summary>

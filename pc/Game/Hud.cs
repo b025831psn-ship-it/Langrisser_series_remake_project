@@ -47,7 +47,7 @@ public partial class Hud(MapScene scene, Texts texts, Func<Vector2, Vector2> poi
         const int longest = 120;
         var reader = new Reader { AlsoCancel = true };
         AddChild(reader);
-        await Task.WhenAny(Banner($"SCENARIO {Texts.Chapter(chapter).PadLeft(2)}", 24, longest / 60.0), reader.Done);
+        await Task.WhenAny(Banner($"SCENARIO {Texts.Chapter(chapter).PadLeft(2)}", 24, longest * Pace.Picture), reader.Done);
         _banner.Visible = false;
         reader.QueueFree();
     }

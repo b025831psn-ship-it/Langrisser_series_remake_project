@@ -14,7 +14,7 @@ public partial class FlyingLetters : Control
     const int Dot = 5, LetterWidth = 16, LetterHeight = 24, ScreenWidth = 320;
     /// <summary>The dark band behind them, and what of the original's screen lies above the wide one.</summary>
     const int BandTop = 0x40, BandBottom = 0x88, RowsAbove = 22;
-    const int LeavePictures = 0x3E;
+    const int LeavePictures = 61;
 
     sealed class Letter
     {

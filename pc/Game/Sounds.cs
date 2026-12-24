@@ -176,6 +176,7 @@ public partial class Sounds : Node
         if (_table is not { } table)
             return;
         (_playing, _lower, _ending, _after) = (number, false, false, null);
+        Timeline.Note($"music {number}");
         _music.VolumeDb = 0;
         _music.Stop();
         // pieces the PC-FX release lacks are the Saturn's
@@ -227,6 +228,7 @@ public partial class Sounds : Node
 
     static void Play(string file, bool together = false)
     {
+        Timeline.Note(file);
         if (Pace.Automatic || _here is not { _table: not null } here || here.Load(file) is not { } stream)
             return;
         // the same effect starts anew instead of sounding twice
@@ -254,14 +256,16 @@ public partial class Sounds : Node
     /// <summary>0x06013504: these two do not sound to their end.</summary>
     public static bool IsCut => _here is { _speaks: 740 or 742 };
 
-    public static bool Speaking => _here?._voice.Playing ?? false;
+    public static bool Speaking => Timeline.Runs ? Timeline.Now < _voiceEnds : _here?._voice.Playing ?? false;
+    /// <summary>For the check of the times, which runs quicker than any sound.</summary>
+    static double _voiceEnds;
 
     public static void Voice(int number)
     {
         if (_here is not { } here)
             return;
         here._voice.Stop();
-        here._speaks = number;
+        (here._speaks, _voiceEnds) = (number, 0);
         if (number == NoVoice || Pace.Skipping || !Settings.Now.Voices)
             return;
         string file = $"voice/v{number:D4}.ogg";
@@ -269,6 +273,8 @@ public partial class Sounds : Node
             return;
         here._voice.Stream = stream;
         here._voice.Play();
+        _voiceEnds = Timeline.Now + stream.GetLength();
+        Timeline.Note($"voice {number}, {stream.GetLength() * 60:0} long");
         here._lower = true;
     }
 
@@ -287,7 +293,11 @@ public partial class Sounds : Node
     /// <summary>The ground shakes in a story.</summary>
     public const int Quake = 38;
 
-    public static void Hush() => _here?._voice.Stop();
+    public static void Hush()
+    {
+        _here?._voice.Stop();
+        _voiceEnds = 0;
+    }
 
     AudioStream? Load(string file)
     {

@@ -54,18 +54,9 @@ public partial class WholeScreen : ColorRect
     protected Task Darken(int speed) => Over(speed * 8, t => _dark.Color = Colors.Black with { A = t });
 
     /// <summary>Calls `draw` with 0 to 1 during so many pictures.</summary>
-    protected async Task Over(int pictures, Action<float> draw)
-    {
-        double all = pictures / 60.0 / (Pace.Skipping ? 8 : 1);
-        for (double t = 0; t < all; t += GetProcessDeltaTime())
-        {
-            draw((float)(t / all));
-            await Pace.Frame(this);
-        }
-        draw(1);
-    }
+    protected Task Over(int pictures, Action<float> draw) => Pace.Over(this, pictures * Pace.Picture, draw);
 
-    protected Task Pictures(int n) => Pace.Seconds(this, n / 60.0);
+    protected Task Pictures(int n) => Pace.Pictures(this, n);
 
     protected PanelContainer Window(int column, int row, int across, int down)
     {

@@ -181,7 +181,7 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
         for (int i = 0; i < items.Length; i++)
             Item(items[i], from + word + gap + i * (gap + icon));
 
-        var v = Combat.Values(battle, leader, new Cell(leader.X, leader.Y));
+        var v = Combat.Shown(battle, unit);
         Signs(3, 7, Letters.Ink.Green, 10, 7);
         Number(unit.Level, 6, 7);
         StatusBar.DrawGauge(_signs, _cells, unit, t.ExpNeeded(leader.Class), new Vector2(10 + Inset, 7) * Tile, Tile);
@@ -194,17 +194,17 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
         Signs(3, 9, Letters.Ink.Yellow, 3, 4);
         Number(v.Df, 6, 9);
         Signs(10, 9, Letters.Ink.Green, 5, 7);
-        Number(unit.Move + t.ItemEffect(unit, 2) + (unit.Status.HasFlag(UnitStatus.Quick) ? 3 : 0), 13, 9);
+        Number(t.WithItems(unit, 2, unit.Move) + (unit.Status.HasFlag(UnitStatus.Quick) ? 3 : 0), 13, 9);
         Write("지휘 범위", 3 + Inset, 10, Skin.TextSize);
         Write("수정치", 10 + Inset, 10, Skin.TextSize);
-        int range = (unit.CommandRange != 0 ? unit.CommandRange + 1 : 0) + t.ItemEffect(unit, 3);
+        int range = t.WithItems(unit, 3, unit.CommandRange != 0 ? unit.CommandRange + 1 : 0);
         Number(Math.Max(0, range - 1), 6, 11);
         Signs(10, 11, Letters.Ink.Yellow, 1);
         Signs(11, 11, Letters.Ink.Green, Letters.Plus);
-        Number(unit.ABonus + t.ItemEffect(unit, 4), 12, 11, zeros: true);
+        Number(t.WithItems(unit, 4, unit.ABonus), 12, 11, zeros: true);
         Signs(15, 11, Letters.Ink.Yellow, 3);
         Signs(16, 11, Letters.Ink.Green, Letters.Plus);
-        Number(unit.DBonus + t.ItemEffect(unit, 5), 17, 11, zeros: true);
+        Number(t.WithItems(unit, 5, unit.DBonus), 17, 11, zeros: true);
     }
 
     void Signs(int x, int y, Letters.Ink ink, params int[] tiles)

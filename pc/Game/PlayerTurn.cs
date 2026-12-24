@@ -244,6 +244,7 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
     async Task Move(Member m)
     {
         var from = Of(m);
+        flow.BeginMove();
         while (true)
         {
             var range = Movement.Range(Battle, m);

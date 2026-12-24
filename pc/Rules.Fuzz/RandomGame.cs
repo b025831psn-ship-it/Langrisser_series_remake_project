@@ -215,6 +215,7 @@ sealed class RandomGame(World world, int seed, bool wild = false)
         {
             var (c, t) = hits[dice.Next(hits.Count)];
             CheckWay(battle, m, from, c, Movement.Path(battle, m, c));
+            flow.BeginMove();
             TurnFlow.Put(m, c);
             Aids(flow, m, t);
             Do($"{Name(m)} attacks {Name(t)}", flow, flow.Attack(m, t), dice);

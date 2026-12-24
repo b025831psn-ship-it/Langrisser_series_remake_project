@@ -9,8 +9,12 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     public FightScreen() : this(null!, null!, null!) { }
 
     const int StageHeight = 136, GroundShift = FightPanel.GroundShift;
-    /// <summary>Measured in the running original: a step for every picture of the screen, half a second of rest at the end.</summary>
-    const double StepTime = 1 / 60.0, After = 30 / 60.0, FadeTime = 8 / 60.0, DarkTime = 15 / 60.0;
+    /// <summary>
+    /// Measured in the running original: a step for every picture of the screen, half a second of rest at the end; between
+    /// the map and the fight the screen is black for 22 pictures, on the way back for 9.
+    /// </summary>
+    const double StepTime = Pace.Picture, FadeTime = 8 * Pace.Picture;
+    const int After = 30, DarkBefore = 22, DarkAfter = 9;
 
     /// <summary>Which picture of its movement a soldier is at.</summary>
     sealed class Playing
@@ -20,7 +24,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     }
 
     /// <summary>0x06042FA0: the fights shown on the title rest longer, before and after.</summary>
-    const double DemoBefore = 21 / 60.0, DemoAfter = 120 / 60.0;
+    const int DemoBefore = 21, DemoAfter = 120;
 
     readonly FightArt _art = new(tables);
     readonly Dictionary<Soldier, Playing> _playing = [];
@@ -85,12 +89,12 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         }
         else
         {
-            await Pace.Seconds(this, DarkTime);
+            await Pace.Pictures(this, DarkBefore);
             await Dark(false);
         }
         Cry(scene.Defender);
         if (_demo)
-            await Pace.Seconds(this, DemoBefore);
+            await Pace.Pictures(this, DemoBefore);
         while (!_skip && _fight.MarchIn())
             await Step();
         while (!_skip && !_fight.Over)
@@ -116,13 +120,14 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
             if (left.Min() <= 0)
                 Sounds.Effect(Sounds.Decide);               // 0x06021338: somebody got experience for a defeated one
         }
-        await Pace.Seconds(this, _demo ? DemoAfter : After);
+        await Pace.Pictures(this, _demo ? DemoAfter : After);
         await Dark(true);
         Sounds.Silence();
         _panel.Visible = false;
         _fight = null;
         _scenery.Hide();
         QueueRedraw();
+        await Pace.Pictures(this, DarkAfter);
         await Dark(false);
         Visible = false;
     }
@@ -205,15 +210,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
 
     static Texture2D Background(int n) => Assets.Texture($"terrain/{n:D2}.png");
 
-    async Task Dark(bool on)
-    {
-        for (double t = 0; t < FadeTime && !Pace.Skipping; t += GetProcessDeltaTime())
-        {
-            _black.Color = Colors.Black with { A = (float)(on ? t / FadeTime : 1 - t / FadeTime) };
-            await Pace.Frame(this);
-        }
-        _black.Color = Colors.Black with { A = on ? 1 : 0 };
-    }
+    Task Dark(bool on) => Pace.Over(this, FadeTime, t => _black.Color = Colors.Black with { A = on ? t : 1 - t });
 
     void MakeNoise()
     {

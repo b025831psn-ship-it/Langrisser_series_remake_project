@@ -19,8 +19,8 @@ public static class Summoning
         if (list.Count == 0 && !battle.Fixes[Fixes.SummonByItem])
             return list;
         foreach (int item in new[] { u.Item1, u.Item2 })
-            if (Enumerable.Range(0, 4).Any(i => item is > 0 and < 48 && battle.Tables.U16(0x06070FDC + 16 * (item - 1) + 4 * i) == SummonItems))
-                list.Add(battle.Tables.ItemEffect(item, SummonItems));
+            if (battle.Tables.ItemEffect(item, SummonItems) is { } monster)
+                list.Add(monster);
         return list;
     }
 

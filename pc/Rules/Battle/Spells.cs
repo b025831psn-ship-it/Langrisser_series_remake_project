@@ -5,7 +5,7 @@ public readonly record struct Casting(int Spell, Cell At);
 
 /// <summary>What a spell did to one figure.</summary>
 /// <param name="State">The two states before the spell.</param>
-public readonly record struct SpellHit(Member Target, int HpBefore, int HpAfter, bool Worked, MemberState State, UnitStatus Status);
+public readonly record struct SpellHit(Member Target, int HpBefore, int HpAfter, bool Worked, MemberState State, UnitStatus Status, bool Withstood);
 
 /// <summary>The spells 0 to 25 (0x0601911C and around it), and calling monsters.</summary>
 public static partial class Spells
@@ -43,7 +43,7 @@ public static partial class Spells
     static int DamageItemBonus(Battle battle, Member caster, Member target)
     {
         var wearer = battle.Fixes[Fixes.SpellDamageItem] ? caster : target;
-        return wearer.IsCommander ? battle.Tables.ItemEffect(wearer.Unit, DamageItems) : 0;
+        return wearer.IsCommander ? battle.Tables.WithItems(wearer.Unit, DamageItems, 0) : 0;
     }
 
     /// <summary>It is always the commander's class that counts, also when his monster casts.</summary>
@@ -75,8 +75,8 @@ public static partial class Spells
     {
         var u = target.Unit;
         int r = (u.Status & UnitStatus.Resist) != 0 ? 50 : 0;
-        r += target.IsCommander ? battle.Tables.ItemEffect(u, ResistanceItems) + u.Resistance
-            : battle.Tables.Class(target.Class, 11) + (u.Item2 == SoldierGuard ? 15 : 0);
+        r = target.IsCommander ? battle.Tables.WithItems(u, ResistanceItems, r) + u.Resistance
+            : r + battle.Tables.Class(target.Class, 11) + (u.Item2 == SoldierGuard ? 15 : 0);
         if ((u.Status & UnitStatus.Decline) != 0)
             r = Math.Max(0, r - 15);
         return Math.Min(100, r);
@@ -92,8 +92,9 @@ public static partial class Spells
     // ------------------------------------------------------------ one figure
 
     /// <summary>0x0601911C: the effect on one figure. Returns the experience it is worth; `fell` if it has no HP left.</summary>
-    static int Apply(Battle battle, int spell, Member caster, Member target, out bool fell)
+    static int Apply(Battle battle, int spell, Member caster, Member target, out bool fell, out bool withstood)
     {
+        withstood = false;
         int before = target.Hp;
         if (DoesDamage(spell))
         {
@@ -108,7 +109,7 @@ public static partial class Spells
         else if (spell is >= Heal1 and <= ForceHeal2)
             target.Hp = spell is Heal1 or ForceHeal1 ? Math.Min(10, before + 3) : 10;
         else
-            ChangeState(battle, spell, caster.Unit, target);
+            withstood = !ChangeState(battle, spell, caster.Unit, target);
         // 0x060182A8 looks only whether he has no HP now: one who fell long ago and is still in the tables counts once more
         bool again = before == 0 && DoesDamage(spell) && Resistance(battle, target) < 100
             && !(spell == Earthquake && battle.TroopType(target) == FlyerType);
@@ -118,16 +119,27 @@ public static partial class Spells
         return spell is >= Heal1 and <= ForceHeal2 && before != 10 ? 1 : 0;
     }
 
-    static void ChangeState(Battle battle, int spell, Unit caster, Member target)
+    /// <summary>False if the target could have been affected but withstood it.</summary>
+    static bool ChangeState(Battle battle, int spell, Unit caster, Member target)
     {
         var u = target.Unit;
         bool ghost = battle.TroopType(target) == GhostType;
+        bool isTried = spell switch
+        {
+            Sleep => !ghost && !target.Has(MemberState.Sleep),
+            Mute => CanCast(target) && !target.Has(MemberState.Mute),
+            Zone => (u.Status & UnitStatus.Zone) == 0,
+            Charm => !ghost,
+            _ => false,
+        };
+        if (isTried && !Lands(battle, caster, target))
+            return false;
         switch (spell)
         {
-            case Sleep when !ghost && !target.Has(MemberState.Sleep) && Lands(battle, caster, target):
+            case Sleep when isTried:
                 target.Set(MemberState.Sleep);
                 break;
-            case Mute when CanCast(target) && !target.Has(MemberState.Mute) && Lands(battle, caster, target):
+            case Mute when isTried:
                 target.Set(MemberState.Mute);
                 break;
             case Protection1 or Protection2 when (u.Status & (UnitStatus.Protection1 | UnitStatus.Protection2)) == 0:
@@ -136,7 +148,7 @@ public static partial class Spells
             case Attack1 or Attack2 when (u.Status & (UnitStatus.Attack1 | UnitStatus.Attack2)) == 0:
                 u.Status |= spell == Attack1 ? UnitStatus.Attack1 : UnitStatus.Attack2;
                 break;
-            case Zone when (u.Status & UnitStatus.Zone) == 0 && Lands(battle, caster, target):
+            case Zone when isTried:
                 u.Status |= UnitStatus.Zone;
                 break;
             case Resist:
@@ -151,10 +163,11 @@ public static partial class Spells
             case Again:
                 target.Set(MemberState.Acted, false);
                 break;
-            case Charm when !ghost && Lands(battle, caster, target):
+            case Charm when isTried:
                 Enchant(caster, u);
                 break;
         }
+        return true;
     }
 
     /// <summary>Only commanders and summoned monsters know spells.</summary>
@@ -182,7 +195,7 @@ public static partial class Spells
     public static int Range(Battle battle, int spell, Member caster)
     {
         int range = battle.Tables.Spell(spell).Range;
-        return range == 0 || !caster.IsCommander ? range : range + battle.Tables.ItemEffect(caster.Unit, RangeItems);
+        return range == 0 || !caster.IsCommander ? range : battle.Tables.WithItems(caster.Unit, RangeItems, range);
     }
 
     /// <summary>True for spells with an area that is laid anywhere, false for those that need a figure to aim at.</summary>
@@ -248,12 +261,12 @@ public static partial class Spells
         {
             int before = m.Hp;
             var states = (m.State, m.Unit.Status, m.Unit.Side);
-            int worth = Apply(battle, spell, caster, m, out bool fell);
+            int worth = Apply(battle, spell, caster, m, out bool fell, out bool withstood);
             if (spell == TurnUndead && fell)
                 battle.Cells.Leave(m);                      // 0x060185CC writes the same mark as a teleport
             exp = fell ? Math.Min(255, exp + worth) : exp + worth & 255;
             kills += fell ? 1 : 0;
-            hits.Add(new SpellHit(m, before, m.Hp, before != m.Hp || states != (m.State, m.Unit.Status, m.Unit.Side), states.State, states.Status));
+            hits.Add(new SpellHit(m, before, m.Hp, before != m.Hp || states != (m.State, m.Unit.Status, m.Unit.Side), states.State, states.Status, withstood));
         }
         if (spell == TurnUndead && !byPlayer)
         {
@@ -294,7 +307,7 @@ public static partial class Spells
     /// <summary>0x060193AC: cells to which a commander can send one of his side.</summary>
     public static IEnumerable<Cell> TeleportCells(Battle battle, Member caster, Unit sent)
     {
-        int range = battle.Tables.Spell(Teleport).Range + battle.Tables.ItemEffect(caster.Unit, RangeItems);
+        int range = battle.Tables.WithItems(caster.Unit, RangeItems, battle.Tables.Spell(Teleport).Range);
         int type = battle.TroopType(sent[0]);
         for (int y = 1; y < battle.Ground.Height - 1; y++)
             for (int x = 1; x < battle.Ground.Width - 1; x++)

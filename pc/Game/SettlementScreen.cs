@@ -9,7 +9,7 @@ public partial class SettlementScreen(Battle battle, Settlement settlement, Figu
     public SettlementScreen() : this(null!, null!, null!, null!) { }
 
     const int AlliesTop = 4, EnemiesTop = 22, Left = 6;
-    const int SavedForOneStep = 16, Counted = 0x16, Explosion = 19;
+    const int SavedForOneStep = 16, Counted = 21, Between = 31, Explosion = 19;
 
     /// <summary>What a line shows: soldiers alive, how many are counted so far and the lasting bonus.</summary>
     sealed class Row
@@ -63,8 +63,8 @@ public partial class SettlementScreen(Battle battle, Settlement settlement, Figu
     {
         await Lighten(1);
         Sounds.Music(Sounds.MusicSettled);
-        await Pictures(12);
-        await Over(16, t => Brightness = 1 - t / 2);
+        await Pictures(32);
+        Brightness = .5f;                                   // 0x06015090: at once
         foreach (var troops in settlement.Saved)
             await Count(troops);
         foreach (var unit in battle.Units.Where(u => u[0].Exists && (u.Status & UnitStatus.Vampire) == 0 && (u.HomeSide & 12) != 0))
@@ -94,18 +94,18 @@ public partial class SettlementScreen(Battle battle, Settlement settlement, Figu
             Sounds.Effect(full ? Sounds.Counted : Sounds.Decide);
             await Pictures(Counted);
         }
-        await Pictures(0x20);
+        await Pictures(Between);
     }
 
     /// <summary>0x0604A640, 0x0604A540: an enemy with his soldiers; the fallen explode and bring money.</summary>
     async Task Reckon(Unit unit)
     {
-        const int before = 12, after = 0x16;
+        const int before = 11, last = 3, after = 21;
         _enemy = unit;
         _gone.Clear();
         _marks.Clear();
         Sounds.Effect(Sounds.Decide);
-        await Pictures(0x20);
+        await Pictures(Between);
         var prizes = settlement.Prizes.Where(p => p.Member.Unit == unit).ToList();
         foreach (var p in prizes)
         {
@@ -113,9 +113,9 @@ public partial class SettlementScreen(Battle battle, Settlement settlement, Figu
             await Pictures(before);
             _money += p.Money;
             if (p.Member.IsCommander)
-                await Pictures(after);
+                await Pictures(last + after);          // until his explosion is over
         }
-        await Pictures(after);
+        await Pictures(last + after);
     }
 
     static int ColumnOf(Member m) => m.IsCommander ? 2 : 5 + 3 * m.Index;

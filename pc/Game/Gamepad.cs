@@ -6,13 +6,18 @@ namespace Langrisser.Game;
 /// Makes keys out of a gamepad's buttons, so that every screen understands it: A confirms, B takes back, X shows how far
 /// somebody walks or explains, Y shows where enemies strike, the right shoulder goes to the next unit, the right trigger
 /// hurries on, Start opens the menu, Back changes the view. The left stick is a second cross, the right one moves the map.
+/// It also repeats the directions that are held, of pad and keyboard alike: a line every ten pictures as in the original
+/// (0x0603EB94), whatever the computer's own keyboard settings are. Only the first pause is two pictures longer, so that a
+/// short push does not go two lines.
 /// </summary>
 public partial class Gamepad(Func<bool> onMap) : Node
 {
     public Gamepad() : this(() => false) { }
 
     const float Pressed = .55f, Released = .4f, Idle = .2f;
-    const double Before = .4, Between = .1;     // seconds until a held direction repeats, and from then on
+    const double Between = 10 * Pace.Picture, Before = Between + 2 * Pace.Picture;
+    /// <summary>Events of this device come from here.</summary>
+    const int Own = 77;
 
     static readonly Dictionary<JoyButton, Key> Buttons = new()
     {
@@ -46,6 +51,14 @@ public partial class Gamepad(Func<bool> onMap) : Node
     {
         switch (e)
         {
+            case InputEventKey { Device: not Own, Keycode: Key.Up or Key.Down or Key.Left or Key.Right or Key.W or Key.A or Key.S or Key.D } k:
+                if (k.Echo)
+                    GetViewport().SetInputAsHandled();
+                else if (k.Pressed)
+                    (_repeats, _wait) = (k.Keycode, Before);
+                else if (_repeats == k.Keycode)
+                    _repeats = null;
+                break;
             case InputEventJoypadButton b:
                 GetViewport().SetInputAsHandled();
                 if (b.ButtonIndex == JoyButton.Start)
@@ -100,12 +113,12 @@ public partial class Gamepad(Func<bool> onMap) : Node
 
     public override void _Process(double delta)
     {
-        if (_repeats is not { } key || (_wait -= delta) > 0)
+        if (_repeats is not { } key || !Pace.Due(Before - (_wait -= delta), Before))
             return;
-        _wait = Between;
+        _wait += Between;
         Send(key, true, echo: true);
     }
 
     static void Send(Key key, bool pressed, bool echo = false) =>
-        Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = pressed, Echo = echo });
+        Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = pressed, Echo = echo, Device = Own });
 }

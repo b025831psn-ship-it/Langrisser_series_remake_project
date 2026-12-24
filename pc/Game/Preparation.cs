@@ -96,12 +96,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
     async Task Fade(bool on, int speed)
     {
         stage.Curtain.Visible = true;
-        for (double t = 0, all = speed * 8 / 60.0; t < all; t += GetProcessDeltaTime())
-        {
-            stage.Curtain.Color = Colors.Black with { A = (float)(on ? t / all : 1 - t / all) };
-            await Pace.Frame(this);
-        }
-        stage.Curtain.Color = Colors.Black with { A = on ? 1 : 0 };
+        await Pace.Over(this, 8 * speed * Pace.Picture, t => stage.Curtain.Color = Colors.Black with { A = on ? t : 1 - t });
         stage.Curtain.Visible = on;
     }
 
@@ -160,12 +155,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
     async Task GoAcross(Action<float> move)
     {
         await Pictures(3);
-        for (double gone = 0; gone < Swing; gone += GetProcessDeltaTime() * 60)
-        {
-            move(Pace.Skipping ? Swing : (float)gone);
-            await Pace.Frame(this);
-        }
-        move(Swing);
+        await Pace.Over(this, Swing * Pace.Picture, t => move(t * Swing));
     }
 
     async Task SwingOver(int work)
@@ -206,9 +196,9 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         s.Number(u.Level, 4, 5 + Under);
         s.Gauge(u, t.ExpNeeded(u[0].Class), 5, 5 + Under);
         s.Signs(1, 6 + Under, Letters.Ink.Yellow, 1, 2);
-        s.Number(u.At + t.ItemEffect(u, 0), 4, 6 + Under);
+        s.Number(t.WithItems(u, 0, u.At), 4, 6 + Under);
         s.Signs(6, 6 + Under, Letters.Ink.Yellow, 3, 4);
-        s.Number(u.Df + t.ItemEffect(u, 1), 9, 6 + Under);
+        s.Number(t.WithItems(u, 1, u.Df), 9, 6 + Under);
         s.Signs(1, 7 + Under, Letters.Ink.Green, 5, 6);
         s.Number(u.Mp, 4, 7 + Under);
         s.Thing(u.Item1, 10, 6 + Under);
@@ -302,7 +292,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             }
             one.QueueFree();
             list.QueueFree();
-            await Pictures(9);
+            await Pictures(7);
         }
     }
 
@@ -368,7 +358,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         Shut();
         stage.Scene.MenuOpen = false;
         await director.CursorTo(new Cell(u[0].X, u[0].Y));
-        await Pictures(7);
+        await Pictures(6);
         stage.Scene.MenuOpen = true;
         return false;
     }
@@ -420,7 +410,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             }
             if (act is Act.Pick(var c) && !file.StartCells.Contains(c))
             {
-                await Pictures(7);
+                await Pictures(6);
                 if (Battle.At(c) is { } m)
                     await Describe(m);
                 else
@@ -454,7 +444,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             if (m.IsCommander)
                 ShowFlags();
             if (m.Alive)
-                await Pictures(m.IsCommander ? 9 : 6);
+                await Pictures(m.IsCommander ? 8 : 5);
         }
     }
 

@@ -330,7 +330,7 @@ public partial class Sheet(float column, float row, int across, int down, Action
     static readonly ImageTexture[] PageArrows = [Skin.PageArrow(back: true), Skin.PageArrow(back: false)];
     double _time;
 
-    /// <summary>0x06038A50: the small arrows of a list with several pages come and go every 18 pictures.</summary>
+    /// <summary>0x06038A50: the small arrows of a list with several pages come and go every 17 pictures.</summary>
     public void Arrows(int x)
     {
         if (_lines is not { Pages: > 1 } lines || !ArrowsShine)
@@ -342,7 +342,7 @@ public partial class Sheet(float column, float row, int across, int down, Action
             Arrow(1, x + .1f, down - 2);
     }
 
-    bool ArrowsShine => (int)(_time * 60 / 18) % 2 == 0;
+    bool ArrowsShine => (int)(_time * 60 / 17) % 2 == 0;
 
     public override void _Process(double delta)
     {

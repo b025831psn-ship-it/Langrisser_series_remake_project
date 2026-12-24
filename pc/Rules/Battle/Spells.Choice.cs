@@ -41,7 +41,7 @@ public static partial class Spells
         public void Try(int spell)
         {
             var row = battle.Tables.Spell(spell);
-            int range = row.Range == 0 ? 0 : row.Range + battle.Tables.ItemEffect(u, RangeItems);
+            int range = row.Range == 0 ? 0 : battle.Tables.WithItems(u, RangeItems, row.Range);
             if (HasRadius(row.Area))
                 TryArea(spell, row.For, range);
             else
