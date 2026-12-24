@@ -260,7 +260,8 @@ public partial class TheEnd(int ending) : WholeScreen("36")
         await Lighten(4);
         var reader = new Reader { AlsoCancel = true };
         AddChild(reader);
-        await reader.Done;
+        if (!Pace.Automatic)
+            await reader.Done;
         reader.QueueFree();
         await Darken(4);
     }

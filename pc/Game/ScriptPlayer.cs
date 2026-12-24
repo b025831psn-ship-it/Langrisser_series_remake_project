@@ -508,6 +508,8 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         const int strong = 200;
         var battle = flow.Battle;
         director.FightScenes = false;
+        foreach (var u in battle.Units.Where(u => u is { OnMap: true } && (u.Side & 12) == 0 && u[0].Alive))
+            (u.At, u.Df, u[0].Hp) = (strong, strong, 10);
         foreach (var u in battle.Units.Where(u => u is { Side: 1, OnMap: true }).ToList())
         {
             if (flow.Over || !TurnFlow.CanAct(u[0]))
@@ -515,7 +517,6 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
             await director.Play(flow.Select(u[0]));
             if (flow.Over || !TurnFlow.CanAct(u[0]))
                 continue;
-            u.At = strong;
             var enemies = battle.Units.Where(e => e.OnMap && (e.Side & 12) != 0 && e[0].Alive).ToList();
             var target = enemies.Count > 0 && random.Next(3) > 0 ? enemies[random.Next(enemies.Count)][0] : null;
             var place = target == null ? new Cell(random.Next(1, battle.Ground.Width - 1), random.Next(1, battle.Ground.Height - 1))
