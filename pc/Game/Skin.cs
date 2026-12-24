@@ -153,10 +153,10 @@ public static class Skin
     static readonly Dictionary<string, string> SmallFaces =
         System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Assets.File("portraits/small/small_faces.json")))!;
 
-    /// <summary>The small face that belongs to a portrait, in a silver frame; for the few without one the middle of the portrait.</summary>
+    /// <summary>The small face that belongs to a portrait, in a silver frame; for the few without one the face out of the portrait.</summary>
     public static void AddPortrait(Control to, string? name, Rect2 place)
     {
-        const int part = 176, above = 40, edge = 12;
+        const int part = 96, below = 64, edge = 12;       // from the lower edge: hair and helmets reach up differently
         if (name == null)
             return;
         Texture2D picture;
@@ -165,7 +165,7 @@ public static class Skin
         else
         {
             var whole = Assets.Texture($"portraits/{name}.png");
-            picture = new AtlasTexture { Atlas = whole, Region = new Rect2((whole.GetWidth() - part) / 2, above, part, part) };
+            picture = new AtlasTexture { Atlas = whole, Region = new Rect2((whole.GetWidth() - part) / 2, whole.GetHeight() - below - part, part, part) };
         }
         to.AddChild(new TextureRect
         {

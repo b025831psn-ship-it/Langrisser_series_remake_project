@@ -66,7 +66,10 @@ public partial class Main : Node
                     break;
                 var next = from ?? await NewGame();
                 if (from == null && FirstScenario is { } first)
+                {
                     next.Save.Scenario = first;
+                    BeforeScenario?.Invoke(next.Save);
+                }
                 while (next != null)
                     next = await PlayScenario(next) ?? (Again?.Invoke() == true ? next : null);
             }
@@ -245,6 +248,8 @@ public partial class Main : Node
     /// <summary>For checks: the start of the random numbers, and somebody who gives the orders instead of the player.</summary>
     internal int? Seed { get; set; }
     internal Action? BeforeStory { get; set; }
+    /// <summary>For checks: what the heroes bring into a scenario played on its own.</summary>
+    internal Action<SaveData>? BeforeScenario { get; set; }
     /// <summary>Whether a scenario that has led to nothing begins again.</summary>
     internal Func<bool>? Again { get; set; }
     internal Func<Director, TurnFlow, Task>? Autopilot { get; set; }

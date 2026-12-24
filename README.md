@@ -41,3 +41,4 @@ python3 tools/pcpack.py OUT.zip 1                   # 윈도우용으로 묶기.
 - 규칙은 일어난 일을 `Show` 기록으로 차례로 내보내고, `Director`가 화면과 소리로 옮깁니다. `PlayerTurn`은 플레이어의 명령을 받습니다.
 - `-- --script "start; cell 20,32; shot a.png; quit"`로 사람 없이 조작하고 화면을 저장할 수 있습니다. `auto 3 FOLDER`는 시나리오를 끝까지 진행합니다. 명령 목록은 `ScriptPlayer.cs`에 있습니다. 자동 진행에서는 영상을 건너뛰며, 뒤에 `--movies`를 붙이면 보여 줍니다. 그래픽 카드가 없으면 뒤에 `--plain`을 붙여 화질을 낮춥니다.
 - 버그 찾기: `dotnet run -c Release --project pc/Rules.Fuzz -- 2000`은 화면 없이 무작위 게임을 2,000판 하고 규칙이 깨진 곳을 적습니다. `godot --headless --path pc/Game res://monkey.tscn -- --plain 번호 4000`은 실제 게임에서 마우스와 키보드를 4,000번 마구 누르고, 이상하면 `PROBLEM` 줄을 적습니다. 번호가 같으면 거의 같은 순서로 누릅니다.
+- 시나리오를 화면에서 끝까지 자동으로 돌리기: `dotnet build -p:Optimize=true pc/Game` 뒤에 `tools/tour.sh 결과폴더 "2 3 4" "1 2"`는 2, 3, 4번 시나리오를 번호 1과 2로 한 판씩 하고, 새로 나온 장면마다 사진을 찍어 아홉 장씩 `sheet*.jpg`로 모읍니다. 멈춤, 오류, 그림이 없는 연출이 있거나 이기지 못한 판에는 `!`가 붙습니다. xvfb와 Python(Pillow)이 필요합니다.

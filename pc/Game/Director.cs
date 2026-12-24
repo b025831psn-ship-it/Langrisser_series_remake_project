@@ -48,9 +48,12 @@ public partial class Director(Theatre stage) : Node
     /// <summary>Records without a picture yet, for checks.</summary>
     public static HashSet<string> Missing { get; } = [];
 
+    /// <summary>For checks: told of every record before (false) and after (true) it is shown.</summary>
+    internal static Func<Director, Show, bool, Task>? Watched { get; set; }
+
     Battle Battle => stage.Scene.Battle;
     MapScene Scene => stage.Scene;
-    Texts Texts => stage.Texts;
+    internal Texts Texts => stage.Texts;
 
     public async Task Play(IEnumerable<Show> shows)
     {
@@ -60,7 +63,11 @@ public partial class Director(Theatre stage) : Node
                 Scene.Story = story;
             if (show is not (Say or AskOfThree))
                 stage.Talk.Close();
+            if (Watched is { } watched)
+                await watched(this, show, false);
             await Play(show);
+            if (Watched is { } after)
+                await after(this, show, true);
         }
         stage.Talk.Close();
         Sounds.Louder();
@@ -687,7 +694,7 @@ public partial class Director(Theatre stage) : Node
     {
         const int intoClass = 74;
         await GoTo(new Cell(q.Unit[0].X, q.Unit[0].Y), Comfort, rest: 0);
-        if (Pace.Automatic)
+        if (Pace.Automatic && !Pace.Held)
         {
             q.Answer = Windows.Automatic?.Invoke("", [.. q.Classes.Select(c => new Choice(Texts.Class(c)))]) ?? 0;
             return;
@@ -728,7 +735,7 @@ public partial class Director(Theatre stage) : Node
 
     async Task AskDiscard(AskDiscard q)
     {
-        if (Pace.Automatic)
+        if (Pace.Automatic && !Pace.Held)
         {
             q.Answer = 0;
             return;
