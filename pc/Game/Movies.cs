@@ -92,7 +92,7 @@ public partial class Movies : CanvasLayer
         var middle = new AspectRatioContainer { Ratio = Shape };
         middle.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         back.AddChild(middle);
-        var player = new VideoStreamPlayer { Stream = new VideoStreamTheora { File = PathOf(number) }, Expand = true };
+        var player = new VideoStreamPlayer { Stream = new VideoStreamTheora { File = PathOf(number) }, Expand = true, TextureFilter = CanvasItem.TextureFilterEnum.Nearest };  // the movies are in dots
         player.Finished += () => _done.TrySetResult(false);
         middle.AddChild(player);
         _words.HorizontalAlignment = HorizontalAlignment.Center;
