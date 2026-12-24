@@ -93,9 +93,12 @@ sealed class GameRecord
         foreach (var u in battle.Units.Where(u => u[0].Exists && (u.Side == 1 || seed % 8 == 7 && u.Side == 3)))
             (u.At, u.Df) = (Math.Min(99, u.At + gift), Math.Min(99, u.Df + gift));
         MakeRareThingsLikely(battle, seed, random);
+        var wish = seed >= FirstWish && file.Events.Conditions is { Count: > 0 } all ? all[(seed - FirstWish) % all.Count] : null;
+        if (wish != null)
+            WishFor(battle, wish, random);
         var game = new GameRecord(battle, random.Next);
         game.Lines.AddRange([before, created, "start " + State(battle)]);
-        var plan = new GamePlan(game, random);
+        var plan = new GamePlan(game, random, wish);
         game.Show(ScenarioStart.Begin(game._events).Concat(game._flow.BeginTurn()));
         while (!game._flow.Over && battle.Save.Turn < MostTurns)
             plan.Turn();
@@ -163,6 +166,77 @@ sealed class GameRecord
                 (u.At, u.Df) = (random.Next(60), random.Next(60));
             if (u.Side != 1 && random.Next(100) < weak / 3)
                 u.AiBits &= ~0x80;
+        }
+    }
+
+    /// <summary>From this seed on every game is set up for one of the scenario's conditions: 3000 the first, 3001 the second...</summary>
+    const int FirstWish = 3000;
+
+    /// <summary>Puts those together whom an event is about, and lets the player last long enough to see it.</summary>
+    static void WishFor(Battle battle, EventCondition wish, Random random)
+    {
+        const int anybody = 255, noAttack = 0x10, charge = 1;
+        foreach (var u in battle.Units.Where(u => u[0].Exists && u.Side == 1))
+            (u.At, u.Df) = (Math.Max(u.At, 60), Math.Max(u.Df, 60));
+        var v = wish.Values;
+        var players = battle.Units.Where(u => u.OnMap && u.Side == 1).ToList();
+        if (players.Count == 0)
+            return;
+        Unit Player() => players[random.Next(players.Count)];
+        Unit? Who(int id) => id == anybody ? Player() : battle.Find(id) is { OnMap: true } u ? u : null;
+        void Meet(Unit? a, Unit? b)
+        {
+            if (a == null || b == null || a == b)
+                return;
+            var (goes, stays) = b.Side == 1 && random.Next(4) > 0 ? (a, b) : (b, a);
+            SetNear(battle, goes, Combat.Of(stays[0]), random);
+            foreach (var u in new[] { a, b }.Where(u => u.Side != 1))
+            {
+                (u.Df, u[0].Hp) = (Math.Max(u.Df, 40), 10);
+                if (random.Next(2) == 0)
+                    (u.AiBits, u.Order) = (u.AiBits & ~noAttack, charge);
+            }
+        }
+        switch (wish.Table)
+        {
+            case ConditionTable.BeforeFight:
+                Meet(Who(v[1]), Who(v[3]));
+                break;
+            case ConditionTable.AfterFight when v[1] == anybody:
+                Meet(Who(v[2]), Who(v[4]));
+                break;
+            case ConditionTable.AfterFight:
+                foreach (var u in v.Skip(2).Where(id => id != 0).Select(id => battle.Find(id)).OfType<Unit>())
+                {
+                    (u.Df, u[0].Hp) = (0, 1);
+                    if (u.OnMap)
+                        SetNear(battle, u, Combat.Of(u.Side == 1 && battle.Units.FirstOrDefault(e => e.OnMap && (e.Side & 12) != 0) is { } enemy ? enemy[0] : Player()[0]), random);
+                }
+                break;
+            case ConditionTable.Place when v[2] != 0:
+                Meet(Who(v[1]), Who(v[2]));
+                break;
+            case ConditionTable.Place:
+                var goes = v[1] is 0xF0 or 0xF1 ? Player() : v[1] >= 0xF2 ? battle.Units.FirstOrDefault(e => e.OnMap && (e.Side & 12) != 0) : Who(v[1]);
+                if (goes != null)
+                    SetNear(battle, goes, new Cell((v[4] + v[6]) / 2, (v[5] + v[7]) / 2), random);
+                break;
+        }
+    }
+
+    /// <summary>A commander, and sometimes his troops, on free ground beside a cell.</summary>
+    static void SetNear(Battle battle, Unit u, Cell to, Random random)
+    {
+        bool all = random.Next(2) == 0;
+        foreach (var m in u.All.Where(m => m.Alive && (all || m.IsCommander)))
+        {
+            var taken = battle.Units.Where(x => x.OnMap).SelectMany(x => x.All).Where(x => x.Alive && x != m).Select(Combat.Of).ToHashSet();
+            int type = battle.TroopType(m);
+            var free = Enumerable.Range(0, battle.Ground.Width * battle.Ground.Height).Select(i => new Cell(i % battle.Ground.Width, i / battle.Ground.Width))
+                .Where(c => c != to && Movement.Playable(battle, c) && !taken.Contains(c) && battle.Tables.MoveCost(type, battle.Ground.TerrainAt(c)) > 0)
+                .OrderBy(c => c.Distance(to)).FirstOrDefault();
+            if (free != default)
+                TurnFlow.Put(m, free);
         }
     }
 
@@ -356,14 +430,15 @@ sealed class GameRecord
 }
 
 /// <summary>Orders for the player's side. Every unit has an aim drawn at the start, so that many games see many events.</summary>
-sealed class GamePlan(GameRecord game, Random random)
+/// <param name="wish">what the player tries to bring about</param>
+sealed class GamePlan(GameRecord game, Random random, EventCondition? wish = null)
 {
     readonly Battle _battle = game.Flow.Battle;
     readonly Dictionary<Unit, Cell?> _places = [];
     readonly Dictionary<Unit, int> _aims = [];
     /// <summary>0: hardly anybody moves, 1: only the commanders fight, 2: everybody.</summary>
-    readonly int _spirit = random.Next(6) switch { 0 => 0, 1 => 1, _ => 2 };
-    readonly int _restless = random.Next(3) * 10;
+    readonly int _spirit = wish != null ? 2 : random.Next(6) switch { 0 => 0, 1 => 1, _ => 2 };
+    readonly int _restless = wish != null ? 0 : random.Next(3) * 10;
 
     /// <summary>The areas in which something happens when somebody steps into them.</summary>
     readonly IReadOnlyList<EventCondition> _areas = [.. game.Flow.Events.Scenario.Events.Conditions.Where(c => c.Table == ConditionTable.Place)];
@@ -381,6 +456,8 @@ sealed class GamePlan(GameRecord game, Random random)
     {
         if (random.Next(40) == 0)
             return ["none"];
+        if (Wished(m) is { } wished)
+            return wished;
         if (m.IsCommander && (m.Hp < random.Next(8) || m.Unit.Mp < m.Unit.MaxMp && random.Next(4) == 0))
             return ["rest"];
         if (m.IsCommander && random.Next(3) == 0 && Summon(m) is { } summon)
@@ -403,6 +480,41 @@ sealed class GamePlan(GameRecord game, Random random)
             return Move(new Cell(m.X, m.Y));
         var far = Distances(m, to);
         return Move(cells.MinBy(c => far.GetValueOrDefault(c, 9999) * 100 + c.Distance(to)));
+    }
+
+    /// <summary>The order that brings about the event this game is for, if the figure can do something about it.</summary>
+    string[]? Wished(Member m)
+    {
+        const int anybody = 255;
+        if (wish == null || random.Next(8) == 0)
+            return null;
+        var v = wish.Values;
+        bool Is(int id, Unit u) => id == anybody || u.Id == id;
+        var cells = Movement.Range(_battle, m).Cells.ToList();
+        string[]? Strike(Func<Unit, bool> whom)
+        {
+            var hits = cells.SelectMany(c => Combat.Targets(_battle, m, c).Where(t => whom(t.Unit)).Select(t => (c, t))).ToList();
+            if (hits.Count > 0)
+            {
+                var (c, t) = hits.MaxBy(h => h.t.IsCommander ? 1 : 0);
+                return ["attack", $"{c.X}", $"{c.Y}", $"{t.Unit.Slot}", $"{t.Index}"];
+            }
+            return _battle.Units.FirstOrDefault(u => u.OnMap && u != m.Unit && whom(u)) is { } far ? To(Combat.Of(far[0])) : null;
+        }
+        string[] To(Cell goal)
+        {
+            var far = Distances(m, goal);
+            return Move(cells.MinBy(c => far.GetValueOrDefault(c, 9999) * 100 + c.Distance(goal)));
+        }
+        return wish.Table switch
+        {
+            ConditionTable.BeforeFight when Is(v[1], m.Unit) => Strike(u => v[3] != anybody && Is(v[3], u)),
+            ConditionTable.AfterFight when v[1] == anybody && Is(v[2], m.Unit) => Strike(u => v[4] != anybody && Is(v[4], u)),
+            ConditionTable.AfterFight when v[1] != anybody => Strike(u => v.AsSpan(2).Contains((byte)u.Id) && (u.Side & 12) != 0),
+            ConditionTable.Place when v[2] != 0 && Is(v[1], m.Unit) && _battle.Find(v[2]) is { OnMap: true } other => To(Combat.Of(other[0])),
+            ConditionTable.Place when v[2] == 0 && m.IsCommander && (v[1] is 0xF0 or 0xF1 || Is(v[1], m.Unit)) => To(new Cell((v[4] + v[6]) / 2, (v[5] + v[7]) / 2)),
+            _ => null,
+        };
     }
 
     string[]? Summon(Member m)
