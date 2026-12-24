@@ -2,7 +2,7 @@ using Godot;
 
 namespace Langrisser.Game;
 
-/// <summary>One of the two framed faces of an <see cref="Entrance"/>: it rushes in, strikes the other one and is drawn into the point where they met.</summary>
+/// <summary>One of the two framed faces of an <see cref="Entrance"/>: it comes in, faces the other one, strikes it and is drawn into the point where they met.</summary>
 public partial class EntranceFace(string? name, bool right) : Node2D
 {
     public EntranceFace() : this(null, false) { }
@@ -10,6 +10,21 @@ public partial class EntranceFace(string? name, bool right) : Node2D
     /// <summary>The small face four times as large, and its frame.</summary>
     const int Edge = 96 * 4 + 24, Ghosts = 4;
     const float GhostTime = .018f, Recoil = 40, Sunk = .2f;
+    /// <summary>How far from the middle they face each other, how far they creep nearer meanwhile, how far they draw back: parts of the screen's width.</summary>
+    const float Outside = .55f, Facing = .085f, Creep = .015f, Back = .05f;
+
+    /// <summary>The way from the middle before they meet.</summary>
+    static float Way(float t)
+    {
+        if (t < Entrance.Arrived)
+            return Mathf.Lerp(Facing, Outside, Mathf.Pow(1 - Mathf.Max(t, 0) / Entrance.Arrived, 2));
+        if (t < Entrance.BackFrom)
+            return Facing - Creep * (t - Entrance.Arrived) / (Entrance.BackFrom - Entrance.Arrived);
+        const float far = Facing - Creep + Back;
+        if (t < Entrance.ChargeFrom)
+            return Mathf.Lerp(far, Facing - Creep, Mathf.Pow(1 - (t - Entrance.BackFrom) / (Entrance.ChargeFrom - Entrance.BackFrom), 2));
+        return far * (1 - Mathf.Pow(Mathf.Min(1, (t - Entrance.ChargeFrom) / (Entrance.Impact - Entrance.ChargeFrom)), 2));
+    }
 
     readonly Node2D[] _pictures = new Node2D[Ghosts];
 
@@ -33,8 +48,7 @@ public partial class EntranceFace(string? name, bool right) : Node2D
         sunk *= sunk;
         for (int i = 0; i < Ghosts; i++)
         {
-            float outside = Mathf.Clamp(1 - (time - i * GhostTime) / Entrance.Impact, 0, 1);
-            float x = after < 0 ? (1 - Mathf.Pow(1 - outside, 2)) * across * .55f
+            float x = after < 0 ? Way(time - i * GhostTime) * across
                 : Recoil * Mathf.Exp(-after * 11) * Mathf.Abs(Mathf.Sin(Mathf.Max(0, after - Entrance.Stop) * 21));
             var picture = _pictures[i];
             picture.Position = (point + new Vector2(way * (x + Edge / 2), 0)).Lerp(point, sunk);
