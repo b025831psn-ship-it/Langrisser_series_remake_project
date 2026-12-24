@@ -246,6 +246,7 @@ public sealed partial class ScenarioEvents
         State.Acting = caster?[0];
         if (caster == null)
             return [];
+        Battle.CommanderTakesOver = true;
         var target = Battle.Find(c[2]) ?? caster;
         State.Target = target[0];
         if (kind == TeleportKind.Vanish)
