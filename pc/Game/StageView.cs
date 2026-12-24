@@ -481,8 +481,8 @@ public partial class StageView : Node3D, IMapView
         float h = _info.HeightAt(cell);
         return new Vector3(cell.X, h, cell.Y + h);
     }
-    /// <summary>In the world, not in cells: figures are not stretched with the ground.</summary>
-    Vector3 Feet(Vector2 cell) => (Corner(cell) + new Vector3(.5f, 0, _info.Map == 1 ? .8f : .6f)) * new Vector3(1, Stretch, Stretch);
+    /// <summary>In the world, not in cells: figures are not stretched with the ground. They stand so near the lower edge that the cursor frames them.</summary>
+    Vector3 Feet(Vector2 cell) => (Corner(cell) + new Vector3(.5f, 0, .8f)) * new Vector3(1, Stretch, Stretch);
 
     void PaintLayers()
     {
