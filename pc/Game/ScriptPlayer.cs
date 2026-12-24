@@ -109,6 +109,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "play": PlayRecords(rest); break;
                 case "event": PlayCommands(rest); break;
                 case "ending": ShowEnding(); break;
+                case "demo": ShowDemo(); break;
                 case "last": ShowLastPages((int)n[0], n.Length > 1 ? (int)n[1] : 0); break;
                 case "movie": ShowMovie((int)n[0]); break;
                 case "finale": ShowFinale((int)n[0], [.. n.Skip(1).Select(f => (int)f)]); break;
@@ -190,6 +191,12 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         AddChild(director);
         await director.Play(RecordsOf(name, game.Flow!.Battle));
         director.QueueFree();
+    }
+
+    /// <summary>The seven fights that the title shows to who waits.</summary>
+    async void ShowDemo()
+    {
+        await Demo.Play(game.Screen, GameTables.Load(Assets.Original));
     }
 
     async void PlayCommands(string bytes)
