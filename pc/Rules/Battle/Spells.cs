@@ -4,7 +4,8 @@ namespace Langrisser.Rules;
 public readonly record struct Casting(int Spell, Cell At);
 
 /// <summary>What a spell did to one figure.</summary>
-public readonly record struct SpellHit(Member Target, int HpBefore, int HpAfter, bool Worked);
+/// <param name="State">The two states before the spell.</param>
+public readonly record struct SpellHit(Member Target, int HpBefore, int HpAfter, bool Worked, MemberState State, UnitStatus Status);
 
 /// <summary>The spells 0 to 25 (0x0601911C and around it), and calling monsters.</summary>
 public static partial class Spells
@@ -108,7 +109,10 @@ public static partial class Spells
             target.Hp = spell is Heal1 or ForceHeal1 ? Math.Min(10, before + 3) : 10;
         else
             ChangeState(battle, spell, caster.Unit, target);
-        fell = before > 0 && target.Hp == 0;
+        // 0x060182A8 looks only whether he has no HP now: one who fell long ago and is still in the tables counts once more
+        bool again = before == 0 && DoesDamage(spell) && Resistance(battle, target) < 100
+            && !(spell == Earthquake && battle.TroopType(target) == FlyerType);
+        fell = target.Hp == 0 && (before > 0 || again);
         if (fell)
             return battle.Tables.Class(target.Class, 15);
         return spell is >= Heal1 and <= ForceHeal2 && before != 10 ? 1 : 0;
@@ -191,23 +195,30 @@ public static partial class Spells
     public static List<Member> Reached(Battle battle, int spell, Member caster, Cell at)
     {
         var row = battle.Tables.Spell(spell);
-        var hit = HasRadius(row.Area) ? WithinRadius(battle, at, Radius(battle, spell, caster)) : Aimed(battle, row.Area, caster, at);
+        battle.Cells.Follow();
+        var marked = HasRadius(row.Area) ? WithinRadius(battle, at, Radius(battle, spell, caster)) : Aimed(battle, row.Area, caster, at);
         bool forFriends = row.For == 0;
-        return hit.Where(m => m.Unit.AlliedWith(caster.Unit) == forFriends
-                && !(row.For == 1 && Ai.Leader(battle, m.Unit) != null) && Movement.Playable(battle, Combat.Of(m)))
-            .OrderByDescending(m => m.Y * battle.Ground.Width + m.X).ToList();
+        // 0x06019214 goes over the marked cells and asks the tables who is there: a mark left behind counts like the figure
+        return marked.OrderByDescending(c => c.Y).ThenByDescending(c => c.X).Select(battle.Cells.Found).OfType<Member>()
+            .Where(m => m.Unit.AlliedWith(caster.Unit) == forFriends && !(row.For == 1 && Ai.Leader(battle, m.Unit) != null)).ToList();
     }
 
-    static IEnumerable<Member> WithinRadius(Battle battle, Cell at, int radius) =>
-        battle.Units.Where(u => u.OnMap).SelectMany(u => u.All).Where(m => m.Alive && Combat.Of(m).Distance(at) <= radius);
-
-    static IEnumerable<Member> Aimed(Battle battle, int kind, Member caster, Cell at)
+    static IEnumerable<Cell> WithinRadius(Battle battle, Cell at, int radius)
     {
-        if (battle.At(at) is not { } m || m.Unit.AlliedWith(caster.Unit) != kind is OwnCommander or OwnUnit)
+        for (int y = Math.Max(1, at.Y - radius); y <= Math.Min(battle.Ground.Height - 2, at.Y + radius); y++)
+            for (int x = Math.Max(1, at.X - radius); x <= Math.Min(battle.Ground.Width - 2, at.X + radius); x++)
+                if (new Cell(x, y).Distance(at) <= radius)
+                    yield return new Cell(x, y);
+    }
+
+    /// <summary>0x06017D04: the cells of whoever is aimed at.</summary>
+    static IEnumerable<Cell> Aimed(Battle battle, int kind, Member caster, Cell at)
+    {
+        if (battle.Cells.Found(at) is not { } m || m.Unit.AlliedWith(caster.Unit) != kind is OwnCommander or OwnUnit)
             return [];
         if (kind is OwnCommander or EnemyCommander && !m.IsCommander || kind == EnemyCaster && !CanCast(m))
             return [];
-        return kind is OwnUnit or EnemyUnit ? m.Unit.All.Where(x => x.Alive) : [m];
+        return (kind is OwnUnit or EnemyUnit ? m.Unit.All.Where(x => x.Alive) : [m]).Select(Combat.Of).Distinct();
     }
 
     // ------------------------------------------------------------ the whole cast
@@ -244,7 +255,7 @@ public static partial class Spells
                 battle.Cells.Leave(m);                      // 0x060185CC writes the same mark as a teleport
             exp = fell ? Math.Min(255, exp + worth) : exp + worth & 255;
             kills += fell ? 1 : 0;
-            hits.Add(new SpellHit(m, before, m.Hp, before != m.Hp || states != (m.State, m.Unit.Status, m.Unit.Side)));
+            hits.Add(new SpellHit(m, before, m.Hp, before != m.Hp || states != (m.State, m.Unit.Status, m.Unit.Side), states.State, states.Status));
         }
         if (spell == TurnUndead && !byPlayer)
         {

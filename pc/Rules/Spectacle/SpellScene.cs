@@ -15,6 +15,7 @@ public sealed record ScenePicture(int X, int Y, Motion? Motion, SpellPicture Spe
 /// </summary>
 public sealed class SpellScene
 {
+    const int StreaksTo = 0x120;
     const int Goal = 0x94, WayIn = 0xB8, Speed = 8, Rest = 30, HighestOfFlyers = 72;
     /// <summary>The bolts of the magic arrow fly out of the picture at this height.</summary>
     const int BoltGoalX = 320, BoltGoalY = 60;
@@ -22,10 +23,11 @@ public sealed class SpellScene
     readonly SpellShow _show;
     readonly Rng _rng;
     readonly bool _flies, _arrow;
-    readonly int _strikes, _z, _height;
+    readonly int _goal, _strikes, _z, _height;
     int _x, _y;
 
-    public SpellScene(Battle battle, int spell, Member caster, Rng rng)
+    /// <param name="target">Only for the teleport: whoever is sent stands at the right, unless it is the caster.</param>
+    public SpellScene(Battle battle, int spell, Member caster, Member? target, Rng rng)
     {
         var data = new FightData(battle.Tables);
         int terrain = battle.Ground.TerrainAt(new Cell(caster.X, caster.Y));
@@ -35,15 +37,34 @@ public sealed class SpellScene
         _rng = rng;
         _arrow = spell == Spells.MagicArrow;
         _strikes = caster.Hp / 2 + 5;
-        _z = data.Place(Fight.FirstPlaceOf(caster.Class, 0, Stage)).Z;
+        var place = data.Place(Fight.FirstPlaceOf(caster.Class, 0, Stage));
+        (_goal, _z) = (Goal, place.Z);
+        if (spell == Spells.Teleport)
+        {
+            _goal = place.X - (Stage.LeftMirrored ? 16 : 0);
+            if (target != null && target != caster)
+                Other = PlaceOf(battle, data, target);
+        }
         _height = figure.Height;
-        (_x, _y) = (Goal - WayIn, GoalY);
-        _show = new SpellShow(battle, spell, caster, Goal - _z / 2, GoalY - _z, rng);
+        (_x, _y) = (_goal - WayIn, GoalY);
+        var goal = Other is { } o ? (StreaksTo, o.Y) : ((int, int)?)null;
+        _show = new SpellShow(battle, spell, caster, _goal - _z / 2, GoalY - _z, data.MountOf(caster.Class) != null, goal, rng);
     }
 
     public Stage Stage { get; }
 
-    int GoalY => _flies ? Math.Min(Stage.GroundAt(Goal), HighestOfFlyers) : Stage.GroundAt(Goal);
+    /// <summary>Where the feet of the one who is teleported are on the picture.</summary>
+    public (int X, int Y)? Other { get; }
+
+    (int, int) PlaceOf(Battle battle, FightData data, Member m)
+    {
+        var (x, z) = data.Place(Fight.FirstPlaceOf(m.Class, 1, Stage));
+        x = (Stage.RightMirrored ? 0x158 : 0x160) - x;
+        int ground = Stage.GroundAt(x);
+        return (x + Stage.Slant(z, Stage.RightMirrored), (battle.Tables.Class(m.Class, 1) != 0 ? Math.Min(ground, HighestOfFlyers) : ground) - z);
+    }
+
+    int GoalY => _flies ? Math.Min(Stage.GroundAt(_goal), HighestOfFlyers) : Stage.GroundAt(_goal);
 
     public IEnumerable<ScenePicture> Play()
     {
@@ -76,7 +97,7 @@ public sealed class SpellScene
     bool Walk()
     {
         bool moved = false;
-        for (int i = 0; i < Speed && _x != Goal; i++)
+        for (int i = 0; i < Speed && _x != _goal; i++)
         {
             moved = true;
             int ground = Stage.GroundAt(_x);

@@ -19,6 +19,7 @@ sealed class GameRecord
     readonly ScenarioEvents _events;
     readonly TurnFlow _flow;
     readonly Func<int, int> _answer;
+    bool _computers;
 
     public List<string> Lines { get; } = [];
     public TurnFlow Flow => _flow;
@@ -98,7 +99,9 @@ sealed class GameRecord
         foreach (var u in battle.Units.Where(u => u[0].Exists && (u.Side == 1 || seed % 8 == 7 && u.Side == 3)))
             (u.At, u.Df) = (Math.Min(99, u.At + gift), Math.Min(99, u.Df + gift));
         MakeRareThingsLikely(battle, seed, random);
-        var wish = seed >= FirstWish && file.Events.Conditions is { Count: > 0 } all ? all[(seed - FirstWish) % all.Count] : null;
+        if (seed >= Champions)
+            MakeChampions(battle, seed);
+        var wish = seed is >= FirstWish and < Champions && file.Events.Conditions is { Count: > 0 } all ? all[(seed - FirstWish) % all.Count] : null;
         if (wish != null && attempt < mostAttempts)
             WishFor(battle, wish, random);
         if (seed is >= Unbeaten and < FirstWish)
@@ -114,7 +117,7 @@ sealed class GameRecord
                     (u.Df, m.Hp) = (0, Math.Min(m.Hp, 1));
         var game = new GameRecord(battle, random.Next);
         game.Lines.AddRange([before, created, "start " + State(battle)]);
-        var plan = new GamePlan(game, random, hunts, wish);
+        var plan = new GamePlan(game, random, hunts, wish, careful: seed >= Champions, explorer: seed >= Champions && seed % 8 is (1 or 5 or 6));
         game.Show(ScenarioStart.Begin(game._events).Concat(game._flow.BeginTurn()));
         // a story that walks people to cells taken by the wish would set two on one cell, which no real game does
         if (wish != null && attempt < mostAttempts
@@ -187,6 +190,27 @@ sealed class GameRecord
             if (u.Side != 1 && random.Next(100) < weak / 3)
                 u.AiBits &= ~0x80;
         }
+    }
+
+    /// <summary>From this seed on the player's side nearly always wins, so that the ends of the stories are seen.</summary>
+    const int Champions = 10000;
+
+    static void MakeChampions(Battle battle, int seed)
+    {
+        foreach (var u in battle.Units.Where(u => u[0].Exists))
+            if ((u.Side & 3) != 0)
+            {
+                (u.At, u.Df) = (99, 99);
+                if (u.Side == 1)
+                    u.Bytes[85] = (byte)(u.Bytes[85] + 2 * (seed % 5));       // walks farther
+            }
+            else if (seed % 8 == 5)
+                foreach (var m in u.All.Where(m => m.Exists))
+                    (u.At, u.Df, m.Hp) = (0, 0, 1);
+            else if (seed % 8 >= 4)
+                (u.At, u.Df, u.Order) = (0, 0, seed % 8 == 7 ? 2 : u.Order);       // his troops only defend
+            else if (seed % 3 != 0)
+                (u.At, u.Df) = (u.At / 2, u.Df / (1 + seed % 3));
     }
 
     /// <summary>From this seed on every game is set up for one of the scenario's conditions: 3000 the first, 3001 the second...</summary>
@@ -301,6 +325,7 @@ sealed class GameRecord
     {
         WriteState();
         Lines.Add("> end");
+        _computers = true;
         Show(_flow.EndTurn());
     }
 
@@ -399,12 +424,13 @@ sealed class GameRecord
                 q.Answer = 0;
                 break;
             case PhaseBanner b:
+                _computers &= b.Phase != Phase.Player;
                 Lines.Add($"phase {(int)b.Phase} {b.Turn}");
                 break;
             case Walk w:
                 Walked(w.Member, w.From, w.Way);
                 break;
-            case LookAt l when l.Unit.Side != 1:        // a unit of the computer begins
+            case LookAt l when _computers && l.Unit.Side != 1:      // a unit of the computer begins; not a charmed hero as the player's turn starts
                 WriteMarks(l.Unit);
                 break;
             case Marched w:
@@ -451,7 +477,7 @@ sealed class GameRecord
 
 /// <summary>Orders for the player's side. Every unit has an aim drawn at the start, so that many games see many events.</summary>
 /// <param name="wish">what the player tries to bring about</param>
-sealed class GamePlan(GameRecord game, Random random, bool hunts, EventCondition? wish)
+sealed class GamePlan(GameRecord game, Random random, bool hunts, EventCondition? wish, bool careful, bool explorer)
 {
     readonly Battle _battle = game.Flow.Battle;
     readonly Dictionary<Unit, Cell?> _places = [];
@@ -484,6 +510,8 @@ sealed class GamePlan(GameRecord game, Random random, bool hunts, EventCondition
     {
         if (random.Next(40) == 0)
             return ["none"];
+        if (careful && m.IsCommander && m.Hp < 9)
+            return ["rest"];
         if (Wished(m) is { } wished)
             return wished;
         if (!hunts && m.IsCommander && (m.Hp < random.Next(8) || m.Unit.Mp < m.Unit.MaxMp && random.Next(4) == 0))
@@ -611,7 +639,9 @@ sealed class GamePlan(GameRecord game, Random random, bool hunts, EventCondition
     {
         if (_areas.Count == 0)
             return null;
-        var v = _areas[random.Next(_areas.Count)].Values;       // flag, who, partner, distance, x1, y1, x2, y2
+        var single = _areas.Where(a => a.Values[4] == a.Values[6] && a.Values[5] == a.Values[7]).ToList();     // something is hidden
+        var from = explorer && m.IsCommander && single.Count > 0 ? single : _areas;
+        var v = from[random.Next(from.Count)].Values;           // flag, who, partner, distance, x1, y1, x2, y2
         if (v[6] < v[4] || v[7] < v[5])
             return null;
         var c = new Cell(random.Next(v[4], v[6] + 1), random.Next(v[5], v[7] + 1));

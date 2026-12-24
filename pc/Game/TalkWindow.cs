@@ -44,6 +44,10 @@ public partial class TalkWindow : Control
     /// <summary>Messages of the game show a portrait that does not speak.</summary>
     bool _still;
     double _silence;
+    /// <summary>In the scenes after the last chapter the pages turn by themselves, buttons do nothing and no window is heard (0x0603CB64).</summary>
+    public bool Unattended { get; init; }
+    const double UnattendedRest = 0x4D / 60.0;
+    bool FastText => Settings.Now.FastText && !Unattended;
     /// <summary>At the fast text setting the lines come whole; so many are to be seen, and so long until the next.</summary>
     int _lines;
     double _lineWaits;
@@ -104,14 +108,14 @@ public partial class TalkWindow : Control
     public bool IsReading => _read != null;
     /// <summary>Letters are still appearing.</summary>
     public bool Speaking => Visible && _read != null && !AllThere;
-    bool AllThere => Settings.Now.FastText ? _lines >= _whole.Split('\n').Length || _letters >= int.MaxValue : _letters >= _text.GetTotalCharacterCount();
+    bool AllThere => FastText ? _lines >= _whole.Split('\n').Length || _letters >= int.MaxValue : _letters >= _text.GetTotalCharacterCount();
 
     /// <summary>Shows one page and returns when the reader goes on.</summary>
     /// <param name="voiced">A voice goes with it (<see cref="Sounds.Voice"/> has been called).</param>
     /// <param name="still">The mouth does not move.</param>
     public async Task Page(int scenario, Speaker who, string name, string text, bool voiced = false, bool still = false)
     {
-        if (!Visible && !voiced)
+        if (!Visible && !voiced && !Unattended)
             Sounds.Effect(Sounds.Opened);
         (_voiced, _still, _silence) = (voiced, still, 0);
         _picture = PictureOf(scenario, who.Face);
@@ -169,23 +173,25 @@ public partial class TalkWindow : Control
         if (!Visible || _read == null)
             return;
         _time += delta;
-        bool byLines = Settings.Now.FastText && _lines < _whole.Split('\n').Length && _letters < int.MaxValue && !Pace.Skipping;
+        bool byLines = FastText && _lines < _whole.Split('\n').Length && _letters < int.MaxValue && !Pace.Skipping;
         if (byLines)
             NextLine(delta);
         else
         {
             _letters = Pace.Skipping ? int.MaxValue : _letters + delta * (_voiced ? SpokenLetters : SilentLetters);
-            if (Settings.Now.FastText)
+            if (FastText)
                 _text.Text = _whole;
         }
         int all = _text.GetTotalCharacterCount();
-        bool speaking = byLines && _lines < _whole.Split('\n').Length || !Settings.Now.FastText && _letters < all;
+        bool speaking = byLines && _lines < _whole.Split('\n').Length || !FastText && _letters < all;
         _text.VisibleCharacters = speaking && !byLines ? (int)_letters : -1;
-        _next.Modulate = new Color(1, 1, 1, !speaking && !_voiced && _time % .55 < .3 ? 1 : 0);
+        _next.Modulate = new Color(1, 1, 1, !speaking && !_voiced && !Unattended && _time % .55 < .3 ? 1 : 0);
         for (_faceTime += delta; _faceTime >= FaceTime; _faceTime -= FaceTime)
             Move(speaking && !_still);
         ShowFace();
         if (!speaking && _voiced && !Sounds.Speaking && (_silence += delta) >= AfterVoice)
+            GoOn();
+        if (_read != null && !speaking && Unattended && (_silence += delta) >= UnattendedRest)
             GoOn();
         if (_read != null && !speaking && (Pace.Skipping || Pace.Shown && !Sounds.Speaking && _letters > all + SilentLetters * .9))
             GoOn();
@@ -227,6 +233,8 @@ public partial class TalkWindow : Control
 
     public override void _Input(InputEvent e)
     {
+        if (Unattended)
+            return;
         if (_read != null && _voiced && Pace.IsCancel(e))
         {
             GetViewport().SetInputAsHandled();

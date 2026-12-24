@@ -17,12 +17,13 @@ public abstract partial class MapWindows : Control
     }
 
     /// <summary>A window at its place on the original's screen, but never over the status bar.</summary>
-    protected Sheet Open(int column, int row, int across, int down, Action<Sheet> draw)
+    protected Sheet Open(int column, int row, int across, int down, Action<Sheet> draw, bool silent = false)
     {
         float lowest = (GetViewportRect().Size.Y - StatusBar.Height - 10) / Side - down;
         var sheet = new Sheet(column, Math.Max(0, Math.Min(row - OrderWindows.RowsAbove, lowest)), across, down, draw) { Side = Side };
         _page.AddChild(sheet);
-        Sounds.Effect(Sounds.Opened);
+        if (!silent)
+            Sounds.Effect(Sounds.Opened);
         return sheet;
     }
 

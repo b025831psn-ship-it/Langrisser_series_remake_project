@@ -14,6 +14,8 @@ public sealed record LookAt(Unit Unit) : Show;
 public sealed record Marched(Member Member, Cell From, IReadOnlyList<Cell> Way, bool Follows = false) : Show;
 /// <summary>A monster was called.</summary>
 public sealed record Summoned(Member Monster) : Show;
+/// <summary>A unit that was sent away with Teleport stands in its new place.</summary>
+public sealed record Arrived(Member Caster, Unit Unit) : Show;
 /// <summary>
 /// Two figures fight. The screen may step through <see cref="Fight"/>; whatever it leaves is worked out afterwards, so it
 /// can also ignore it. The HP in the units change after this record.
@@ -150,7 +152,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
         caster.Set(MemberState.Acted);
         Cursor.MoveTo(sent[0]);
         Cursor.HideAnew();
-        yield return new RedrawUnits();
+        yield return new Arrived(caster, sent);
         foreach (var show in events.AfterSpell().Concat(Settle()))
             yield return show;
     }
@@ -210,15 +212,19 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     {
         if (byPlayer)
             AimAt(attacker, defender);
+        if (byPlayer)
+            events.State.SceneFrom = null;
+        events.State.SceneTo = null;
         foreach (var show in events.BeforeFight(attacker, defender))
             yield return show;
         if (!byPlayer)
             AimAt(attacker, defender);
         if (Over)
             yield break;
-        if (attacker.Unit.OnMap && defender.Unit.OnMap && attacker.Alive && defender.Alive)
+        if (battle.StillFights(attacker.Unit) && battle.StillFights(defender.Unit) && attacker.Alive && defender.Alive)
         {
-            var fight = Combat.Begin(battle, attacker, defender, FightScenes, meantFrom);
+            var left = battle.Fixes[Fixes.CounterAfterScene] ? (null, null) : (events.State.SceneFrom, events.State.SceneTo);
+            var fight = Combat.Begin(battle, attacker, defender, FightScenes, left.Item1 ?? meantFrom, meantAt: left.Item2);
             yield return new FightScene(attacker, defender, fight);
             var result = fight.Play();
             Combat.Finish(attacker, defender, result);
@@ -299,8 +305,14 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
             Turns.MakeReady(battle);
     }
 
+    /// <summary>The order before this one was a walk, so what its events left behind still counts.</summary>
+    bool _walked;
+
     IEnumerable<Show> CarryOut(Order order)
     {
+        if (!(_walked && order is AttackOrder))
+            events.State.SceneFrom = null;
+        _walked = order is MoveOrder;
         switch (order)
         {
             case BeginOrder begin:

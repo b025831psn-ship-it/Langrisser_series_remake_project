@@ -8,6 +8,14 @@ public sealed record StageInfo(int Map, int Width, int Height, float[] Inner, St
 {
     static readonly JsonSerializerOptions Names = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
+    /// <summary>
+    /// The stages are counted in the order in which the maps lie on the disc, the game counts its maps (0x0609C964)
+    /// differently: the stage for each number of the game, from 1 on.
+    /// </summary>
+    static readonly int[] OfMap =
+        [1, 3, 4, 5, 6, 8, 9, 10, 13, 14, 15, 27, 7, 12, 2, 21, 16, 20, 18, 19, 17, 37, 29, 22, 23, 24, 33, 25, 35, 28, 26, 32, 30, 31, 34, 36, 11, 38, 1, 39];
+    public static string FolderOf(int map) => $"stages/map{OfMap[Math.Clamp(map, 1, OfMap.Length) - 1]:D2}";
+
     public static StageInfo Load(string folder) =>
         JsonSerializer.Deserialize<StageInfo>(File.ReadAllBytes(Assets.File($"{folder}/info.json")), Names)!;
 
