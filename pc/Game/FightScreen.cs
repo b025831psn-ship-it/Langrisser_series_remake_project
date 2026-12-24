@@ -8,7 +8,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
 {
     public FightScreen() : this(null!, null!, null!) { }
 
-    const int StageHeight = 136, GroundShift = 10;
+    const int StageHeight = 136, GroundShift = FightPanel.GroundShift;
     /// <summary>Measured in the running original: a step for every picture of the screen, half a second of rest at the end.</summary>
     const double StepTime = 1 / 60.0, After = 30 / 60.0, FadeTime = 8 / 60.0, DarkTime = 15 / 60.0;
 
@@ -187,7 +187,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
 
     float Zoomed => 1 - Farther * Mathf.Pow(1 - (float)(_sinceEntry / Settled), 2);
     /// <summary>Where the picture's upper left corner is; it grows from the middle of its lower edge.</summary>
-    Vector2 Origin => new Vector2(0, -CutOff * Dot) + new Vector2(Stage.Middle, StageHeight) * Dot * (1 - Zoomed);
+    Vector2 Origin => new Vector2(0, -(_fight is { } f ? FightPanel.CutAbove(f.Stage) : FightPanel.CutOff) * Dot) + new Vector2(Stage.Middle, StageHeight) * Dot * (1 - Zoomed);
 
     static Texture2D Background(int n) => Assets.Texture($"terrain/{n:D2}.png");
 
@@ -266,8 +266,6 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     int MovementsOf(Soldier s) => _art.MovementsOf(_members[s.Side].Unit.Id, s.Class, _members[s.Side].IsCommander);
 
     // ------------------------------------------------------------ the picture
-
-    const int CutOff = FightPanel.CutOff;
 
     public Rect2 PanelBox => FightPanel.PlaceOn(Size);
 

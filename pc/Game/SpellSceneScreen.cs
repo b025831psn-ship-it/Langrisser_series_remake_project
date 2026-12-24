@@ -67,7 +67,7 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
         Visible = true;
         await Dark(true);
         _stage.Size = new Vector2(Size.X, (StageHeight - FightPanel.CutOff) * Dot);
-        _back.Position = _figures.Position = _spell.Position = _scenery.Position = _scenery.Front.Position = new Vector2(0, -FightPanel.CutOff * Dot);
+        _back.Position = _figures.Position = _spell.Position = _scenery.Position = _scenery.Front.Position = new Vector2(0, -FightPanel.CutAbove(scene.Stage) * Dot);
         _back.Texture = Assets.Texture($"terrain/{scene.Stage.LeftBackground:D2}.png");
         (_back.Size, _back.FlipH) = (new Vector2(Size.X, StageHeight * Dot), scene.Stage.LeftMirrored);
         _scenery.Hide();
