@@ -46,11 +46,13 @@ public sealed class EventCaseResults
     static IEnumerable<Show> Work(EventCase c, ref ScenarioEvents events)
     {
         var battle = events.Battle;
+        battle.Cursor.InEvent = c.Kind == CaseKind.Command;     // else Check does it
         switch (c.Kind)
         {
             case CaseKind.Check:
                 return events.Check((EventRequests)c.Arguments[0]);
             case CaseKind.Command:
+                battle.Cursor.InEvent = true;
                 return events.Run(ScriptAddress);
             case CaseKind.Levels:
                 return Growth.LevelUps(battle);

@@ -62,15 +62,20 @@ public static class Placement
                 battle.Cells.Side[battle.Cells.Index(m)] = 0;
     }
 
-    /// <summary>0x0601CB8C: the unit is on the map from now on.</summary>
-    public static void Enter(Battle battle, Unit unit)
+    /// <summary>
+    /// 0x0601CB8C: the unit is on the map from now on. By a teleport (0x060481C8) the marks the computer left on its cells stay.
+    /// </summary>
+    public static void Enter(Battle battle, Unit unit, bool byTeleport = false)
     {
         unit.Status &= ~UnitStatus.OffMap;
         foreach (var m in unit.All)
             if (m.Alive)
             {
                 battle.Cells.Put(m);
+                if (byTeleport)
+                    continue;
                 battle.Cells.WayMarks.Remove(new Cell(m.X, m.Y));
+                battle.Cells.LeftMarks.Remove(new Cell(m.X, m.Y));
             }
     }
 
