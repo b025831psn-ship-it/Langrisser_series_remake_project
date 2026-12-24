@@ -112,6 +112,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "play": PlayRecords(rest); break;
                 case "event": PlayCommands(rest); break;
                 case "ending": ShowEnding(); break;
+                case "demo": ShowDemo(); break;
                 case "last": ShowLastPages((int)n[0], n.Length > 1 ? (int)n[1] : 0); break;
                 case "movie": ShowMovie((int)n[0]); break;
                 case "finale": ShowFinale((int)n[0], [.. n.Skip(1).Select(f => (int)f)]); break;
@@ -195,6 +196,12 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         director.QueueFree();
     }
 
+    /// <summary>The seven fights that the title shows to who waits.</summary>
+    async void ShowDemo()
+    {
+        await Demo.Play(game.Screen, GameTables.Load(Assets.Original));
+    }
+
     async void PlayCommands(string bytes)
     {
         const int start = 13;
@@ -204,7 +211,10 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         byte[] script = [.. noConditions, .. Convert.FromHexString(bytes.Replace(" ", "")), EventScript.End];
         var director = new Director(game.Theatre!);
         AddChild(director);
-        await director.Play(new ScenarioEvents(flow.Battle, flow.Events.Scenario, new EventScript(script)).Run(start));
+        var events = new ScenarioEvents(flow.Battle, flow.Events.Scenario, new EventScript(script));
+        events.State.Layer = flow.Events.State.Layer;
+        await director.Play(events.Run(start));
+        flow.Events.State.Layer = events.State.Layer;           // or a saved game would name the wrong map
         director.QueueFree();
         GD.Print("event over");
     }
@@ -224,6 +234,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
             "heal" => [new Recovered([.. hero.All.Where(m => m.Alive)], [.. hero.All.Where(m => m.Alive).Select(_ => 7)])],
             "class" => NewClass(battle, hero),
             "bag" => FullBag(battle),
+            "rod" => [new ItemEquipped(hero, 14)],
             "clear" => [new ClearBanner()],
             "over" => [new GameOver()],
             _ => new Show[0],
