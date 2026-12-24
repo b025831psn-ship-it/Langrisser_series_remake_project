@@ -501,6 +501,9 @@ public partial class StageView : Node3D, IMapView
     /// original's 24 x 24 dots end, so that the cursor frames them.</summary>
     Vector3 Feet(Vector2 cell) => (Corner(cell) + new Vector3(.5f, 0, 1)) * new Vector3(1, Stretch, Stretch);
 
+    /// <summary>Not among the bricks around the original's map, where the dim land lies.</summary>
+    bool Within(int x, int y) => x >= _info.Inner[0] && x < _info.Inner[2] && y >= _info.Inner[1] && y < _info.Inner[3];
+
     void PaintLayers()
     {
         var led = _scene.ShowsRange ? _scene.Led : null;
@@ -511,7 +514,7 @@ public partial class StageView : Node3D, IMapView
             HashSet<Cell> range = _scene.Struck ?? (led == null ? [] : [.. _scene.CommandCells(led)]);
             for (int y = 0; y < _layers.GetHeight(); y++)
                 for (int x = 0; x < _layers.GetWidth(); x++)
-                    _layers.SetPixel(x, y, new Color(_scene.Open is { } open && !open.Contains(new Cell(x, y)) ? 1 : 0, range.Contains(new Cell(x, y)) ? 1 : 0, _scene.Threat?.Contains(new Cell(x, y)) == true ? 1 : 0));
+                    _layers.SetPixel(x, y, new Color(_scene.Open is { } open && Within(x, y) && !open.Contains(new Cell(x, y)) ? 1 : 0, range.Contains(new Cell(x, y)) ? 1 : 0, _scene.Threat?.Contains(new Cell(x, y)) == true ? 1 : 0));
             _layerPicture.Update(_layers);
         }
         var colour = _scene.Struck != null ? MapScene.StruckColour : led == null ? Colors.Transparent : RangeColours[(int)MapScene.SideOf(led)] with { A = _scene.RangeStrength };
