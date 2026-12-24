@@ -61,9 +61,9 @@ public sealed record Vanish(Unit Unit, bool Fell) : Show;
 /// </param>
 public sealed record Walk(Member Member, Cell From, Cell To, IReadOnlyList<Cell> Way) : Show;
 public sealed record Turn(Unit Unit, Facing Facing) : Show;
-/// <summary>Magic that carries somebody away, or only looks like it (command 26).</summary>
+/// <summary>Magic that carries somebody away, elsewhere or here (command 26); any other kind only looks like it.</summary>
 public sealed record Teleport(Unit Caster, Unit Target, TeleportKind Kind) : Show;
-public enum TeleportKind { Vanish = 0, ShowOnly = 1, Appear = 2 }
+public enum TeleportKind { Vanish = 0, Move = 1, Appear = 2 }
 /// <summary>Defeated figures are taken off the map.</summary>
 public sealed record Fall(IReadOnlyList<Member> Members) : Show;
 /// <summary>A hero who fell to a vampire lord rises again on his side.</summary>
@@ -131,8 +131,8 @@ public sealed record GoddessScreen : Show;
 
 // --- what was gained
 
-/// <param name="From">The defeated enemy who carried it, or null.</param>
-public sealed record ItemGained(int Item, Unit? From) : Show;
+/// <param name="From">The defeated enemy who carried it.</param>
+public sealed record ItemGained(int Item, Unit From) : Show;
 public sealed record ItemEquipped(Unit Unit, int Item) : Show;
 public sealed record MoneyGained(int Amount) : Show;
 /// <summary>A value of a unit was raised by a script (command 40). Field is its place in the 104 byte record.</summary>

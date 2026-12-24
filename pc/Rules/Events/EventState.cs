@@ -24,6 +24,15 @@ public sealed class EventState
     public IReadOnlyList<int> Voices { get; set; } = [];
     /// <summary>State of the first eight units before command 56 hid them for a closing scene.</summary>
     public List<(MemberState State, UnitStatus Status)>? Hidden { get; set; }
+    /// <summary>What the last walk of a script looked up; only for the original's bug with lost walkers.</summary>
+    internal Steps? LastWalk;
+
+    /// <summary>
+    /// The cells a scene of an event left in the place where a fight looks for its two cells (0x0609988C, 0x06099890); null = not
+    /// touched. Original bug, put right by <see cref="Fixes.CounterAfterScene"/>: whether the attacked can strike back goes by
+    /// them, so after a scene between the walk and the blow, or just before the blow, he mostly cannot (0x06023460, 0x06046CB0).
+    /// </summary>
+    internal Cell? SceneFrom, SceneTo;
     /// <summary>Somebody has searched the map: the hidden places are known. Not in the original.</summary>
     public bool Searched { get; set; }
     /// <summary>The conditions that came true so far.</summary>

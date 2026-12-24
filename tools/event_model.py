@@ -31,7 +31,7 @@ class World:
     def __init__(s,units,save,e,placed,W,H,tile,terrain,owner,member,side,attr,layout,ask,change_map=None):
         s.u,s.save,s.e,s.placed,s.W,s.H,s.tile,s.ter,s.owner,s.member,s.side,s.attr,s.layout,s.ask,s.change_map=units,save,e,placed,W,H,tile,terrain,owner,member,side,attr,layout,ask,change_map
         s.trigger=s.cur=s.target=None;s.cur_m=s.target_m=0;s.phase=1;s.start=False;s.hidden=None;s.end=s.next=0;s.rng=0
-        s.first=[(0,0)]*20;s.kept=[];s.stack=[];s.counter=0;s.view=(0,0);s.seen=set();s.turned=set();s.fired=[]
+        s.first=[(0,0)]*20;s.kept=[];s.stack=[];s.counter=0;s.view=(0,0);s.seen=set();s.turned=set();s.fired=[];s.follows=True
         s.table=ev.conditions(e)
         for z in(owner,member,side,tile,terrain):z.append(0)      # one spare cell for places outside the map, see cell()
     # --- access
@@ -222,12 +222,14 @@ class World:
         j=s.find(a[1]);j=i if j is None else j;s.target=j;s.cur_m=s.target_m=0;u,v=s.u[i],s.u[j]
         if a[2]==0:
             if u[2]&128:return
+            s.vanish(j)
             if v[3] or s.hidden is not None:v[69]|=128
             else:
                 for k in range(8):
                     if v[8*k]!=255:v[8*k+2]|=128
             return
         if a[2]==2:v[69]&=127;v[2]&=127;s.put_down(j,0,a[3],a[4]);s.side[s.cell(*s.pos(j))]=0
+        if a[2]<3:s.appear(j,a[3],a[4],j if a[2]==2 else s.vanish(j))
         if u[71]!=22:
             u[86]=max(0,s8(u[86])-s8(SP[20][2]))
             if not s.start:u[2]|=1
@@ -329,6 +331,7 @@ class World:
     def op_3e(s,a):
         i=s.find(a[0])
         if i is not None:s.face(i,a[1])
+    def op_3d(s,a):s.follows=bool(a[0])
     def op_3f(s,a):
         i=s.find(a[0])
         if i is None:return
@@ -420,6 +423,23 @@ class World:
             if k==0 or s.alive(i,k):s.put_down(i,k,x,y)
         for k in range(8):
             if s.alive(i,k):s.side[s.cell(*s.pos(i,k))]=0
+    def vanish(s,j):
+        """0x060463AC, part of the scene: empties the cells of whoever the tables have on the cell of j"""
+        i=s.owner[s.cell(*s.pos(j))]
+        if i==255:raise Undefined('nobody on the cell: the original empties the cells of whatever lies behind the units')
+        for k in range(1 if s.hidden is not None else 8):
+            if s.alive(i,k):
+                c=s.cell(*s.pos(i,k))
+                if s.owner[c]!=255:s.u[s.owner[c]][8*s.member[c]+2]&=253;s.owner[c]=s.member[c]=255;s.side[c]=0
+        return i
+    def appear(s,j,x,y,shown):
+        """0x06027DEC and 0x060464E8, part of the scene: the commander near x,y, everybody around the cursor, which is on him.
+        shown: the unit whose picture appears, the one that vanished before"""
+        if not s.follows:raise Undefined('the cursor does not follow (command 3D)')
+        s.put_down(j,0,x,y);s.side[s.cell(*s.pos(j))]=0
+        s.settle(j,*s.pos(j),0);s.refresh()
+        for k in range(8 if shown is not None else 0):
+            if s.alive(shown,k):c=s.cell(*s.pos(shown,k));s.owner[c],s.member[c],s.side[c]=shown,k,s.u[shown][77]&15;s.u[shown][8*k+2]|=2
     def arrive(s,i):
         s.u[i][69]&=127
         for k in range(8):

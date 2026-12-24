@@ -67,7 +67,8 @@ public static partial class Spells
             var targets = battle.Units.Where(v => v.OnMap && v.AlliedWith(u) == (meantFor != 1)
                     && !(IgnoresPeaceful && IsPeaceful(v) && !v.AlliedWith(u)))
                 .SelectMany(v => v.All).Where(m => m.Alive).ToList();
-            var occupied = cells.Where(c => battle.At(c) is { } m && Ai.TreatedAsFriend(battle, m.Unit, u.Side) == (meantFor == 0));
+            battle.Cells.Follow();
+            var occupied = cells.Where(c => battle.Cells.Found(c) != null && battle.Cells.Stops(c, u.Side) == (meantFor != 0));
             foreach (var c in occupied.Concat(cells).ToList())
             {
                 int sum = 0, defiance = 0;
@@ -156,13 +157,16 @@ public static partial class Spells
             }
         }
 
-        /// <summary>The original looks for "thunder on water" on the cell of the cursor, which is on the caster, not on the target.</summary>
+        /// <summary>
+        /// The original looks for "thunder on water" on the cell where the last spell stopped counting (0x06093DFC), which is
+        /// just before the map: the computer never expects the bonus.
+        /// </summary>
         int ExpectedDamage(int spell, Member m)
         {
             int resistance = Resistance(battle, m);
             if (resistance >= 100)
                 return 0;
-            int bonus = PlaceBonus(battle, spell, spell == Thunder ? _caster : m);
+            int bonus = spell == Thunder ? 0 : PlaceBonus(battle, spell, m);
             return Math.Min(m.Hp, Math.Max(1, Power(battle, spell, u) * (100 - resistance) / 100 + bonus + DamageItemBonus(battle, _caster, m)));
         }
 
@@ -204,13 +208,10 @@ public static partial class Spells
             if (!known || battle.Tables.Spell(spell).Mp > u.Mp)
                 continue;
             int limit = spell is Heal1 or ForceHeal1 ? 3 : 10;
-            int radius = 1 + u.Level / 4 + battle.Tables.Class(u[0].Class, 3);
             var places = spell >= ForceHeal1 ? [here] : Movement.Around(here).Prepend(here);
             foreach (var at in places)
             {
-                var healed = spell >= ForceHeal1 ? u.All.Where(m => m.Alive)
-                    : WithinRadius(battle, at, radius).Where(m => m.Unit.AlliedWith(u));
-                int sum = healed.Sum(m => Math.Min(limit, 10 - m.Hp)) & 255;
+                int sum = Reached(battle, spell, u[0], at).Sum(m => Math.Min(limit, 10 - m.Hp)) & 255;
                 if (sum > most)
                     (best, most) = (new Casting(spell, at), sum);
             }

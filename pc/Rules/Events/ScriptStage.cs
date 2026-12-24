@@ -45,6 +45,8 @@ public sealed partial class ScenarioEvents
         State.Layer = layer;
         Battle.Ground = Scenario.Map(layer).NewGround();
         Array.Clear(Battle.Cells.Side, 0, Math.Min(Occupancy.Size, Battle.Ground.Width * Battle.Ground.Height));
+        Battle.Cells.WayMarks.Clear();
+        Battle.Cells.LeftMarks.Clear();
         return [new ChangeMap(map, layer)];
     }
 
