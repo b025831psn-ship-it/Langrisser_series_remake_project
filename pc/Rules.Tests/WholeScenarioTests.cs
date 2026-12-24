@@ -107,7 +107,7 @@ public class WholeScenarioTests
         flow.Stay(m).Run(Answer);
     }
 
-    static void Answer(Show show)
+    internal static void Answer(Show show)
     {
         if (show is EventFight f)
             f.HpAfter = (f.Attacker.Hp, 0);

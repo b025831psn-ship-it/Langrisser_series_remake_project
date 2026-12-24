@@ -24,8 +24,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
 
     readonly FightArt _art = new(tables);
     readonly Dictionary<Soldier, Playing> _playing = [];
-    readonly Control _panel = new();
-    readonly Label[] _hp = new Label[2];
+    readonly FightPanel _panel = new(tables, texts);
     readonly ColorRect _black = new() { Color = Colors.Black };
     Fight? _fight;
     Member[] _members = [];
@@ -36,7 +35,6 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         TextureFilter = TextureFilterEnum.Nearest;
-        _panel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(_panel);
         _black.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _black.MouseFilter = MouseFilterEnum.Ignore;
@@ -63,9 +61,9 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         var stage = _fight.Stage;
         (_left, _right) = (Background(stage.LeftBackground), Background(stage.RightBackground));
         if (caption != null)
-            MakeCaption(caption);
+            _panel.Tell(Size, caption);
         else
-            MakePanel(battle!);
+            _panel.Show(Size, battle!.Save.Scenario, PanelSide.Of(battle, _members[0], _fight.Attacker.Side.Hp), PanelSide.Of(battle, _members[1], _fight.Defender.Side.Hp));
         _panel.Visible = true;
         void Cry(Member m)
         {
@@ -119,7 +117,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     /// <summary>0x06043920, the epilogue: somebody alone in his place, with nothing in the panel. <see cref="StepOn"/> moves him.</summary>
     public void Stand(Fight fight, Member who)
     {
-        EmptyPanel();
+        _panel.Empty(Size);
         (_fight, _members, _demo, Visible) = (fight, [who, who], true, true);
         _playing.Clear();
         _black.Color = Colors.Transparent;
@@ -239,12 +237,11 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
 
     // ------------------------------------------------------------ the picture
 
-    /// <summary>So many dots of the scene's upper end are not seen, to have a higher panel below.</summary>
-    public float CutOff { get; init; }
+    const int CutOff = FightPanel.CutOff;
 
-    public Rect2 PanelBox => new(0, (StageHeight - CutOff) * Dot, Size.X, Size.Y - (StageHeight - CutOff) * Dot);
+    public Rect2 PanelBox => FightPanel.PlaceOn(Size);
 
-    float Dot => Math.Min(Size.X / Stage.Width, Size.Y * .7556f / StageHeight);
+    float Dot => Size.X / Stage.Width;
 
     public override void _Draw()
     {
@@ -253,9 +250,8 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         bool coming = _sinceEntry < FadeTo;
         if (!coming)                                         // until then the map is seen through it
             DrawRect(new Rect2(Vector2.Zero, Size), Colors.Black);
-        float beside = (Size.X - Stage.Width * Dot) / 2;
         var still = new Vector2(Stage.Middle, StageHeight) * Dot;
-        DrawSetTransform(new Vector2(beside, -CutOff * Dot) + still * (1 - Zoomed), 0, Vector2.One * Zoomed);
+        DrawSetTransform(new Vector2(0, -CutOff * Dot) + still * (1 - Zoomed), 0, Vector2.One * Zoomed);
         if (Zoomed < 1)
             DrawAround(fight.Stage);
         DrawStage(fight.Stage);
@@ -266,9 +262,6 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         if (fight.Stage.Split)
             DrawRect(new Rect2(Stage.Middle * Dot - 4, 0, 8, StageHeight * Dot), Colors.Black);
         DrawSetTransform(Vector2.Zero);
-        DrawRect(new Rect2(0, 0, beside, Size.Y), Colors.Black);
-        DrawRect(new Rect2(Size.X - beside, 0, beside, Size.Y), Colors.Black);
-        DrawRect(PanelBox, new Color(.01f, .01f, .06f));
     }
 
     /// <summary>Seen from farther away the picture is too small: it goes on mirrored at its sides and above.</summary>
@@ -406,75 +399,12 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         DrawRect(box.GrowIndividual(0, -4 * Dot, 0, -4 * Dot), Colors.White);
     }
 
-    // ------------------------------------------------------------ the panel below
-
-    /// <summary>As in the original: a face at either end, the HP and VS in the middle, the values of both sides below.</summary>
-    void MakePanel(Battle battle)
-    {
-        var box = EmptyPanel();
-        float top = box.Position.Y;
-        for (int side = 0; side < 2; side++)
-        {
-            var (m, other) = (_members[side], _members[1 - side]);
-            float X(float x, float width) => side == 0 ? x : Size.X - x - width;
-            Face(m.Unit, battle.Save.Scenario, new Rect2(X(FaceEdge, FaceSize), top + (box.Size.Y - FaceSize) / 2, FaceSize, FaceSize));
-            var align = side == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-            Text(texts.Class(m.Class), X(NameAt, 440), top + 28, 440, align);
-            _hp[side] = Text("", X(NameAt, 440), top + 76, 440, align, null, 96);
-            var v = Combat.Values(battle, m, new Cell(m.X, m.Y));
-            int terrain = battle.Ground.TerrainAt(new Cell(m.X, m.Y));
-            int cover = battle.Tables.TerrainDefence(battle.TroopType(m), terrain);
-            Text($"{v.At,2}+{v.A,2}", X(ValuesAt, 140), top + 82, 140, align);
-            Text($"{v.Df,2}+{v.D,2}", X(ValuesAt, 140), top + 118, 140, align);
-            Text($"{cover,2}%", X(ValuesAt, 140), top + 154, 140, align);
-        }
-        const float width = 200;
-        float middle = (Size.X - width) / 2;
-        Text("VS", middle, top + 18, width, HorizontalAlignment.Center, null, 64);
-        foreach (var (text, y) in new[] { ("AT", 82), ("DF", 118), ("지형", 154) })
-            Text(text, middle, top + y, width, HorizontalAlignment.Center, Skin.Yellow);
-        ShowHp();
-    }
-
-    PanelContainer EmptyPanel()
-    {
-        foreach (var child in _panel.GetChildren())
-            child.QueueFree();
-        var box = Skin.Panel(WindowColour.Player);
-        _panel.AddChild(box);
-        (box.Position, box.Size) = (PanelBox.Position, PanelBox.Size);
-        return box;
-    }
-
-    /// <summary>0x06042E50: four lines that begin 48 dots from the left.</summary>
-    void MakeCaption(string caption)
-    {
-        const float left = 48, first = 30, line = 40;
-        float top = EmptyPanel().Position.Y;
-        foreach (var (text, i) in caption.Split('\n').Select((t, i) => (t, i)))
-            Text(text, left * Dot, top + first + i * line, Size.X - 2 * left * Dot, HorizontalAlignment.Left);
-    }
-
-    const float FaceSize = 200, FaceEdge = 14, NameAt = 240, ValuesAt = 540;
-
-    Label Text(string text, float x, float y, float width, HorizontalAlignment align, Color? colour = null, int size = Skin.TextSize)
-    {
-        var l = Skin.Label(text, colour, size);
-        l.HorizontalAlignment = align;
-        (l.Position, l.Size) = (new Vector2(x, y), new Vector2(width, size));
-        _panel.AddChild(l);
-        return l;
-    }
-
-    void Face(Unit u, int scenario, Rect2 place) =>
-        Skin.AddPortrait(_panel, TalkWindow.PictureOf(scenario, u.Face << 8 | u.SmallFace), place);
-
     void ShowHp()
     {
         if (_demo)
             return;
         var sides = new[] { _fight!.Attacker, _fight.Defender };
         for (int i = 0; i < 2; i++)
-            _hp[i].Text = (sides[i].Side.Hp - sides[i].Lost).ToString();
+            _panel.SetHp(i, sides[i].Side.Hp - sides[i].Lost);
     }
 }
