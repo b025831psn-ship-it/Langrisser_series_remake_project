@@ -124,7 +124,7 @@ public partial class SettlementScreen(Battle battle, Settlement settlement, Figu
     {
         const int blink = 0x3C;
         var box = Window(10, EnemiesTop, 20, 4);
-        box.AddChild(OrderWindows.Line("버튼을 눌러 주십시오", 20, Tile));
+        box.AddChild(OrderWindows.Line("버튼을 누르십시오", 20, Tile));
         var reader = new Reader { AlsoCancel = true };
         AddChild(reader);
         for (double t = 0; !reader.Done.IsCompleted; t += GetProcessDeltaTime())
