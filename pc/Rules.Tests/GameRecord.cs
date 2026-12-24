@@ -100,7 +100,7 @@ sealed class GameRecord
             MakeConquerors(battle, seed, random);
         var game = new GameRecord(battle, random.Next);
         game.Lines.AddRange([before, created, "start " + State(battle)]);
-        var plan = new GamePlan(game, random, careful: champions, explorer: champions && seed % 8 is (1 or 5 or 6), hunts: conquering);
+        var plan = new GamePlan(game, random, careful: champions, explorer: champions && seed % 8 is (1 or 5 or 6), hunts: conquering && seed < Patient);
         game.Show(ScenarioStart.Begin(game._events).Concat(game._flow.BeginTurn()));
         while (!game._flow.Over && battle.Save.Turn < MostTurns)
             plan.Turn();
@@ -173,7 +173,7 @@ sealed class GameRecord
 
     /// <summary>From this seed on the player's side nearly always wins, so that the ends of the stories are seen.</summary>
     const int Champions = 1000;
-    const int Conquering = 2000;
+    const int Conquering = 2000, Patient = 2500;
 
     static void MakeChampions(Battle battle, int seed)
     {
@@ -193,7 +193,8 @@ sealed class GameRecord
                 (u.At, u.Df) = (u.At / 2, u.Df / (1 + seed % 3));
     }
 
-    /// <summary>The thousand from 2000 on: nobody can hurt the player's side and most enemies fall at the first blow.</summary>
+    /// <summary>The thousand from 2000 on: nobody can hurt the player's side. Up to 2499 most enemies fall at the first blow, later the
+    /// games last longer.</summary>
     static void MakeConquerors(Battle battle, int seed, Random random)
     {
         foreach (var u in battle.Units)
@@ -201,7 +202,7 @@ sealed class GameRecord
                 (u.At, u.Df, u.Resistance) = (99, 99, 100);
             else
                 (u.At, u.Df) = (0, seed % 2 == 0 ? 0 : u.Df);
-        foreach (var u in battle.Units.Where(u => (u.Side & 12) != 0 && random.Next(5) > 0))
+        foreach (var u in battle.Units.Where(u => seed < Patient && (u.Side & 12) != 0 && random.Next(5) > 0))
             foreach (var m in u.All.Where(m => m.Exists))
                 (u.Df, m.Hp) = (0, Math.Min(m.Hp, 1));
     }
@@ -383,7 +384,9 @@ sealed class GameRecord
                 Lines.Add($"spell {c.Spell} {c.Caster.Slot} 0 {c.Target.X} {c.Target.Y}");
                 break;
             case LevelUp up:
-                Lines.Add($"level {up.Unit.Slot} {up.At} {up.Df} {up.Mp} {string.Join(',', up.Spells)}");
+                // original bug 25: with the Orb the message names one MP more than the step instead of twice as many
+                int shown = up.Unit.Item1 == UnitLoader.Orb ? up.Mp / 2 + 1 : up.Mp;
+                Lines.Add($"level {up.Unit.Slot} {up.At} {up.Df} {shown} {string.Join(',', up.Spells)}");
                 break;
             case ItemEquipped item:
                 Lines.Add($"holy rod face {item.Unit.Face * 256 + item.Unit.SmallFace}");
