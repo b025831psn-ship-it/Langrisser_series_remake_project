@@ -183,10 +183,13 @@ def saturn_tiles(files, out):
     layers = [(k, n, g) for k, e in enumerate(entries[:107]) if len(e) > 4096 for n, g in enumerate(lg.Scenario(e).maps())]
     dots = {(g[0], g[1]): g[3] for _, _, g in layers if g[3]}
     number_of = {g[2]: numbers[k] for k, n, g in reversed(layers) if n == 0}
+    last_scene, its_map = 104, 40       # the ending scene 105 takes its only map again with other colours, under this number
+    layers += [(k, 1, g) for k, n, g in layers if k == last_scene]
     os.makedirs(f"{out}/maps", exist_ok=True)
     done = set()
     for k, n, (attr, metatiles, layout, tile) in layers:
-        number, tile = numbers[k] if n == 0 else number_of.get(layout), tile or dots.get((attr, metatiles))
+        number = numbers[k] if n == 0 else its_map if k == last_scene else number_of.get(layout)
+        tile = tile or dots.get((attr, metatiles))
         if tile and number and number not in done:
             sheet = bytes([16, 16, *range(256)])
             Image.fromarray(lg.render_map(metatiles, sheet, tile, lg.map_palettes(game, number))).save(f"{out}/maps/tiles{number:02d}.png")
