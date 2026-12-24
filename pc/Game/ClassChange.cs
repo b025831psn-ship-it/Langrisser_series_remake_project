@@ -75,7 +75,7 @@ public partial class ClassChange(Battle battle, AskClass question, Figures figur
         var portrait = new Control { Position = page.Position };
         AddChild(portrait);
         Skin.AddPortrait(portrait, TalkWindow.PictureOf(battle.Save.Scenario, Who.Face << 8 | Who.SmallFace),
-            new Rect2(new Vector2(column + .5f, row - .5f) * side, Vector2.One * (face - 1) * side));
+            new Rect2(new Vector2(column, row - 1) * side, Vector2.One * face * side));
         Sounds.Effect(Sounds.Opened);
         var reader = new Reader { AlsoCancel = true };
         AddChild(reader);

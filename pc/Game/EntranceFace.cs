@@ -7,8 +7,8 @@ public partial class EntranceFace(string? name, bool right) : Node2D
 {
     public EntranceFace() : this(null, false) { }
 
-    /// <summary>The small face four times as large, and its frame.</summary>
-    const int Edge = 96 * 4 + 24, Ghosts = 4;
+    /// <summary>The frame with the small face three times as large in it.</summary>
+    const int Edge = 64 * 6, Ghosts = 4;
     const float GhostTime = .018f, Recoil = 40, Sunk = .2f;
     /// <summary>How far from the middle they face each other, how far they creep nearer meanwhile, how far they draw back: parts of the screen's width.</summary>
     const float Outside = .55f, Facing = .085f, Creep = .015f, Back = .05f;

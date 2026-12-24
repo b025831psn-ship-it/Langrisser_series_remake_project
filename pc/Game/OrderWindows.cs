@@ -122,7 +122,7 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
     /// <summary>The values stand a little further in than in the original, as the names do.</summary>
     const float Inset = 1;
     /// <summary>A little smaller than the original's 8 tiles, so that the face stays clear of the values (the user's wish, 2026-12-24).</summary>
-    const int FaceSide = 264;
+    const int FaceSide = 256;
     /// <summary>The three names begin close under the frame and end where the face does, clear of the values too.</summary>
     const int NamesTop = 28, NamesStep = 68;
     readonly Texture2D _cells = Assets.Texture("screen/cells.png");
