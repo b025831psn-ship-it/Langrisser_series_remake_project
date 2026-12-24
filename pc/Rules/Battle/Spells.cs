@@ -191,7 +191,6 @@ public static partial class Spells
     public static List<Member> Reached(Battle battle, int spell, Member caster, Cell at)
     {
         var row = battle.Tables.Spell(spell);
-        battle.Cells.Follow();
         var hit = HasRadius(row.Area) ? WithinRadius(battle, at, Radius(battle, spell, caster)) : Aimed(battle, row.Area, caster, at);
         bool forFriends = row.For == 0;
         return hit.Where(m => m.Unit.AlliedWith(caster.Unit) == forFriends
