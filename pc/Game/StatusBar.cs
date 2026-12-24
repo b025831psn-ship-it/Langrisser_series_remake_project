@@ -27,6 +27,8 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
     /// experience, there above them, is on the line of the names.
     /// </summary>
     const float Middle = Tile / 2f;
+    /// <summary>So much higher the names and the bar beside them stand, clear of the values below.</summary>
+    const int Clear = 2 * Dot;
     float _rise;
 
     /// <summary>During the opening scene there is no turn yet.</summary>
@@ -127,7 +129,7 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
             Sign(5, 0x1A, 2);
             Sign(6, 0x1B, 2);
             Number(u.Mp, 0x1C, 2);
-            DrawGauge(this, _cells, u, scene.Battle.Tables.ExpNeeded(m.Class), At(0x1F - scene.Battle.Tables.ExpNeeded(m.Class), 1), Tile);
+            DrawGauge(this, _cells, u, scene.Battle.Tables.ExpNeeded(m.Class), At(0x1F - scene.Battle.Tables.ExpNeeded(m.Class), 1) - new Vector2(0, Clear), Tile);
             Item(u.Item1, 0x21);
             Item(u.Item2, 0x24);
         }
@@ -173,7 +175,7 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
 
     void Write(string text, int x, int y)
     {
-        var at = At(x, y) + new Vector2(0, Tile - 9);
+        var at = At(x, y) + new Vector2(0, Tile - 9 - Clear);
         DrawString(Skin.Font, at + new Vector2(2, 2), text, fontSize: TextSize, modulate: Colors.Black);
         DrawString(Skin.Font, at, text, fontSize: TextSize);
     }
