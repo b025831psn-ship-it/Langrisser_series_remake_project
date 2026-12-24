@@ -108,7 +108,10 @@ public static partial class Spells
             target.Hp = spell is Heal1 or ForceHeal1 ? Math.Min(10, before + 3) : 10;
         else
             ChangeState(battle, spell, caster.Unit, target);
-        fell = before > 0 && target.Hp == 0;
+        // 0x060182A8 looks only whether he has no HP now: one who fell long ago and is still in the tables counts once more
+        bool again = before == 0 && DoesDamage(spell) && Resistance(battle, target) < 100
+            && !(spell == Earthquake && battle.TroopType(target) == FlyerType);
+        fell = target.Hp == 0 && (before > 0 || again);
         if (fell)
             return battle.Tables.Class(target.Class, 15);
         return spell is >= Heal1 and <= ForceHeal2 && before != 10 ? 1 : 0;
