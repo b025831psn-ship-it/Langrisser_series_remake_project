@@ -24,6 +24,8 @@ WAIT,CREATE,FINISH_TASK,FIGHT,FIGHT_DONE,GO_HOME,AI_TASK=0x0601E874,0x0601E728,0
 SAY,ASK,MOVE_CURSOR,WALK,LEVEL,ITEM,MENU,PAGED,HEAL,SPELL_SCENE,CURSOR_UPDATE=0x0603CFD0,0x0603CFB0,0x0601D90C,0x0601A3A4,0x06042150,0x06027FF4,0x0603EB94,0x0603EE80,0x06022914,0x06046CB0,0x06017928
 TURN_BANNER,ENEMY_BANNER,CLASS=0x0603C864,0x0603C9A8,0x06042C64
 THREE,DISCARD,DISCARD_LIST,SORT_BAG,LIST_SOURCE,LIST_COUNT=0x0603CFF0,0x0603FC08,0x0603FB6C,0x0603F568,0x060A7090,0x060A708C
+VANISH,JUMP,APPEAR=0x1B,0x1C,0x1D;TELEPORT_FINISH,CLEAR_CELL,SHOW_MEMBER=0x06027DEC,0x0604448C,0x060481C8
+MOVING,OCCUPANT,MAP_WIDTH=0x060A715C,0x06097150,0x06094310
 OPS=sorted({struct.unpack_from('>I',HB,0x7370C+4*i)[0] for i in range(87)})
 # drawing, sound, disc: never run
 QUIET=(0x0601D794,0x0601AEE0,0x0601DED0,0x06012D58,0x06012D70,0x06014DDC,0x06014E10,0x06011818,0x060125BC,0x06014BC0,0x06014B9C,0x06017064,0x0601C420,
@@ -107,6 +109,16 @@ class Game:
             t=UNITS+104*int(s.order[3]);s.press(0x200,r8(t+4),r8(t+5))
         elif s.sends() and PLACE_MENU<=at<PLACE_MENU+0x240:s.press(0x200,int(s.order[4]),int(s.order[5]))
         elif at in(0x06021D4C,0x06021E42):s.press(0x200,int(s.order[4]),int(s.order[5]))        # where to cast, sure
+    # ---- what the scenes of Teleport do besides the picture (0x060463AC, 0x060464E8)
+    def members(s,u):return [(k,r8(u+8*k+4),r8(u+8*k+5)) for k in range(8) if r16(u+8*k)!=0xFFFF and not r8(u+8*k+2)&0x80]
+    def vanish(s,x,y):
+        n=r8(OCCUPANT+4*(y*r32(MAP_WIDTH)+x))
+        if n>=20:s.say('nobody to vanish at',x,y);return
+        u=UNITS+104*n;w32(MOVING,u)
+        for k,x,y in s.members(u):s.sub(CLEAR_CELL,x-(x>>7<<8),y-(y>>7<<8))
+    def appear(s):
+        u=r32(MOVING);w32(0x060A7140,r8(u+0x4D))
+        for k,x,y in s.members(u):s.sub(SHOW_MEMBER,x-(x>>7<<8),y-(y>>7<<8),u,k)
     # ---- what stops
     def stop(s,q):
         arg=lambda n:REG[4+n]
@@ -118,7 +130,7 @@ class Game:
             if s.fight:wr(RNG,struct.pack('>H',(r16(RNG)+1)*0x3D09&0xFFFF));return
             if not s.inside:s.cursor()
             s.idle=s.idle+1 if len(s.lines)==s.seen else 0;s.seen=len(s.lines)
-            if s.idle>20000:raise RuntimeError(f'waits for ever at {pr:08X} other {s.other and s.other[1][1]:08X} cursor {r32(CX)},{r32(CY)} goal {r32(GX)},{r32(GY)} scroll {r32(0x06099A3C)} frames {r32(CURSOR_FRAMES)} task {[r32(0x0609A730+r32(CURSOR_TASK)*0x34+4*i) for i in range(4)]} ')
+            if s.idle>20000:raise RuntimeError(f'waits for ever at {pr:08X} other {s.other[1][1] if s.other else 0:08X} cursor {r32(CX)},{r32(CY)} goal {r32(GX)},{r32(GY)} scroll {r32(0x06099A3C)} frames {r32(CURSOR_FRAMES)} task {[r32(0x0609A730+r32(CURSOR_TASK)*0x34+4*i) for i in range(4)]} ')
             if s.other:REG[0]=0;g('PC').value=pr;s.switch();return 'switched'
             s.play(pr);return
         if q==CREATE:
@@ -138,11 +150,14 @@ class Game:
             s.say('result hp',*(r8(r32(u)+8*r32(m)+3) for u,m in((CUR,MEMBER),(TARGET,TARGET_MEMBER))),'rng',s.fight[1].hex().upper());return 'go'
         if s.fight and q==s.fight[0]:wr(RNG,s.fight[1]);s.fight=None;s.mark([q],0);s.mark(IN_FIGHT,0);return 'go'
         if q==SPELL_SCENE:
-            if r32(0x060A7150)==TELEPORT and s.sends() and g('PR').value>>8==0x06021E:
-                w32(0x0609F198,0);g('PC').value=PLACE_MENU;return 'switched'
-            w32(0x0609F1CC,0);s.sub(HIDE_CURSOR)
+            w32(0x0609F1CC,0);s.sub(HIDE_CURSOR);k=r32(0x060A7150)
+            if k==TELEPORT and s.sends() and g('PR').value>>8==0x06021E:
+                s.vanish(arg(2),arg(3));w32(0x0609F198,0);g('PC').value=PLACE_MENU;return 'switched'
             if r32(0x060A7150)<0x1B:s.say('spell',r32(0x060A7150),s.who(CUR,MEMBER),arg(2),arg(3))
             for a,v in((0x0609988C,0),(0x06099874,1),(0x06099890,0),(0x06099990,1)):w32(a,arg(v))
+            if k in(VANISH,JUMP):s.vanish(arg(2),arg(3))
+            if k==APPEAR:w32(MOVING,r32(TARGET))
+            if k in(JUMP,APPEAR):s.sub(TELEPORT_FINISH);s.appear()
             return
         if q==WALK:
             u,k=(arg(0)-UNITS)//104,arg(1);x,y=arg(2),arg(3);way=[];i=0

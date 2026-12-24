@@ -413,11 +413,14 @@ sealed class GamePlan(GameRecord game, Random random)
                 return place;
             _places[m.Unit] = random.Next(2) == 0 ? SomeArea(m) : null;
         }
-        if (aim is >= 20 and < 40 && _battle.Units[aim - 20] is { OnMap: true, Side: not 1 } u)
+        if (aim is >= 20 and < 40 && _battle.Units[aim - 20] is { OnMap: true, Side: not 1 } u && Inside(u))
             return new Cell(u[0].X, u[0].Y);
-        var others = _battle.Units.Where(e => e.OnMap && (e.Side & 12) != 0).ToList();
+        var others = _battle.Units.Where(e => e.OnMap && (e.Side & 12) != 0 && Inside(e)).ToList();
         return others.Count == 0 ? null : others.Select(e => new Cell(e[0].X, e[0].Y)).MinBy(c => c.Distance(new Cell(m.X, m.Y)));
     }
+
+    /// <summary>In the leftovers from 93 on some units stand nowhere.</summary>
+    bool Inside(Unit u) => _battle.Ground.Inside(new Cell(u[0].X, u[0].Y));
 
     Cell? SomeArea(Member m)
     {
