@@ -26,8 +26,22 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
 {
     public FightPanel() : this(null!, null!) { }
 
-    /// <summary>So many dots of the scene's upper end are not seen, to have a higher panel below.</summary>
+    /// <summary>So many dots of the scene are not seen, to have a higher panel below.</summary>
     public const int CutOff = 22;
+    /// <summary>The feet are drawn so far below the ground's own height.</summary>
+    public const int GroundShift = 10;
+
+    /// <summary>
+    /// How many of them are missing at the upper end: only sky on flat ground, but on a hill or a castle wall somebody stands
+    /// there, so then the picture begins as high as it can with the feet of the front row still above the panel.
+    /// </summary>
+    public static int CutAbove(Stage stage)
+    {
+        const int high = 90;
+        int[] ground = [.. Enumerable.Range(0, Stage.Width).Select(stage.GroundAt)];
+        return ground.Min() >= high ? CutOff : Math.Max(0, ground.Max() + GroundShift - (StageHeight - CutOff));
+    }
+
     const int StageHeight = 136, HpDigits = 0x06074418, HpSide = 3, Column = 40, Sign = 32;
     const int NameSize = 48, GaugeTop = 42, NameTop = 72, HpTop = 112, MiddleTop = 136, ValuesTop = 204, ValueStep = 29;
     const float FaceSize = 240, FaceEdge = 60, FaceTop = 45;

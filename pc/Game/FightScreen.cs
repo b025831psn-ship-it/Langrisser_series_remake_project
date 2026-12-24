@@ -8,7 +8,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
 {
     public FightScreen() : this(null!, null!, null!) { }
 
-    const int StageHeight = 136, GroundShift = 10;
+    const int StageHeight = 136, GroundShift = FightPanel.GroundShift;
     /// <summary>Measured in the running original: a step for every picture of the screen, half a second of rest at the end.</summary>
     const double StepTime = 1 / 60.0, After = 30 / 60.0, FadeTime = 8 / 60.0, DarkTime = 15 / 60.0;
 
@@ -191,8 +191,6 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
 
     // ------------------------------------------------------------ the picture
 
-    const int CutOff = FightPanel.CutOff;
-
     public Rect2 PanelBox => FightPanel.PlaceOn(Size);
 
     float Dot => Size.X / Stage.Width;
@@ -202,7 +200,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         if (_fight is not { } fight)                         // only the map growing dark or light again
             return;
         DrawRect(new Rect2(Vector2.Zero, Size), Colors.Black);
-        DrawSetTransform(new Vector2(0, -CutOff * Dot));
+        DrawSetTransform(new Vector2(0, -FightPanel.CutAbove(fight.Stage) * Dot));
         DrawStage(fight.Stage);
         var things = fight.Soldiers.Where(s => s.OnStage && _playing.ContainsKey(s)).Select(s => (s.Z, (Action)(() => DrawSoldier(s))))
             .Concat(fight.Effects.Where(e => e.Drawn).Select(e => (e.Z, (Action)(() => DrawEffect(e)))));
