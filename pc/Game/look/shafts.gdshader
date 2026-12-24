@@ -14,5 +14,5 @@ void fragment() {
 	float rays = wave(a * 13.0 + time * .10 + 40.0) * .65 + wave(a * 31.0 - time * .16 + 90.0) * .35;
 	rays = smoothstep(.45, .85, rays);
 	float down = smoothstep(floor_at + 12.0, 30.0, s.y) * smoothstep(1.7, .3, abs(a));
-	COLOR = vec4(colour * rays * down, 1.0);
+	COLOR = vec4(colour * rays * down * COLOR.a, 1.0);
 }
