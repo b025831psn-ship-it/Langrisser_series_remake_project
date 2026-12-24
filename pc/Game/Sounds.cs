@@ -170,12 +170,20 @@ public partial class Sounds : Node
 
     public static void Effect(int number) => Play($"sfx/se_{number:D2}.wav");
 
-    static void Play(string file)
+    /// <summary>
+    /// The cry before a fight: the second side's does not cut off the first one's, so both run together into one long cry. The
+    /// original gives each request a free place of its own (0x06016BB4). It does so with its other basic effects too; those
+    /// start anew here, because many blows on top of each other become too loud.
+    /// </summary>
+    public static void Cry() => Play($"sfx/se_{(int)FightSound.Cry:D2}.wav", together: true);
+
+    static void Play(string file, bool together = false)
     {
         if (Pace.Automatic || _here is not { _table: not null } here || here.Load(file) is not { } stream)
             return;
         // the same effect starts anew instead of sounding twice
-        var free = here._effects.FirstOrDefault(e => e.Playing && e.Stream == stream) ?? here._effects.FirstOrDefault(e => !e.Playing);
+        var same = together ? null : here._effects.FirstOrDefault(e => e.Playing && e.Stream == stream);
+        var free = same ?? here._effects.FirstOrDefault(e => !e.Playing);
         if (free == null)
             return;
         free.Stream = stream;
