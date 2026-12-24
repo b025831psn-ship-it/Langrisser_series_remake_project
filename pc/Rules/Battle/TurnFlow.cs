@@ -144,7 +144,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
         battle.Cells.Vanish(sent);
         ScenarioStart.TakeAway(battle, sent);
         Placement.SetDownUnit(battle, sent, to.X, to.Y);
-        Placement.Enter(battle, sent);
+        Placement.Enter(battle, sent, byTeleport: true);
         battle.Cells.Remember();
         caster.Unit.Mp = Math.Max(0, caster.Unit.Mp - battle.Tables.Spell(Spells.Teleport).Mp);
         caster.Set(MemberState.Acted);
