@@ -31,5 +31,6 @@ public sealed class Fixes
         SummonByItem = 11, MpGiftMaximum = 12, LostExperience = 13, MoneyLimit = 14, PlacingSoldiers = 15,
         LootFromLiving = 16, VampireDeathCount = 17, UnlearnedHeals = 18, SureStatusSpells = 19, RangedForecast = 20,
         PartnerNumbers = 21, AttackWithoutWalking = 22, NonAttackerBit = 23, SaveDate = 24, OrbMessage = 25,
-        PlacingCursor = 26, AttackButton = 27, VoiceErrors = 28, FightForecast = 29, FallenSpeakers = 30, Count = 30;
+        PlacingCursor = 26, AttackButton = 27, VoiceErrors = 28, FightForecast = 29, FallenSpeakers = 30, LostWalkers = 31, CommanderTakesTurn = 32,
+        CounterAfterScene = 33, LeaversFight = 34, Count = 34;
 }

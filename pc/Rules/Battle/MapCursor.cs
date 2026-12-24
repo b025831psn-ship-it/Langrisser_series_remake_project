@@ -43,6 +43,8 @@ public sealed class MapCursor(Battle battle)
         _range.Clear();
         _range.UnionWith(c._range);
         battle.Cells.WayMarks = [.. other.Cells.WayMarks];
+        battle.Cells.LeftMarks.Clear();
+        battle.Cells.LeftMarks.UnionWith(other.Cells.LeftMarks);
     }
 
     int Owner()
@@ -65,13 +67,16 @@ public sealed class MapCursor(Battle battle)
             return;
         }
         while (At != goal)
-        {
-            var next = new Cell(At.X + Math.Sign(goal.X - At.X), At.Y + Math.Sign(goal.Y - At.Y));
-            View = new(Scroll(At.X, next.X, View.X, MostView.X, 11), Scroll(At.Y, next.Y, View.Y, MostView.Y, 7));
-            At = next;
-            if (!InEvent && Owner() is var owner && owner != Nobody && owner != _focus)
-                ShowRange(owner);
-        }
+            Step(goal);
+    }
+
+    void Step(Cell goal)
+    {
+        var next = new Cell(At.X + Math.Sign(goal.X - At.X), At.Y + Math.Sign(goal.Y - At.Y));
+        View = new(Scroll(At.X, next.X, View.X, MostView.X, 11), Scroll(At.Y, next.Y, View.Y, MostView.Y, 7));
+        At = next;
+        if (!InEvent && Owner() is var owner && owner != Nobody && owner != _focus)
+            ShowRange(owner);
     }
 
     internal void MoveTo(Member m) => MoveTo(Combat.Of(m));
@@ -120,6 +125,9 @@ public sealed class MapCursor(Battle battle)
     /// <summary>The player chooses a unit, or (null) opens the menu of the map.</summary>
     internal void Choose(Unit? unit) => _chosen = unit != null ? Array.IndexOf(battle.Units, unit) : _focus;
 
+    /// <summary>0x06017A1C, when a commander falls, until the next range is shown.</summary>
+    internal void ClearRange() => _range.Clear();
+
     internal void ShowRange(Unit u) => ShowRange(Array.IndexOf(battle.Units, u));
     /// <summary>0x060381D0, after a fight.</summary>
     internal void ShowRangeHere() => ShowRange(Owner());
@@ -160,10 +168,7 @@ public sealed class MapCursor(Battle battle)
                 MoveTo(e.Target);
                 HideAnew();
                 break;
-            case Teleport t:
-                MoveInside(t.Kind == TeleportKind.Appear ? t.Target : t.Caster);
-                HideAnew();
-                break;
+            case Teleport: HideAnew(); break;       // the command has moved it
             case CursorFollow f: _follows = f.Follows; break;
             case Fade f: _dark = f.ToBlack; break;
             case WhiteScreen { On: true } or EventFight or StoryWindow or ItemGained or ClearBanner or GameOver or AskDiscard: Hide(); break;
@@ -172,11 +177,15 @@ public sealed class MapCursor(Battle battle)
     }
 
     /// <summary>The cursor goes to whoever rises, and is hidden while the message is read.</summary>
-    internal void SeeGrowth(Show show)
+    /// <param name="stopped">the cursor comes no further than one step</param>
+    internal void SeeGrowth(Show show, bool stopped = false)
     {
         if (((show as LevelUp)?.Unit ?? (show as AskClass)?.Unit) is not { } u)
             return;
-        MoveTo(u[0]);
+        if (stopped && _follows)
+            Step(Combat.Of(u[0]));
+        else
+            MoveTo(u[0]);
         HideAnew();
         Show();
     }
@@ -191,7 +200,7 @@ public sealed class MapCursor(Battle battle)
         At = at;
     }
 
-    void MoveInside(Unit u)
+    internal void MoveInside(Unit u)
     {
         if (Movement.Playable(battle, Combat.Of(u[0])))
             MoveTo(u[0]);

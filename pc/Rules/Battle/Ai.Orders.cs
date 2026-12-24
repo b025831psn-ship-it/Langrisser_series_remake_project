@@ -6,7 +6,7 @@ public abstract record Order(Unit Unit);
 public sealed record BeginOrder(Unit Unit) : Order(Unit);
 /// <summary>The troops of a unit follow now: the cursor goes to their commander.</summary>
 public sealed record TroopsOrder(Unit Unit) : Order(Unit);
-/// <param name="Follows">A soldier only takes his place near his commander.</param>
+/// <param name="Follows">A soldier: the cursor and the view do not go to where he will stand (0x06028670).</param>
 public sealed record MoveOrder(Member Member, Cell To, bool Follows = false) : Order(Member.Unit);
 /// <param name="MeantFrom">The cell he forgot to walk to, see <see cref="Fixes.AttackWithoutWalking"/>.</param>
 public sealed record AttackOrder(Member Member, Member Target, Cell? MeantFrom = null) : Order(Member.Unit);

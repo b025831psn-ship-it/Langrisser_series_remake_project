@@ -155,6 +155,8 @@ public static class Aftermath
                 // from the 33rd on the original has no room for a fading picture: they are gone at once
                 if (++shown > MostFadingFigures)
                     m.Set(MemberState.Shown, false);
+                else if (m.IsCommander)
+                    battle.Cursor.ClearRange();
                 battle.Cells.Empty(battle.Cells.Index(m));
             }
             if (gone.Count > 0)

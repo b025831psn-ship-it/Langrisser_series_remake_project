@@ -5,12 +5,8 @@ public sealed partial class ScenarioEvents
 {
     const int Langrisser = 9, SealedLangrisser = 8, HolyRod = 14;
 
-    IEnumerable<Show> GiveItem(int item)
-    {
-        yield return new ItemGained(item, null);
-        foreach (var show in Bag.Add(Battle, item))
-            yield return show;
-    }
+    /// <summary>03: nothing is shown, the script itself tells what was found.</summary>
+    IEnumerable<Show> GiveItem(int item) => Bag.Add(Battle, item);
 
     /// <summary>31: every sealed Langrisser in the bag awakes, also at its owner's side.</summary>
     IEnumerable<Show> UnsealLangrisser()
@@ -79,6 +75,7 @@ public sealed partial class ScenarioEvents
         if (Battle.Find(id) is not { } u)
             yield break;
         State.Acting = u[0];
+        Battle.CommanderTakesOver = true;
         for (int left = amount + u.Exp; left > 0;)
         {
             u.Exp = Math.Min(left, 255);
@@ -145,6 +142,8 @@ public sealed partial class ScenarioEvents
         if (Battle.Find(attacker) is not { } a || Battle.Find(defender) is not { } d)
             yield break;            // the original would crash
         SetActing(a[0], d[0]);
+        (State.SceneFrom, State.SceneTo) = (Combat.Of(a[0]), Combat.Of(d[0]));
+        Battle.CommanderTakesOver = true;
         var fight = new EventFight(a[0], d[0]);
         yield return fight;
         (a[0].Hp, d[0].Hp) = fight.HpAfter;
@@ -168,6 +167,8 @@ public sealed partial class ScenarioEvents
         if (caster == null)
             return [];
         State.Target = State.Target?.Unit[0];
+        State.SceneFrom = State.SceneTo = Combat.Of(caster[0]);
+        Battle.CommanderTakesOver = true;
         var hit = MembersHit(spell, caster, target).ToList();
         foreach (var m in hit)
             m.Hp -= Spells.Damage(Battle, spell, caster[0], m);
