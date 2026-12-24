@@ -5,12 +5,8 @@ public sealed partial class ScenarioEvents
 {
     const int Langrisser = 9, SealedLangrisser = 8, HolyRod = 14;
 
-    IEnumerable<Show> GiveItem(int item)
-    {
-        yield return new ItemGained(item, null);
-        foreach (var show in Bag.Add(Battle, item))
-            yield return show;
-    }
+    /// <summary>03: nothing is shown, the script itself tells what was found.</summary>
+    IEnumerable<Show> GiveItem(int item) => Bag.Add(Battle, item);
 
     /// <summary>31: every sealed Langrisser in the bag awakes, also at its owner's side.</summary>
     IEnumerable<Show> UnsealLangrisser()
