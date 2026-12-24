@@ -4,9 +4,9 @@ using Langrisser.Rules;
 namespace Langrisser.Game;
 
 /// <summary>0x0603AD94: before a scenario, over its map: hiring soldiers, things to wear, a look at the map, and off.</summary>
-public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act>> input, Director director) : SheetScreen
+public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act>> input, Director director, Func<SavedGame> now) : SheetScreen
 {
-    public Preparation() : this(null!, null!, null!, null!) { }
+    public Preparation() : this(null!, null!, null!, null!, null!) { }
 
     const int Wide = 18, Swing = 17, FarLeft = 2, FarRight = 19, Hiring = 0, Things = 1, Placing = 2, Off = 3;
     static readonly string[] Works = ["병사 배속", "아이템 장비", "지휘관 배치", "출격"];
@@ -67,6 +67,10 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             if (work == Off)
             {
                 Shut();
+                var question = new SaveQuestion(Texts, now);
+                stage.Windows.AddChild(question);
+                await question.Save();
+                question.QueueFree();
                 await Leave();
                 stage.Scene.PlacingOn = [];
                 return true;

@@ -35,7 +35,7 @@ public partial class Monkey : Node
         (_seed, _actions) = (n.ElementAtOrDefault(0), n.Length > 1 ? n[1] : 3000);
         _dice = new Random(_seed);
         Engine.TimeScale = _haste = n.Length > 2 ? n[2] : 20;
-        Settings.Change(Settings.Now with { Speed = 1 << _dice.Next(3), FightScenes = _dice.Next(4) > 0, Foresees = _dice.Next(4) > 0, Searches = _dice.Next(4) > 0 });
+        Settings.Change(Settings.Now with { Speed = 1 << _dice.Next(3), FightScenes = _dice.Next(4) > 0, Foresees = _dice.Next(4) > 0, Searches = _dice.Next(4) > 0, Dives = _dice.Next(2) > 0 });
         _game.Seed = _seed;
         OS.LowProcessorUsageModeSleepUsec = 1;      // without a window the engine rests after every picture
         ProcessPriority = 100;          // after the game has drawn conclusions from what happened

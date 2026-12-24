@@ -107,7 +107,7 @@ class Game:
     # ---- the player
     def press(s,button,x,y):
         """the cursor goes there as it does by itself: what it passes on the way changes the command range on the screen"""
-        w32(GX,x);w32(GY,y);s.sub(MOVE_CURSOR)
+        w32(GX,x);w32(GY,y);follow=r32(0x06099870);w32(0x06099870,1);s.sub(MOVE_CURSOR);w32(0x06099870,follow)        # command 3D may have fixed the screen: the player's buttons do not care
         wr(PAD,struct.pack('>H',button))
     def sends(s):return s.order is not None and s.order[2:3]==['send']
     def play(s,at):

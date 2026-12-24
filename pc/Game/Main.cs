@@ -6,8 +6,8 @@ namespace Langrisser.Game;
 /// <summary>From the title to the end of a scenario: puts the screens together and hands mouse and keyboard to whoever waits.</summary>
 public partial class Main : Node
 {
-    /// <summary>The scenarios that are finished.</summary>
-    internal static bool Playable(int scenario) => scenario == 1 || FirstScenario != null;
+    /// <summary>A saved game from elsewhere may name something that is none.</summary>
+    internal static bool Playable(int scenario) => ScenarioFile.IsPlayed(scenario);
     /// <summary>For checks: `-- --scenario N` begins a new game there.</summary>
     static readonly int? FirstScenario = OS.GetCmdlineUserArgs() is var a && Array.IndexOf(a, "--scenario") is >= 0 and var i ? int.Parse(a[i + 1]) : null;
 
@@ -71,7 +71,7 @@ public partial class Main : Node
                     BeforeScenario?.Invoke(next.Save);
                 }
                 while (next != null)
-                    next = Playable(next.Save.Scenario) ? await PlayScenario(next) : null;
+                    next = await PlayScenario(next) ?? (Again?.Invoke() == true ? next : null);
             }
         }
         catch (Exception e)
@@ -126,11 +126,13 @@ public partial class Main : Node
 
         Battle battle;
         ScenarioEvents events;
+        SavedGame Now() => SavedGame.Of(battle, events, from.FromTheStart.Save, DateTime.Now);
         if (from.Battle != null)
             (battle, events) = from.Resume(_tables, file, rng, fixes);
         else
         {
             battle = ScenarioStart.Create(_tables, new SaveData(from.Save.Bytes), file, rng, fixes);
+            events = new ScenarioEvents(battle, file);
             for (int i = 0; file.CellsAreFixed && i < file.StartCells.Count; i++)
                 ScenarioStart.Deploy(battle, battle.Units[i], file.StartCells[i]);
             BeforeStory?.Invoke();
@@ -144,7 +146,7 @@ public partial class Main : Node
             var before = Build(battle);
             _theatre!.Curtain.Color = Colors.Black;
             _theatre.Curtain.Visible = true;
-            var preparation = new Preparation(_theatre, file, NextInput, before);
+            var preparation = new Preparation(_theatre, file, NextInput, before, Now);
             _screen.AddChild(preparation);
             _screen.MoveChild(preparation, _theatre.Curtain.GetIndex());
             bool goes = await preparation.Run();
@@ -152,10 +154,9 @@ public partial class Main : Node
             TakeDown();
             if (!goes)
                 return null;
-            events = new ScenarioEvents(battle, file);
         }
 
-        SavedGame Now() => SavedGame.Of(battle, events, from.FromTheStart.Save, DateTime.Now);
+        bool begins = battle.Save.Turn == 0;            // also a game saved when the preparations were over
         _events = events;
         var director = Build(battle);
         var theatre = _theatre!;
@@ -163,13 +164,13 @@ public partial class Main : Node
         _turn = new PlayerTurn(theatre, director, flow, NextInput, Now);
         theatre.Curtain.Color = Colors.Black;
         theatre.Curtain.Visible = true;
-        if (from.Battle == null)
+        if (begins)
             await director.Play(ScenarioStart.Begin(events));
         else
             theatre.Curtain.Visible = false;
         theatre.Scene.CursorHidden = true;
         await theatre.Hud.ScenarioBanner(battle.Tables.Chapter(battle.Save.Scenario));
-        await director.Play(flow.BeginTurn(loaded: from.Battle != null));
+        await director.Play(flow.BeginTurn(loaded: !begins));
         bool toldOfSaving = false;
         while (!flow.Over)
         {
@@ -190,7 +191,7 @@ public partial class Main : Node
             if (!flow.Over)
                 await director.Play(flow.EndTurn());
         }
-        var next = await new Ending(_screen, theatre, _texts).Show(events, Playable);
+        var next = await new Ending(_screen, theatre, _texts).Show(events);
         TakeDown();
         if (events.Outcome.Kind == EndKind.Cleared && _tables.Chapter(scenario) == GameTables.LastChapter)
             await Finale(battle.Save, events.Outcome.Next);
@@ -229,7 +230,7 @@ public partial class Main : Node
     internal Task ShowEnding()
     {
         typeof(ScenarioEvents).GetProperty(nameof(ScenarioEvents.Outcome))!.SetValue(_events, new Outcome(EndKind.Cleared, 2));
-        return new Ending(_screen, _theatre!, _texts).Show(_events!, Playable);
+        return new Ending(_screen, _theatre!, _texts).Show(_events!);
     }
 
     /// <summary>For checks: the start of the random numbers, and somebody who gives the orders instead of the player.</summary>
@@ -237,8 +238,11 @@ public partial class Main : Node
     internal Action? BeforeStory { get; set; }
     /// <summary>For checks: what the heroes bring into a scenario played on its own.</summary>
     internal Action<SaveData>? BeforeScenario { get; set; }
+    /// <summary>Whether a scenario that has led to nothing begins again.</summary>
+    internal Func<bool>? Again { get; set; }
     internal Func<Director, TurnFlow, Task>? Autopilot { get; set; }
     internal TurnFlow? Flow { get; private set; }
+    internal bool IsLastChapter => Flow != null && _tables.Chapter(Flow.Battle.Save.Scenario) == GameTables.LastChapter;
     internal Theatre? Theatre => _theatre;
     internal Control Screen => _screen;
 
@@ -259,14 +263,15 @@ public partial class Main : Node
         var overlay = new Overlay(scene, () => _view);
         var hud = new Hud(scene, _texts, c => _view.PointOf(c));
         var (talk, fights, windows) = (new TalkWindow { Unattended = unattended }, new FightScreen(_tables, _figures, _texts), new Windows());
+        var entrance = new Entrance(scene, () => _view);
         var curtain = new ColorRect { MouseFilter = Control.MouseFilterEnum.Ignore };
         curtain.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        foreach (var part in new Control[] { overlay, hud, talk, fights, curtain, windows })
+        foreach (var part in new Control[] { overlay, hud, talk, entrance, fights, curtain, windows })
         {
             _screen.AddChild(part);
             nodes.TreeExiting += part.QueueFree;
         }
-        _theatre = new Theatre(scene, _texts, overlay, hud, talk, fights, windows, curtain, () => _view, stage, saturn);
+        _theatre = new Theatre(scene, _texts, overlay, hud, talk, fights, windows, curtain, () => _view, entrance, stage, saturn);
         var director = new Director(_theatre) { FightScenes = Settings.Now.FightScenes };
         nodes.AddChild(director);
         var hero = battle.Units[0][0];
@@ -280,6 +285,8 @@ public partial class Main : Node
         _battleNodes?.QueueFree();
         GetViewport().Disable3D = false;
         (_battleNodes, _theatre, _turn, Flow) = (null, null, null, null);
+        // pictures are large but look small to the collector, which would let several hundred MB pile up
+        Callable.From(GC.Collect).CallDeferred();
     }
 
     // ------------------------------------------------------------ mouse and keyboard
@@ -339,8 +346,8 @@ public partial class Main : Node
     /// <summary>What follows the cursor: the status bar and whose command range is shown (0x06017928).</summary>
     void Point(Theatre t)
     {
-        t.Hud.Visible = t.Overlay.Visible = !t.Fights.Visible;
-        GetViewport().Disable3D = t.Fights.Visible || Movies.Showing;         // the map is covered, so the graphics card may rest
+        t.Hud.Visible = t.Overlay.Visible = !t.Fights.Visible && !t.Entrance.Visible;
+        GetViewport().Disable3D = t.Fights.Visible && !t.Entrance.Visible || Movies.Showing;         // the map is covered, so the graphics card may rest
         if (WaitsForInput && _mouseLeads && _mouse.Y < _screen.Size.Y - StatusBar.Height && _view.CellAt(_mouse, figures: false) is { } cell)
             PlayersCursor(t.Scene, cell);
         if (t.Scene.Cursor is not { } at)

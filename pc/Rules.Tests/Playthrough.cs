@@ -22,11 +22,11 @@ sealed class Playthrough
     /// <summary>For so many turns there has been no enemy on the map.</summary>
     int _quiet;
 
-    public Playthrough(int scenario, int seed, Fixes fixes)
+    public Playthrough(int scenario, int seed, Fixes fixes, SaveData? carried = null)
     {
         _random = new Random(seed);
         var file = GameData.Scenario(scenario);
-        var save = ScenarioStart.NewGame(GameData.Tables);
+        var save = carried ?? ScenarioStart.NewGame(GameData.Tables);
         Battle = ScenarioStart.Create(GameData.Tables, save, file, new Rng(seed), fixes);
         Events = new ScenarioEvents(Battle, file);
         for (int i = 0; i < file.StartCells.Count; i++)

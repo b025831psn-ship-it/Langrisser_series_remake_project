@@ -19,6 +19,7 @@ sealed class GameRecord
     readonly ScenarioEvents _events;
     readonly TurnFlow _flow;
     readonly Func<int, int> _answer;
+    bool _computers;
 
     public List<string> Lines { get; } = [];
     public TurnFlow Flow => _flow;
@@ -70,9 +71,10 @@ sealed class GameRecord
     // ------------------------------------------------------------ playing
 
     /// <summary>A game of one scenario with a player who follows a plan drawn from the seed.</summary>
-    public static GameRecord Play(int scenario, int seed, Fixes fixes)
+    public static GameRecord Play(int scenario, int seed, Fixes fixes, int attempt = 0)
     {
-        var random = new Random(scenario * 100003 + seed);
+        const int mostAttempts = 6;
+        var random = new Random(scenario * 100003 + seed + attempt * 7919);
         var file = GameData.Scenario(scenario);
         var save = ScenarioStart.NewGame(GameData.Tables);
         if (scenario > 1)
@@ -100,7 +102,7 @@ sealed class GameRecord
         if (seed >= Champions)
             MakeChampions(battle, seed);
         var wish = seed is >= FirstWish and < Champions && file.Events.Conditions is { Count: > 0 } all ? all[(seed - FirstWish) % all.Count] : null;
-        if (wish != null)
+        if (wish != null && attempt < mostAttempts)
             WishFor(battle, wish, random);
         if (seed is >= Unbeaten and < FirstWish)
             foreach (var u in battle.Units)
@@ -117,6 +119,10 @@ sealed class GameRecord
         game.Lines.AddRange([before, created, "start " + State(battle)]);
         var plan = new GamePlan(game, random, hunts, wish, careful: seed >= Champions, explorer: seed >= Champions && seed % 8 is (1 or 5 or 6));
         game.Show(ScenarioStart.Begin(game._events).Concat(game._flow.BeginTurn()));
+        // a story that walks people to cells taken by the wish would set two on one cell, which no real game does
+        if (wish != null && attempt < mostAttempts
+            && battle.Units.Where(u => u.OnMap).SelectMany(u => u.All).Where(m => m.Alive).GroupBy(m => (m.X, m.Y)).Any(g => g.Count() > 1))
+            return Play(scenario, seed, fixes, attempt + 1);
         while (!game._flow.Over && battle.Save.Turn < MostTurns)
             plan.Turn();
         game.WriteEnd();
@@ -319,6 +325,7 @@ sealed class GameRecord
     {
         WriteState();
         Lines.Add("> end");
+        _computers = true;
         Show(_flow.EndTurn());
     }
 
@@ -417,12 +424,13 @@ sealed class GameRecord
                 q.Answer = 0;
                 break;
             case PhaseBanner b:
+                _computers &= b.Phase != Phase.Player;
                 Lines.Add($"phase {(int)b.Phase} {b.Turn}");
                 break;
             case Walk w:
                 Walked(w.Member, w.From, w.Way);
                 break;
-            case LookAt l when l.Unit.Side != 1:        // a unit of the computer begins
+            case LookAt l when _computers && l.Unit.Side != 1:      // a unit of the computer begins; not a charmed hero as the player's turn starts
                 WriteMarks(l.Unit);
                 break;
             case Marched w:
@@ -455,7 +463,9 @@ sealed class GameRecord
                 Lines.Add($"spell {c.Spell} {c.Caster.Slot} 0 {c.Target.X} {c.Target.Y}");
                 break;
             case LevelUp up:
-                Lines.Add($"level {up.Unit.Slot} {up.At} {up.Df} {up.Mp} {string.Join(',', up.Spells)}");
+                // original bug 25: with the Orb the message names one MP more than the step instead of twice as many
+                int shown = up.Unit.Item1 == UnitLoader.Orb ? up.Mp / 2 + 1 : up.Mp;
+                Lines.Add($"level {up.Unit.Slot} {up.At} {up.Df} {shown} {string.Join(',', up.Spells)}");
                 break;
             case ItemEquipped item:
                 Lines.Add($"holy rod face {item.Unit.Face * 256 + item.Unit.SmallFace}");
@@ -485,10 +495,17 @@ sealed class GamePlan(GameRecord game, Random random, bool hunts, EventCondition
     {
         foreach (var m in _battle.Units.SelectMany(u => u.All.Reverse()).ToList())
             // a teleport may set a soldier down on the border of the map, where the cursor cannot reach him
-            if (!game.Flow.Over && Movement.Playable(_battle, new Cell(m.X, m.Y)) && TurnFlow.CanAct(m) && !(_spirit == 0 && random.Next(5) > 0) && !(_spirit == 1 && !m.IsCommander))
+            if (!game.Flow.Over && Movement.Playable(_battle, new Cell(m.X, m.Y)) && TurnFlow.CanAct(m) && UnderCursor(m) && !(_spirit == 0 && random.Next(5) > 0) && !(_spirit == 1 && !m.IsCommander))
                 game.Do(m, () => Choose(m));
         if (!game.Flow.Over)
             game.EndTurn();
+    }
+
+    /// <summary>Where two share a cell, the player can only point at the one in the original's table.</summary>
+    bool UnderCursor(Member m)
+    {
+        _battle.Cells.Follow();
+        return _battle.Cells.Found(Combat.Of(m)) == m;
     }
 
     string[] Choose(Member m)
@@ -508,7 +525,7 @@ sealed class GamePlan(GameRecord game, Random random, bool hunts, EventCondition
         var cells = Movement.Range(_battle, m).Cells.ToList();
         if (random.Next(100) < _restless)
             return Move(cells[random.Next(cells.Count)]);
-        var hits = cells.SelectMany(c => Combat.Targets(_battle, m, c).Select(t => (c, t))).ToList();
+        var hits = cells.SelectMany(c => Combat.Targets(_battle, m, c).Where(UnderCursor).Select(t => (c, t))).ToList();
         var goal = Goal(m);
         var aimed = hits.Where(h => goal is { } g && h.t.IsCommander && new Cell(h.t.X, h.t.Y) == g).ToList();
         if (hits.Count > 0 && (aimed.Count > 0 || random.Next(4) > 0))
@@ -534,7 +551,7 @@ sealed class GamePlan(GameRecord game, Random random, bool hunts, EventCondition
         var cells = Movement.Range(_battle, m).Cells.ToList();
         string[]? Strike(Func<Unit, bool> whom)
         {
-            var hits = cells.SelectMany(c => Combat.Targets(_battle, m, c).Where(t => whom(t.Unit)).Select(t => (c, t))).ToList();
+            var hits = cells.SelectMany(c => Combat.Targets(_battle, m, c).Where(t => whom(t.Unit) && UnderCursor(t)).Select(t => (c, t))).ToList();
             if (hits.Count > 0)
             {
                 var (c, t) = hits.MaxBy(h => h.t.IsCommander ? 1 : 0);
@@ -567,7 +584,7 @@ sealed class GamePlan(GameRecord game, Random random, bool hunts, EventCondition
     string[]? Send(Member m)
     {
         int range = Spells.Range(_battle, Spells.Teleport, m);
-        var ours = _battle.Units.Where(u => u.OnMap && u.Side == 1 && Combat.Of(u[0]).Distance(Combat.Of(m)) <= range).ToList();
+        var ours = _battle.Units.Where(u => u.OnMap && u.Side == 1 && UnderCursor(u[0]) && Combat.Of(u[0]).Distance(Combat.Of(m)) <= range).ToList();
         if (ours.Count == 0)
             return null;
         var sent = ours[random.Next(ours.Count)];

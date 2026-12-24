@@ -102,6 +102,14 @@ def screen(files, out):
     panel = decompress(lg.archive(game.file("MAP.DAT"))[5])[0]
     panel = [t or None for t in struct.unpack(f">{(len(panel) - 2) // 2}H", panel[2:])]
     picture(1, panel, 40, [common]).save(f"{folder}/fight_panel.png")
+    # the small letters again and the large figures of HP; what is their shadow elsewhere is the panel's own colour here
+    figures = picture(0xE8, None, 16, [letters[0]])
+    figures.putdata([(0, 0, 0, 0) if d[:3] == letters[0][3] else d for d in figures.getdata()])
+    figures.save(f"{folder}/fight_letters.png")
+    # "VS", AT, DF, ground, four tiles wide
+    signs = decompress(lg.archive(game.file("MAP.DAT"))[7])[0]
+    signs = struct.unpack(f">{(len(signs) - 2) // 2}H", signs[2:])
+    picture(1, signs, 4, [common]).save(f"{folder}/fight_signs.png")
     picture(2, None, 16, [colours(0x0607075C)], 16).save(f"{folder}/cursor.png")
 
     # pictures that move over the map, side by side in one row each

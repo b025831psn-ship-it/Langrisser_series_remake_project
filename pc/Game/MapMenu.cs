@@ -7,13 +7,11 @@ namespace Langrisser.Game;
 /// The menu of an empty cell and what it opens (0x0603C624): saving, loading, the goals, the settings. As in the original
 /// all windows lie in one layer, so an upper one hides what is below it.
 /// </summary>
-public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Director director, Func<SavedGame> now) : MapWindows
+public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Director director, Func<SavedGame> now) : SaveQuestion(stage?.Texts!, now)
 {
     public MapMenu() : this(null!, null!, null!, null!, null!) { }
 
     const int Smaller = 56;
-
-    Texts Texts => stage.Texts;
 
     /// <summary>A game was chosen to go on from.</summary>
     public SavedGame? Loaded { get; private set; }
@@ -44,36 +42,6 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
                 default: return line == end;
             }
         }
-    }
-
-    Sheet Line(string text) => Open(8, 5, 18, 4, s => s.Line(text, 1));
-
-    /// <summary>The question in one window, yes and no in a second one; it begins at no.</summary>
-    async Task<bool> Asks(string question, int across = 18)
-    {
-        const int yes = 2, no = 3;
-        var box = Open(8, 5, across, 4, s => s.Line(question, 1));
-        var answers = Open(14, 8, 10, 6, s =>
-        {
-            float x = s.ColumnFor(Texts.System(yes), Texts.System(no));
-            s.Write(Texts.System(yes), x, 1);
-            s.Write(Texts.System(no), x, 3);
-        });
-        int answer = await answers.Choose(new(answers.ColumnFor(Texts.System(yes), Texts.System(no)) - 1, 1, 2), start: 1);
-        box.QueueFree();
-        answers.QueueFree();
-        return answer == 0;
-    }
-
-    /// <summary>0x0603C10C.</summary>
-    async Task Save()
-    {
-        const int question = 1, saved = 88;
-        if (!await Asks(Texts.System(question)))
-            return;
-        var box = Line(Saves.Write(Saves.InBattle, now()) ? Texts.System(saved) : "저장하지 못했습니다");
-        await Button();
-        box.QueueFree();
     }
 
     /// <summary>0x0603C260. The turn's beginning, which we save by ourselves, is one more line than in the original.</summary>
@@ -224,12 +192,12 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
     {
         const int value = 21;
         const float step = 2.4f;
-        string[] names = ["전투 결과 예측", "적 공격 범위 (T)", "탐색 마법", "진행 속도"];
+        string[] names = ["전투 결과 예측", "적 공격 범위 (T)", "탐색 마법", "전투 돌입 연출", "전투 배경 효과", "진행 속도"];
         static string Switched(bool on) => on ? "켬" : "끔";
-        var box = Open(6, 3, 28, 11, s =>
+        var box = Open(6, 2, 28, 16, s =>
         {
             var now = Settings.Now;
-            string[] values = [Switched(now.Foresees), Switched(now.ShowsThreat), Switched(now.Searches), $"{now.Speed}배"];
+            string[] values = [Switched(now.Foresees), Switched(now.ShowsThreat), Switched(now.Searches), Switched(now.Dives), Switched(now.FightScenery), $"{now.Speed}배"];
             for (int i = 0; i < names.Length; i++)
             {
                 s.Write(names[i], 2, 1 + step * i);
@@ -245,6 +213,8 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
                 0 => now with { Foresees = !now.Foresees },
                 1 => now with { ShowsThreat = !now.ShowsThreat },
                 2 => now with { Searches = !now.Searches },
+                3 => now with { Dives = !now.Dives },
+                4 => now with { FightScenery = !now.FightScenery },
                 _ => now with { Speed = now.Speed >= 4 ? 1 : now.Speed * 2 },
             });
             box.Fresh();

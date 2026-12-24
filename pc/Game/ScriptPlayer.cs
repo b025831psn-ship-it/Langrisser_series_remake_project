@@ -8,10 +8,12 @@ namespace Langrisser.Game;
 /// Plays a list of actions for checks without a person: `Game -- --script "start; cell 20,32; shot a.png"`.
 /// Actions: start (only as the first; on to the player's first turn, with all soldiers hired), settle (waits until the player can move), hurry 0/1 (nobody has to click texts away),
 /// open (the same up to the opening scene), story (up to the world map before the scenario), prepare (up to the preparation; with `--scenario N` that of another scenario), cell x,y (as if that cell were clicked), over x,y (mouse over that cell), line n (of the open menu),
-/// put member,x,y (stands somebody elsewhere), learn unit,spell, smash x,y,x,y... (as a meteor smashes these cells), units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot),
+/// put member,x,y (stands somebody elsewhere), learn unit,spell, smash x,y,x,y... (as a meteor smashes these cells), units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot; then, if wanted, the terrain under each, their distance and the first random number), scenery 0/1 (light and dust in fights), dive 0/1 (the camera's way into fights),
 /// spell n,a,b (only the pictures of spell n, cast by member a at where member b stands; with a fourth number every picture is kept), strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
 /// movie n (as the story shows it), finale n (what follows the last chapter with ending n, 80 to 94; with a second number the story flag 3E, 3F or 56 to set, in decimal),
+/// dives (whether walls are in the way of the camera that dives into fights, for the whole map),
 /// play NAME (one of the records of <see cref="RecordsOf"/>, while the script goes on), event HEX (commands of the original's event language, docs/FORMATS.md), ending (settlement and what follows),
+/// campaign SEED (the whole game to an ending without anybody, the enemies falling one after the other; begins with `--scenario N` if given),
 /// auto SEED FOLDER [strong] [quick] (plays the scenario to its end and takes pictures; strong: with heroes who win; quick: without fight scenes), wait seconds, shot file, quit.
 /// </summary>
 public static class Script
@@ -32,13 +34,15 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
     {
         if (actions.FirstOrDefault(a => a.StartsWith("auto")) is { } auto)
             Prepare(auto.Split(' '));
+        else if (actions.FirstOrDefault(a => a.StartsWith("campaign")) is { } campaign)
+            PrepareCampaign(int.Parse(campaign.Split(' ')[1]));
         else if (actions.FirstOrDefault() is "start" or "open" or "story" or "prepare")       // before the title asks
             (Pace.Automatic, Windows.Automatic) = (true, (_, _) => 0);
         await Wait(.5);
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" or "learn" or "movie" or "finale" or "smash" or "last" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "draw" or "framed" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" or "learn" or "movie" or "finale" or "smash" or "last" or "scenery" or "dive" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -105,10 +109,15 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "units": ListUnits(); break;
                 case "spell": await ShowSpell((int)n[0], (int)n[1], (int)n[2], n.Length > 3); break;
                 case "strike": await Strike(rest); break;
-                case "fight": ShowFight((int)n[0], (int)n[1]); break;
+                case "fight": ShowFight([.. n.Select(f => (int)f)]); break;
+                case "scenery": Settings.Change(Settings.Now with { FightScenery = n[0] != 0 }); break;
+                case "dive": Settings.Change(Settings.Now with { Dives = n[0] != 0 }); break;
+                case "dives": CountDives(); break;
+                case "framed": Entrance.Framed = n[0] != 0; break;
                 case "play": PlayRecords(rest); break;
                 case "event": PlayCommands(rest); break;
                 case "ending": ShowEnding(); break;
+                case "demo": ShowDemo(); break;
                 case "last": ShowLastPages((int)n[0], n.Length > 1 ? (int)n[1] : 0); break;
                 case "movie": ShowMovie((int)n[0]); break;
                 case "finale": ShowFinale((int)n[0], [.. n.Skip(1).Select(f => (int)f)]); break;
@@ -120,7 +129,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "hurry": Pace.Automatic = n[0] != 0; break;
                 case "wait": await Wait(n[0]); break;
                 case "shot": await Shot(rest); break;
-                case "auto": return;
+                case "auto" or "campaign": return;
                 case "quit": GetTree().Quit(); return;
                 default: GD.PushError($"unknown action: {action}"); break;
             }
@@ -153,6 +162,22 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         await Settle();
         game.PickCell(from);
         await ClickCell(pair.t, file);
+    }
+
+    /// <summary>For all neighbouring cells of the map: whether walls hide a fight between them from the camera that dives.</summary>
+    void CountDives()
+    {
+        var (battle, stage) = (game.Flow!.Battle, (StageView)game.View);
+        var ground = battle.Ground;
+        int type = battle.TroopType(battle.Units[0][0]);
+        bool Walks(Cell c) => battle.Tables.MoveCost(type, ground.TerrainAt(c)) is >= 0 and < 20;
+        var found = (from y in Enumerable.Range(0, ground.Height) from x in Enumerable.Range(0, ground.Width) from right in new[] { true, false }
+                     let a = new Cell(x, y) let b = right ? new Cell(x + 1, y) : new Cell(x, y + 1)
+                     where ground.Inside(b) && Movement.Playable(battle, a) && Movement.Playable(battle, b)
+                         && Walks(a) && Walks(b)
+                     select (a, b, Bad: stage.DiveBlocked(new(a.X, a.Y), new(b.X, b.Y)))).ToList();
+        var worst = found.OrderByDescending(f => f.Bad).Take(3).Select(f => $"{f.a.X},{f.a.Y}-{f.b.X},{f.b.Y}: {f.Bad}");
+        GD.Print($"dives: map {battle.Save.Map}, {found.Count} places, free {found.Count(f => f.Bad == 0)}, up to 4: {found.Count(f => f.Bad is > 0 and <= 4)}, more: {found.Count(f => f.Bad > 4)}; {string.Join("; ", worst)}");
     }
 
     void ListUnits()
@@ -192,6 +217,12 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         director.QueueFree();
     }
 
+    /// <summary>The seven fights that the title shows to who waits.</summary>
+    async void ShowDemo()
+    {
+        await Demo.Play(game.Screen, GameTables.Load(Assets.Original));
+    }
+
     async void PlayCommands(string bytes)
     {
         const int start = 13;
@@ -201,7 +232,10 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         byte[] script = [.. noConditions, .. Convert.FromHexString(bytes.Replace(" ", "")), EventScript.End];
         var director = new Director(game.Theatre!);
         AddChild(director);
-        await director.Play(new ScenarioEvents(flow.Battle, flow.Events.Scenario, new EventScript(script)).Run(start));
+        var events = new ScenarioEvents(flow.Battle, flow.Events.Scenario, new EventScript(script));
+        events.State.Layer = flow.Events.State.Layer;
+        await director.Play(events.Run(start));
+        flow.Events.State.Layer = events.State.Layer;           // or a saved game would name the wrong map
         director.QueueFree();
         GD.Print("event over");
     }
@@ -221,6 +255,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
             "heal" => [new Recovered([.. hero.All.Where(m => m.Alive)], [.. hero.All.Where(m => m.Alive).Select(_ => 7)])],
             "class" => NewClass(battle, hero),
             "bag" => FullBag(battle),
+            "rod" => [new ItemEquipped(hero, 14)],
             "clear" => [new ClearBanner()],
             "over" => [new GameOver()],
             _ => new Show[0],
@@ -278,15 +313,24 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         GD.Print($"finale {ending} over; not shown: {string.Join(", ", Director.Missing)}");
     }
 
-    async void ShowFight(int attacker, int defender)
+    /// <param name="n">Attacker, defender; if wanted the terrain under each, how many cells lie between them, and the first random number.</param>
+    async void ShowFight(int[] n)
     {
+        var (attacker, defender) = (n[0], n[1]);
         await Settle();
         var battle = game.Flow!.Battle;
         var (a, d) = (battle.Units[attacker / 10][attacker % 10], battle.Units[defender / 10][defender % 10]);
         var place = (d.X, d.Y);
-        (d.X, d.Y) = (a.X + 1, a.Y);            // side by side as in the game; from afar everybody throws his weapon
-        var scene = new FightScene(a, d, Combat.Begin(battle, a, d, animation: true));
-        await game.Theatre!.Fights.Play(scene, battle);
+        (d.X, d.Y) = (a.X + (n.Length > 4 ? n[4] : 1), a.Y);            // side by side as in the game; from afar everybody throws his weapon
+        var under = new[] { a, d }.Select(m => battle.Ground.Index(new Cell(m.X, m.Y))).ToArray();
+        var ground = under.Select(i => battle.Ground.Terrain[i]).ToArray();
+        for (int i = 0; i < 2 && n.Length > 3; i++)
+            battle.Ground.Terrain[under[i]] = (byte)n[2 + i];
+        var scene = new FightScene(a, d, Combat.Begin(battle, a, d, animation: true, dice: n.Length > 5 ? new Rng(n[5]) : null));
+        await game.Theatre!.Fight(scene);
+        GD.Print($"fight over at picture {Engine.GetProcessFrames()}: {scene.Fight.Attacker.Lost} and {scene.Fight.Defender.Lost} lost after {scene.Fight.Time} steps");
+        for (int i = 0; i < 2; i++)
+            battle.Ground.Terrain[under[i]] = ground[i];
         (d.X, d.Y) = place;
     }
 
@@ -436,6 +480,75 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
             }
             GetTree().Quit();
         };
+    }
+
+    /// <summary>All screens between title and ending one after the other; prints every scenario, and what the memory does.</summary>
+    void PrepareCampaign(int seed)
+    {
+        const int most = 40;            // so often a scenario may be lost
+        var random = new Random(seed);
+        int begun = 0, tries = 0;
+        bool over = false;
+        game.Seed = seed;
+        Pace.Automatic = true;
+        Windows.Automatic = (_, choices) => begun == 0 || over ? 0 : random.Next(choices.Count);       // a new game at the title
+        game.Autopilot = (director, flow) => Sweep(director, flow, random);
+        game.BeforeStory = () =>
+        {
+            if (over)
+            {
+                GD.Print($"campaign: back at the beginning after {begun} scenarios, {_watch.Elapsed.TotalSeconds:F0} s; not shown: {string.Join(", ", Director.Missing)}");
+                GetTree().Quit();
+            }
+            begun++;
+        };
+        game.Again = () => !over && ++tries < most;
+        Ending.Finished = won =>
+        {
+            var save = game.Flow!.Battle.Save;
+            GD.Print($"scenario {save.Scenario}: {(won ? "won" : "lost")} in turn {save.Turn}, {_watch.Elapsed.TotalSeconds:F0} s, "
+                + $"{OS.GetStaticMemoryUsage() >> 20} MB, {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)} nodes");
+            if (won)
+                (tries, over) = (0, game.IsLastChapter);
+        };
+    }
+
+    /// <summary>Every commander stands beside an enemy at once, who has hardly any HP left; what the events make of it is real.</summary>
+    static async Task Sweep(Director director, TurnFlow flow, Random random)
+    {
+        const int strong = 200;
+        var battle = flow.Battle;
+        if (battle.Save.Turn % 50 == 0)
+            GD.Print($"scenario {battle.Save.Scenario}, turn {battle.Save.Turn}: "
+                + string.Join(" ", battle.Units.Where(u => u.OnMap).Select(u => $"{u.Id:X2}/{u.Side}({u[0].X},{u[0].Y})")));
+        director.FightScenes = false;
+        foreach (var u in battle.Units.Where(u => u is { OnMap: true } && (u.Side & 12) == 0 && u[0].Alive))
+            (u.At, u.Df, u[0].Hp) = (strong, strong, 10);
+        foreach (var u in battle.Units.Where(u => u is { Side: 1, OnMap: true }).ToList())
+        {
+            if (flow.Over || !TurnFlow.CanAct(u[0]))
+                continue;
+            await director.Play(flow.Select(u[0]));
+            if (flow.Over || !TurnFlow.CanAct(u[0]))
+                continue;
+            var enemies = battle.Units.Where(e => e.OnMap && (e.Side & 12) != 0 && e[0].Alive).ToList();
+            var target = enemies.Count > 0 && random.Next(3) > 0 ? enemies[random.Next(enemies.Count)][0] : null;
+            IEnumerable<Cell> Beside(Member m) =>
+                Movement.Around(new Cell(m.X, m.Y)).Where(c => Movement.Playable(battle, c) && battle.At(c) == null);
+            if (target != null && !Beside(target).Any())        // his own troops stand all around him
+                target = target.Unit.All.FirstOrDefault(m => m.Alive && Beside(m).Any());
+            var place = target == null ? new Cell(random.Next(1, battle.Ground.Width - 1), random.Next(1, battle.Ground.Height - 1))
+                : Beside(target).First();
+            if (battle.At(place) == null)
+                TurnFlow.Put(u[0], place);
+            if (target != null && place.Distance(new Cell(target.X, target.Y)) == 1)
+            {
+                target.Hp = 1;
+                await director.Play(flow.Attack(u[0], target));
+            }
+            else
+                await director.Play(flow.Stay(u[0]));
+        }
     }
 
     /// <summary>The same simple plan as in WholeScenarioTests: attack what is worth it, otherwise walk to the enemy.</summary>
