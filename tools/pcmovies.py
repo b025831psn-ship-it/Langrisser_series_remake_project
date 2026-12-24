@@ -15,7 +15,8 @@ import sys
 
 PLAYED = [*range(6), *range(8, 17), 26]     # event command 30 (0x06026A18), 0 and 1 from the title
 # seconds that the Saturn's sound begins after the PC-FX picture, measured by laying the loudness of both over each other
-SOUND_LATER = {0: 2.84, 1: .12, 2: -.03}
+SOUND_LATER = {0: 2.84, 1: .12, 2: -.03, 3: .03, 4: -.04, 5: .02, 8: .06, 9: .07, 10: .09, 11: -.09, 12: .07, 13: .09, 14: .11, 15: .05,
+               16: .46, 26: -.05}
 # first and last picture where only the PC-FX release goes on: its opening begins with the logos of NEC and MASAYA and ends
 # with "FX" and their names on the title. The Saturn's ends on the title before that and holds it while the music goes on.
 PICTURES = 771743 / 51501                   # a second
@@ -50,7 +51,12 @@ def main():
             first, last = KEPT[number]
             later -= first / PICTURES
             cut = f"trim=start_frame={first}:end_frame={last + 1},setpts=PTS-STARTPTS,"
-            cut += f"tpad=stop_mode=clone:stop_duration={length(sound) + later - (last + 1 - first) / PICTURES:.3f},"
+            shown = (last + 1 - first) / PICTURES
+        else:
+            shown = length(found[0])
+        rest = length(sound) + later - shown    # the last picture stays until the sound is over
+        if rest > 0:
+            cut += f"tpad=stop_mode=clone:stop_duration={rest:.3f},"
         target, part = f"{out}/{number:02d}.ogv", f"{out}/{number:02d}.part.ogv"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", found[0], "-itsoffset", f"{later:.3f}", "-i", sound,
                         "-map", "0:v", "-map", "1:a", "-af", "aresample=async=1:first_pts=0",

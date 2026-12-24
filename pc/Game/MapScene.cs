@@ -137,6 +137,16 @@ public sealed class MapScene(Battle battle, Figures figures)
     public IEnumerable<Member> Visible => battle.Units.SelectMany(u => u.All).Where(m =>
         !PoseOf(m).Hidden && (PoseOf(m).StillThere || m.Unit.OnMap && m.Alive && m.X != 255));
 
+    /// <summary>In the scenes after the last chapter nobody is seen until the script brings him (0x06010828).</summary>
+    public void HideAll()
+    {
+        foreach (var m in battle.Units.SelectMany(u => u.All).Where(m => m.Exists))
+            Poses[m] = new Pose { Hidden = true };
+    }
+
+    /// <summary>Who is seen on a cell.</summary>
+    public Member? SeenAt(Cell c) => battle.At(c) is { } m && PoseOf(m).Hidden ? Visible.FirstOrDefault(v => v.X == c.X && v.Y == c.Y) : battle.At(c);
+
     public Pose PoseOf(Member m) => Poses.GetValueOrDefault(m, Still);
     public Vector2 PlaceOf(Member m) => PoseOf(m).Cell ?? new Vector2(m.X, m.Y);
     public Facing FacingOf(Member m)

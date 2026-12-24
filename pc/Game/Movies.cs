@@ -26,6 +26,9 @@ public partial class Movies : CanvasLayer
     public Movies() : this(false) { }
     Movies(bool anyButton) => (_anyButton, Layer) = (anyButton, Top);
 
+    /// <summary>A movie covers everything, so nothing behind it needs to be drawn.</summary>
+    public static bool Showing { get; private set; }
+
     static string PathOf(int number) => Assets.File($"movies/{number:D2}.ogv");
 
     /// <summary>Shows a movie over everything and returns whether the player broke it off. The music ends with its beginning.</summary>
@@ -36,16 +39,20 @@ public partial class Movies : CanvasLayer
         Sounds.Music(-1);
         if (Pace.Automatic && !EvenAlone || !File.Exists(PathOf(number)))
             return false;
+        if (EvenAlone)
+            GD.Print($"movie {number}");
         var screen = new Movies(anyButton);
         over.AddChild(screen);
         var player = screen.Fill(number);
         Input.MouseMode = Input.MouseModeEnum.Hidden;
         player.Play();
+        Showing = true;
         bool broken = await screen._done.Task;
         player.Stop();
         player.Visible = false;
         await Pace.Seconds(screen, BlackAfter);
         Input.MouseMode = Input.MouseModeEnum.Visible;
+        Showing = false;
         screen.QueueFree();
         return broken;
     }
