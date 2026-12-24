@@ -123,11 +123,13 @@ public partial class Main : Node
 
         Battle battle;
         ScenarioEvents events;
+        SavedGame Now() => SavedGame.Of(battle, events, from.FromTheStart.Save, DateTime.Now);
         if (from.Battle != null)
             (battle, events) = from.Resume(_tables, file, rng, fixes);
         else
         {
             battle = ScenarioStart.Create(_tables, new SaveData(from.Save.Bytes), file, rng, fixes);
+            events = new ScenarioEvents(battle, file);
             for (int i = 0; file.CellsAreFixed && i < file.StartCells.Count; i++)
                 ScenarioStart.Deploy(battle, battle.Units[i], file.StartCells[i]);
             BeforeStory?.Invoke();
@@ -141,7 +143,7 @@ public partial class Main : Node
             var before = Build(battle);
             _theatre!.Curtain.Color = Colors.Black;
             _theatre.Curtain.Visible = true;
-            var preparation = new Preparation(_theatre, file, NextInput, before);
+            var preparation = new Preparation(_theatre, file, NextInput, before, Now);
             _screen.AddChild(preparation);
             _screen.MoveChild(preparation, _theatre.Curtain.GetIndex());
             bool goes = await preparation.Run();
@@ -149,10 +151,9 @@ public partial class Main : Node
             TakeDown();
             if (!goes)
                 return null;
-            events = new ScenarioEvents(battle, file);
         }
 
-        SavedGame Now() => SavedGame.Of(battle, events, from.FromTheStart.Save, DateTime.Now);
+        bool begins = battle.Save.Turn == 0;            // also a game saved when the preparations were over
         _events = events;
         var director = Build(battle);
         var theatre = _theatre!;
@@ -160,13 +161,13 @@ public partial class Main : Node
         _turn = new PlayerTurn(theatre, director, flow, NextInput, Now);
         theatre.Curtain.Color = Colors.Black;
         theatre.Curtain.Visible = true;
-        if (from.Battle == null)
+        if (begins)
             await director.Play(ScenarioStart.Begin(events));
         else
             theatre.Curtain.Visible = false;
         theatre.Scene.CursorHidden = true;
         await theatre.Hud.ScenarioBanner(battle.Tables.Chapter(battle.Save.Scenario));
-        await director.Play(flow.BeginTurn(loaded: from.Battle != null));
+        await director.Play(flow.BeginTurn(loaded: !begins));
         bool toldOfSaving = false;
         while (!flow.Over)
         {
