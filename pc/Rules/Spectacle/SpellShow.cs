@@ -10,16 +10,22 @@ public readonly record struct SpellPiece(int X, int Y, int Width, int Height, in
 /// <param name="White">0 to 255: how much white is added to the whole screen.</param>
 /// <param name="Pieces">Later ones lie in front.</param>
 /// <param name="Tint">Added to red, green and blue of what lies behind the figures.</param>
-public sealed record SpellPicture(int White, IReadOnlyList<SpellPiece> Pieces, IReadOnlyList<int> Sounds, (int R, int G, int B) Tint = default);
+/// <param name="ShakeX">So many dots the screen has moved to the right over the map; the pieces' places are those without it.</param>
+/// <param name="Turn">By how many places the 14 colours of the picture are turned round (sleep).</param>
+public sealed record SpellPicture(int White, IReadOnlyList<SpellPiece> Pieces, IReadOnlyList<int> Sounds, (int R, int G, int B) Tint = default,
+    int ShakeX = 0, int ShakeY = 0, int Turn = 0);
 
 /// <summary>
 /// What a spell looks like on the map, with the original's movements, times and sounds (0x06046CB0 and the functions of the
-/// table at 0x06075714). Done so far are the spells that can be cast in scenario 1 and their greater forms; tools/verify/
-/// spell_show.py records the same from the original's own code, and the tests compare picture by picture.
+/// table at 0x06075714). tools/verify/spell_show.py records the same from the original's own code, and the tests compare picture by picture.
 /// </summary>
 public sealed partial class SpellShow
 {
     public const int Explosion = 256;
+    /// <summary>The two halves of a teleport (0x060465E4), also used by events: the unit of the target goes and comes.</summary>
+    public const int Vanish = 27, Appear = 29;
+    /// <summary>What a commander calls; the target is the cell where the monster stands.</summary>
+    public const int Summon = 26;
     const int Slots = 80, CellSize = 24;
     const int ChangeOfBolt = 0x060486A0, ArrowPoints = 0x06075658, Sines = 0x06075548, Tangents = 0x060755A4, PiecesTable = 7;
 
@@ -38,23 +44,30 @@ public sealed partial class SpellShow
 
     /// <summary>What happens around the caster on the stage of a fight; see <see cref="SpellScene"/>.</summary>
     /// <param name="x">The middle of the caster, in dots of the Saturn's screen, and so are the places of the pieces.</param>
-    internal SpellShow(Battle battle, int spell, Member caster, int x, int y, Rng rng) : this(battle, spell, caster, default, rng) =>
-        (_onStage, _stage, _script) = (true, new(x - 1, y), StageScriptOf(spell));    // the original draws everything a dot further left
+    /// <param name="rides">He and his mount are two figures.</param>
+    /// <param name="goal">Where the other one stands who is teleported.</param>
+    internal SpellShow(Battle battle, int spell, Member caster, int x, int y, bool rides, (int X, int Y)? goal, Rng rng) : this(battle, spell, caster, default, rng) =>
+        (_onStage, _stage, _rides, _goal, _script) = (true, new(x - Left, y), rides, goal is { } g ? new(g.X - Left, g.Y) : null, StageScriptOf(spell));
 
-    public static bool Knows(int spell) => spell is Spells.MagicArrow or Spells.Thunder or Spells.Fireball or Spells.TurnUndead
-        or Spells.Heal1 or Spells.Heal2 or Spells.ForceHeal1 or Spells.ForceHeal2 or Spells.Again or Spells.Protection1 or Spells.Protection2
-        or Spells.Attack1 or Spells.Attack2 or Spells.Resist or Spells.Quick or Spells.Charm;
+    /// <summary>The original draws everything on the stage a dot further left.</summary>
+    const int Left = 1;
 
     /// <summary>The cells of the area are lit.</summary>
     public bool AreaShown { get; private set; }
-    /// <summary>Not drawn any more: the undead that are banished.</summary>
+    /// <summary>Not drawn at the moment: the undead that are banished, and who is teleported.</summary>
     public HashSet<Member> Gone { get; } = [];
+
+    /// <summary>So many rows of dots of the monster that is called are seen; it rises out of the ground.</summary>
+    public int Risen { get; private set; }
 
     // ------------------------------------------------------------ running
 
     readonly IEnumerable<Wait> _script;
-    readonly bool _onStage;
+    readonly bool _onStage, _rides;
     readonly Spot _stage;
+    readonly Spot? _goal;
+    Spot _shake;
+    int _turn, _pictures;
     (int, int, int) _tint;
     readonly Particle?[] _particles = new Particle?[Slots];
     readonly List<SpellPiece> _pieces = [];
@@ -78,14 +91,18 @@ public sealed partial class SpellShow
                 _soundPlayed = false;
                 for (int i = 0; i < Slots; i++)
                     if (_particles[i] is { } p && !p.Step(this))
-                    {
-                        _particles[i] = null;
-                        _done++;
-                    }
-                yield return new SpellPicture(_white, [.. _pieces], [.. _sounds], _tint);
+                        Release(p);
+                yield return new SpellPicture(_white, [.. _pieces], [.. _sounds], _tint, _shake.X, _shake.Y, _turn);
+                _pictures++;
                 _pieces.Clear();
                 _sounds.Clear();
             }
+    }
+
+    void Release(Particle p)
+    {
+        _particles[Array.IndexOf(_particles, p)] = null;
+        _done++;
     }
 
     void Begin() => (_started, _done) = (0, 0);
@@ -113,7 +130,8 @@ public sealed partial class SpellShow
 
     // ------------------------------------------------------------ drawing
 
-    void Draw(Spot p, int width, int height, int tile, Cell? at = null) => _pieces.Add(new(p.X, p.Y, width, height, tile, false, false, 0, at));
+    void Draw(Spot p, int width, int height, int tile, Cell? at = null, bool flipX = false, bool flipY = false) =>
+        _pieces.Add(new(p.X, p.Y, width, height, tile, flipX, flipY, 0, at));
 
     /// <summary>0x06047E4C: a picture made of several pieces, from FIGHT.DAT.</summary>
     void DrawFilm(Spot p, int film, int frame, Cell? at, int tiles = 0, int grow = 0)

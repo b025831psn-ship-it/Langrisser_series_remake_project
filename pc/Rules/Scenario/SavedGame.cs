@@ -22,7 +22,7 @@ public sealed record SavedGame(SaveData Save, SavedBattle? Battle, DateTime Time
     public (Battle Battle, ScenarioEvents Events) Resume(GameTables tables, ScenarioFile scenario, Rng rng, Fixes fixes)
     {
         var b = Battle ?? throw new InvalidOperationException("saved between scenarios");
-        var ground = scenario.Map().NewGround();
+        var ground = scenario.Map(b.Layer).NewGround();
         if (ground.Tile.Length != b.Tile.Length)
             throw new InvalidDataException("the map has another size");
         b.Tile.CopyTo(ground.Tile, 0);

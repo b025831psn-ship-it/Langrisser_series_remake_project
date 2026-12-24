@@ -158,6 +158,9 @@ public sealed class Figures(GameTables tables)
     /// <summary>A soldier who is not hired yet.</summary>
     public AtlasTexture Icon(int soldierClass, Facing facing) => Icon(Strip(Of(0, soldierClass, commander: false), Fine), facing);
 
+    /// <summary>A hero as he would look in another class.</summary>
+    public AtlasTexture Icon(int unitId, int cls) => Icon(Strip(Of(unitId, cls, commander: true), Fine), Facing.Right);
+
     static AtlasTexture Icon(ImageTexture strip, Facing facing)
     {
         int side = strip.GetHeight();

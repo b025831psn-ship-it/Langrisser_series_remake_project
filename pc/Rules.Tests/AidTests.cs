@@ -43,6 +43,19 @@ public class AidTests
     }
 
     [GameDataFact]
+    public void SmashedGroundIsStillKnownAsSuchAfterLoading()
+    {
+        var (battle, events, _) = Begin(1);
+        var tree = Enumerable.Range(0, battle.Ground.Tile.Length).First(i => battle.Ground.Tile[i] == 1);
+        battle.Ground.Break(new Cell(tree % battle.Ground.Width, tree / battle.Ground.Width));
+        var saved = SavedGame.Read(SavedGame.Of(battle, events, ScenarioStart.NewGame(GameData.Tables), DateTime.Now).Write());
+        var ground = saved!.Resume(GameData.Tables, GameData.Scenario(1), new Rng(), Fixes.Decided).Battle.Ground;
+        Assert.Equal(1, ground.Untouched[tree]);
+        Assert.Equal(battle.Ground.Tile, ground.Tile);
+        Assert.NotEqual(1, ground.Tile[tree]);
+    }
+
+    [GameDataFact]
     public void LookingAheadChangesNothing()
     {
         var (battle, _, _) = Begin(1);

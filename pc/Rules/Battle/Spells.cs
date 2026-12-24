@@ -4,7 +4,8 @@ namespace Langrisser.Rules;
 public readonly record struct Casting(int Spell, Cell At);
 
 /// <summary>What a spell did to one figure.</summary>
-public readonly record struct SpellHit(Member Target, int HpBefore, int HpAfter, bool Worked);
+/// <param name="State">The two states before the spell.</param>
+public readonly record struct SpellHit(Member Target, int HpBefore, int HpAfter, bool Worked, MemberState State, UnitStatus Status);
 
 /// <summary>The spells 0 to 25 (0x0601911C and around it), and calling monsters.</summary>
 public static partial class Spells
@@ -252,7 +253,7 @@ public static partial class Spells
                 battle.Cells.Leave(m);                      // 0x060185CC writes the same mark as a teleport
             exp = fell ? Math.Min(255, exp + worth) : exp + worth & 255;
             kills += fell ? 1 : 0;
-            hits.Add(new SpellHit(m, before, m.Hp, before != m.Hp || states != (m.State, m.Unit.Status, m.Unit.Side)));
+            hits.Add(new SpellHit(m, before, m.Hp, before != m.Hp || states != (m.State, m.Unit.Status, m.Unit.Side), states.State, states.Status));
         }
         if (spell == TurnUndead && !byPlayer)
         {

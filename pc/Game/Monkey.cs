@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Godot;
 using Langrisser.Rules;
@@ -26,13 +27,15 @@ public partial class Monkey : Node
     bool _ctrl;
     Key? _held;
     int _games, _highestTurn;
+    double _haste;
 
     public override void _Ready()
     {
         var n = OS.GetCmdlineUserArgs().Where(a => int.TryParse(a, out _)).Select(int.Parse).ToArray();
         (_seed, _actions) = (n.ElementAtOrDefault(0), n.Length > 1 ? n[1] : 3000);
         _dice = new Random(_seed);
-        Engine.TimeScale = n.Length > 2 ? n[2] : 20;
+        Engine.TimeScale = _haste = n.Length > 2 ? n[2] : 20;
+        Settings.Change(Settings.Now with { Speed = 1 << _dice.Next(3), FightScenes = _dice.Next(4) > 0, Foresees = _dice.Next(4) > 0, Searches = _dice.Next(4) > 0 });
         _game.Seed = _seed;
         OS.LowProcessorUsageModeSleepUsec = 1;      // without a window the engine rests after every picture
         ProcessPriority = 100;          // after the game has drawn conclusions from what happened
@@ -55,6 +58,11 @@ public partial class Monkey : Node
     }
 
     List<Menu> Menus => [.. All<Menu>(_game).Where(m => !m.Chosen.IsCompleted && m.IsVisibleInTree() && m.Modulate.A > .5f)];
+    /// <summary>The original's windows with lines to choose from, and what is chosen in them.</summary>
+    List<(Sheet Window, Sheet.Lines Lines)> Choosing => [.. All<Sheet>(_game).Where(w => w.IsVisibleInTree()
+        && DoneOf.GetValue(w) is TaskCompletionSource<int> { Task.IsCompleted: false }).Select(w => (w, (Sheet.Lines)LinesOf.GetValue(w)!))];
+    static readonly FieldInfo DoneOf = typeof(Sheet).GetField("_done", BindingFlags.NonPublic | BindingFlags.Instance)!,
+        LinesOf = typeof(Sheet).GetField("_lines", BindingFlags.NonPublic | BindingFlags.Instance)!;
     bool Talking => All<TalkWindow>(_game).Any(t => t.IsReading && t.IsVisibleInTree());
     bool Message => All<Reader>(_game).Any();
     bool Fighting => _game.Theatre?.Fights.Visible ?? false;
@@ -95,6 +103,12 @@ public partial class Monkey : Node
         Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = button, Pressed = false, Position = at, GlobalPosition = at });
 
     static void Hold(Key key, bool down) => Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = down });
+    void Pad(JoyButton button)
+    {
+        Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = button, Pressed = true });
+        if (_dice.Next(12) > 0)                     // now and then it stays held
+            Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = button, Pressed = false });
+    }
     static void Tap(Key key)
     {
         Hold(key, true);
@@ -102,7 +116,7 @@ public partial class Monkey : Node
     }
 
     static readonly Key[] Keys = [Key.Enter, Key.Space, Key.Z, Key.X, Key.Escape, Key.N, Key.M, Key.Tab, Key.Up, Key.Down, Key.Left, Key.Right,
-        Key.W, Key.S, Key.C, Key.C, Key.F1];
+        Key.W, Key.S, Key.C, Key.C, Key.F1, Key.T, Key.T];
     /// <summary>These lines would end the program.</summary>
     static readonly string[] Avoided = ["끝내기", "게임 끝내기"];
 
@@ -145,6 +159,36 @@ public partial class Monkey : Node
             if (_dice.Next(10) == 0)
             {
                 Say("again");
+                Press(MouseButton.Left, at);
+            }
+            return;
+        }
+        var choosing = Choosing;
+        const int ours = 7;             // the window whose last line ends the program
+        if (choosing.Any(c => c.Lines.Count == 2) && All<Sheet>(_game).Any(w => LinesOf.GetValue(w) is Sheet.Lines { Count: ours, Row: 1, HasNext: false, Explain: null }))
+        {
+            Say("no");
+            Tap(Key.X);
+            return;
+        }
+        if (choosing.Count > 0 && d < 60)
+        {
+            var (window, lines) = choosing[_dice.Next(choosing.Count)];
+            if (lines.Count == 0)
+            {
+                Tap(Key.X);
+                return;
+            }
+            int i = _dice.Next(lines.On(window.Page));
+            if (_game.Flow == null && window.Position.Y > 150 && _dice.Next(5) == 0)
+                i = lines.Count - 1;                    // on to the battle
+            Say($"window {window.Position} line {window.First + i} of {lines.Count}");
+            if (_dice.Next(4) == 0)
+                Pad(JoyButton.A);
+            else
+            {
+                var at = OnScreen(window.GlobalPosition + new Vector2(lines.Column + 2, lines.Row + lines.Step * (i + .5f)) * window.Side);
+                Move(at);
                 Press(MouseButton.Left, at);
             }
             return;
@@ -195,6 +239,15 @@ public partial class Monkey : Node
                 Say("again");
                 Press(MouseButton.Left, at);
             }
+            return;
+        }
+        if (_dice.Next(4) == 0)
+        {
+            Say("pad");
+            if (_dice.Next(3) == 0)
+                Input.ParseInputEvent(new InputEventJoypadMotion { Axis = (JoyAxis)_dice.Next(6), AxisValue = _dice.Next(3) - 1 });
+            else
+                Pad((JoyButton)_dice.Next(15));
             return;
         }
         switch (_dice.Next(8))
@@ -267,7 +320,7 @@ public partial class Monkey : Node
             _games += flow != null ? 1 : 0;
             if (flow != null && _dice.Next(2) == 0)
                 foreach (var u in flow.Battle.Units.Where(u => u.Side == 1))
-                    (u.At, u.Df) = (45, 45);
+                    (u.At, u.Df, u.Mp, u.MaxMp) = (45, 45, 40, 40);
         }
         if (flow is { Over: false } && _game.WaitsForInput && flow.Battle.Save.Turn == 2 && _helped != flow && _dice.Next(3) == 0)
             HelpToWin(flow);
@@ -279,7 +332,7 @@ public partial class Monkey : Node
         string now = Picture();
         _sinceChange = now == _before ? _sinceChange + 1 : 0;
         _before = now;
-        if (_sinceChange == PatienceInActions)
+        if (_sinceChange == (flow == null ? 8 : 1) * PatienceInActions)
             Problem("nothing moves any more", $"{PatienceInActions} actions without effect");
         if (_game.Theatre is not { } t || flow == null)
             return;
@@ -293,8 +346,16 @@ public partial class Monkey : Node
             Problem("view left the map", $"{center}");
         if (!Idle)
             return;
-        if (Menus.Count > 0)
+        if (Menus.Count > 0 || All<Sheet>(_game).Any())
             Problem("menu left open");
+        if (t.Scene.Attack != null)
+            Problem("forecast left open");
+        if (t.Hud.FindChildren("*", nameof(Foresight), true, false).OfType<Foresight>().Any(f => f.Visible))
+            Problem("forecast still seen");
+        if (flow.Events.State.Searched && Settings.Now.Searches)
+            _counts["searched"] = _counts.GetValueOrDefault("searched") + 1;
+        if (t.Scene.Threat != null)
+            _counts["threat shown"] = _counts.GetValueOrDefault("threat shown") + 1;
         if (t.Scene.Poses.Count > 0)
             Problem("figure left in the middle of a movement", string.Join(" ", t.Scene.Poses.Keys.Select(m => $"{m.Unit.Id}.{m.Index}")));
         if (t.Overlay.Sprites.Count > 0)
@@ -316,15 +377,20 @@ public partial class Monkey : Node
 
     public override void _Process(double delta)
     {
+        if (Engine.TimeScale is 1 or 2 or 4)         // the game's own choice of speed
+            Engine.TimeScale = _haste;
         // between two actions pass one to four pictures of the screen, so that some come while things move
         if (--_frame > 0)
             return;
         _frame = 1 + _dice.Next(4);
         Look();
+        // the screens before a battle take their time; only now and then a senseless button there counts
+        if (_game.Flow == null && _dice.Next(8) > 0 && Menus.Count == 0 && Choosing.Count == 0 && !Talking && !Message)
+            return;
         if (_done++ >= _actions)
         {
             Report();
-            GetTree().Quit();
+            Main.Leave(GetTree());
             return;
         }
         Act();
