@@ -97,6 +97,7 @@ public partial class StageView : Node3D, IMapView
         _layers = Image.CreateEmpty(ground.Width, ground.Height, false, Image.Format.Rgba8);
         _layerPicture = ImageTexture.CreateFromImage(_layers);
         _layersShown = (-1, null, default, 0);
+        _air.BackgroundColor = Beyond;
         AddStage();
         AddWater();
         TilesChanged(from y in Enumerable.Range(0, ground.Height) from x in Enumerable.Range(0, ground.Width) select new Cell(x, y));
@@ -118,7 +119,8 @@ public partial class StageView : Node3D, IMapView
     float _dim;
 
     /// <summary>What lies beyond the edge of the map, as dark as the map itself.</summary>
-    Color Beyond => new(Math.Max(_night.R - _dim, 0), Math.Max(_night.G - _dim, 0), Math.Max(_night.B - _dim, 0));
+    Color Beyond => _info.Indoor ? Colors.Black           // as the art between the rooms, so no edge is seen
+        : new(Math.Max(_night.R - _dim, 0), Math.Max(_night.G - _dim, 0), Math.Max(_night.B - _dim, 0));
 
     public void Dim(float amount)
     {
@@ -140,7 +142,7 @@ public partial class StageView : Node3D, IMapView
     public void TilesChanged(IEnumerable<Cell> cells)
     {
         var ground = _scene.Battle.Ground;
-        bool changed = false;
+        bool changed = false, burns = false;
         foreach (var c in cells)
         {
             int at = c.Y * ground.Width + c.X;
@@ -158,6 +160,7 @@ public partial class StageView : Node3D, IMapView
                 _patches ??= Image.CreateEmpty(ground.Width * CellDots, ground.Height * CellDots, false, Image.Format.Rgba8);
                 _tiles ??= TileSheet();
                 int tile = ground.Tile[at];
+                burns |= tile == Fire;
                 _patches.BlitRect(_tiles, new Rect2I(new Vector2I(tile % TilesAcross, tile / TilesAcross) * CellDots, place.Size), place.Position);
             }
             changed = true;
@@ -167,6 +170,9 @@ public partial class StageView : Node3D, IMapView
         if (!changed)
             return;
         LayRoof();
+        if (burns)                              // the fire takes trees and rocks with it, as in the art
+            foreach (var m in _surfaces)
+                m.SetShaderParameter("falls", 2f);
         if (_patchPicture != null)
             _patchPicture.Update(_patches);
         else
@@ -181,7 +187,7 @@ public partial class StageView : Node3D, IMapView
     /// Scenarios 17, 31 and 33: the closed rooms of the temple are covered with this picture until somebody opens them. It is a
     /// roof, so it lies on the walls instead of being painted over the walls and the floor inside.
     /// </summary>
-    const int TempleMap = 16, RoofTile = 255, RoofHeight = 3;
+    const int Fire = 0x80, TempleMap = 16, RoofTile = 255, RoofHeight = 3;
     MeshInstance3D? _roof;
     Material _walls = null!;
 
