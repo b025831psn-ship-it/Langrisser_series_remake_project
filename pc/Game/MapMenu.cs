@@ -66,7 +66,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
         }
     }
 
-    Sheet Line(string text) => Open(8, 5, 18, 4, s => s.Middle(text, 1));
+    Sheet Line(string text) => Open(8, 5, 18, 4, s => s.Line(text, 1));
 
     async Task Button()
     {
@@ -81,7 +81,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
     async Task<bool> Asks(string question, int across = 18)
     {
         const int yes = 2, no = 3;
-        var box = Open(8, 5, across, 4, s => s.Middle(question, 1));
+        var box = Open(8, 5, across, 4, s => s.Line(question, 1));
         var answers = Open(14, 8, 10, 6, s =>
         {
             float x = s.ColumnFor(Texts.System(yes), Texts.System(no));
@@ -114,7 +114,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
         var games = places.Select(Saves.Read).ToList();
         var box = Open(7, 6, 30, 17, s =>
         {
-            s.Middle(Texts.System(question), 1);
+            s.Line(Texts.System(question), 1);
             for (int i = 0; i < places.Length; i++)
             {
                 float x = 2;

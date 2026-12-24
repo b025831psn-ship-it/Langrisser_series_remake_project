@@ -93,19 +93,22 @@ public partial class Sheet(float column, float row, int across, int down, Action
     /// <summary>What is written from here on stands so many columns further to the right.</summary>
     public void Shift(float columns) => _signs.DrawSetTransform(new Vector2(columns * Side, 0));
 
-    /// <summary>In the middle between two columns, of the whole window if none are given.</summary>
-    public void Middle(string text, float y, float from = 1, float? to = null, bool pale = false)
+    /// <summary>So far a line stands from the frame; Korean words are shorter than the original's and need not cling to it.</summary>
+    const float Margin = 1.8f;
+
+    /// <summary>A single line, a little away from the left edge or from the column that is given.</summary>
+    public void Line(string text, float y, float from = 0)
     {
-        float end = to ?? across - 1;
-        int size = Skin.Fitting(text, (end - from) * Side, 2 * Side);
-        Write(text, (from + end - Skin.Font.GetStringSize(text, fontSize: size).X / Side) / 2, y, size, pale);
+        int size = Skin.Fitting(text, (across - from - 2) * Side, 2 * Side);
+        float width = Skin.Font.GetStringSize(text, fontSize: size).X / Side;
+        Write(text, Mathf.Clamp((from + across - width) / 2, from + 1, from + Margin), y, size);
     }
 
-    /// <summary>The column where lines to choose from begin so that they and the pointer before them stand in the window's middle.</summary>
+    /// <summary>The column where lines to choose from begin, with the pointer before them.</summary>
     public float ColumnFor(params IEnumerable<string> lines)
     {
         float widest = lines.Max(l => Skin.Font.GetStringSize(l, fontSize: 2 * Side).X) / Side;
-        return MathF.Max(2, MathF.Round((across - widest + 1) / 2 * 2) / 2);
+        return Mathf.Clamp((across - widest + 1) / 2, 2, 1 + Margin);
     }
 
     /// <summary>In the original's own large letters.</summary>

@@ -39,7 +39,7 @@ public partial class ItemScreen(Battle battle, IReadOnlyList<Unit> party, Figure
         _who = who;
         _everybody = Open(26, 1, 13, 26, DrawEverybody, solid: true);
         _one = Open(2, 4, 21, 10, DrawOne, solid: true);
-        Open(1, 1, 14, 4, s => s.Middle("아이템 장비", 1), solid: true);
+        Open(1, 1, 14, 4, s => s.Line("아이템 장비", 1), solid: true);
         await Movies.Fade(this, toBlack: false, speed: 1);
         while (true)
         {
@@ -61,7 +61,7 @@ public partial class ItemScreen(Battle battle, IReadOnlyList<Unit> party, Figure
             }
             if (work == Sheet.Cancelled)
                 break;
-            var title = Open(15, 1, 8, 4, s => s.Middle(Works[work], 1), sounds: true, solid: true);
+            var title = Open(15, 1, 8, 4, s => s.Line(Works[work], 1), sounds: true, solid: true);
             await (work switch { 0 => Wear(), 1 => Buy(), _ => Sell() });
             title.QueueFree();
             Try(null);
@@ -101,9 +101,9 @@ public partial class ItemScreen(Battle battle, IReadOnlyList<Unit> party, Figure
         var u = Who;
         int With(int kind, int own) => own + battle.Tables.ItemEffect(u, kind);
         s.Figure(figures.Icon(u[0], Facing.Right), 1, 1);
-        s.Middle(texts.Name(u.Id), 1, from: 3);
-        s.Middle(texts.Class(u[0].Class), 3, from: 3);
-        s.Shift(1);
+        s.Line(texts.Name(u.Id), 1, from: 3);
+        s.Line(texts.Class(u[0].Class), 3, from: 3);
+        s.Shift(.8f);
         s.Signs(2, 5, Letters.Ink.Yellow, 1, 2);
         s.Number(With(0, u.At), 6, 5);
         s.Signs(9, 5, Letters.Ink.Green, 5, 6);

@@ -81,14 +81,14 @@ public partial class Menu : PanelContainer
         MoveTo(Math.Clamp(_at, 0, Math.Max(0, _choices.Count - 1)));
     }
 
-    /// <summary>The lines, with the pointer before them, stand in the middle of a window that is wider than they are.</summary>
-    public void Center()
+    /// <summary>The lines, with the pointer before them, stand a little away from the window's left edge.</summary>
+    public void Indent()
     {
-        const int pointer = 40;
+        const int pointer = 40, most = 28;
         var box = GetThemeStylebox("panel");
         float inner = Size.X - box.GetMargin(Side.Left) - box.GetMargin(Side.Right);
         float widest = _choices.Max(c => Skin.Font.GetStringSize(c.Text, fontSize: OrderWindows.LargeText).X);
-        float left = MathF.Max(0, MathF.Round((inner - widest - pointer) / 2));
+        float left = Mathf.Clamp(MathF.Round((inner - widest - pointer) / 2), 0, most);
         foreach (var b in _buttons)
             foreach (var state in new[] { "normal", "disabled", "focus", "hover", "pressed" })
             {

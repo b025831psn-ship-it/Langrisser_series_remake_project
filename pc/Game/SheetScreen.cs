@@ -38,7 +38,7 @@ public partial class SheetScreen : Control
         {
             for (int i = 0; i < lines.Length; i++)          // the Korean words are sometimes longer
                 if (lines.Length == 1)
-                    s.Middle(lines[i], 1);
+                    s.Line(lines[i], 1);
                 else
                     s.Write(lines[i], 1, 1 + 2 * i, (int)Math.Min(Sheet.Large, Sheet.Large * room / Skin.Font.GetStringSize(lines[i], fontSize: Sheet.Large).X));
         }, sounds, solid);

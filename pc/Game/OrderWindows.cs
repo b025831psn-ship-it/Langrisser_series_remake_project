@@ -32,7 +32,7 @@ public static class OrderWindows
         var menu = new Menu([.. lines.Select(l => new Choice(l))], "", start: start, large: true);
         windows.AddChild(menu);
         Place(menu, column, row, across, 3 * lines.Count + 1);
-        menu.Center();
+        menu.Indent();
         Sounds.Effect(Sounds.Opened);
         int answer = await windows.AnswerOf(menu, lines[0]);
         menu.QueueFree();
@@ -47,7 +47,7 @@ public static class OrderWindows
         var menu = new Menu([new(yes), new(no)], "", mayCancel: false, large: true, tight: true);
         windows.AddChild(menu);
         Place(menu, 27, 9, 9, 6);
-        menu.Center();
+        menu.Indent();
         menu.Position = at ?? menu.Position;
         Sounds.Effect(Sounds.Opened);
         int answer = await windows.AnswerOf(menu, "");
@@ -62,7 +62,7 @@ public static class OrderWindows
         windows.AddChild(menu);
         Place(menu, 3, 28, 34, 3 * lines.Count + 1);
         menu.Position = at ?? menu.Position;
-        menu.Center();
+        menu.Indent();
         Sounds.Effect(Sounds.Opened);
         int answer = await windows.AnswerOf(menu, lines[0]);
         menu.QueueFree();
@@ -101,7 +101,7 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
     public int? Faces { get; init; }
 
     const int Tile = 40, Across = 24, Down = 13;
-    /// <summary>The values as a whole stand in the middle, a little further in than in the original.</summary>
+    /// <summary>The values stand a little further in than in the original, as the names do.</summary>
     const float Inset = 1;
     readonly Texture2D _cells = Assets.Texture("screen/cells.png");
     readonly PanelContainer _box = Skin.Panel(MapScene.SideOf(unit));
@@ -127,17 +127,17 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
     {
         var t = battle.Tables;
         var leader = unit[0];
-        // Korean names are shorter than the original's: they stand in the middle of what the portrait leaves free
-        const float from = 7.5f, to = 23;
-        Middle(texts.Name(unit.Id), from, to, 1);
-        Middle(texts.Class(leader.Class), from, to, 3);
+        // Korean names are shorter than the original's: they stand a little away from the portrait
+        const float from = 8.5f, to = 23;
+        Named(texts.Name(unit.Id), from, to, 1);
+        Named(texts.Class(leader.Class), from, to, 3);
         string troop = texts.Troop(t.TroopType(leader.Class));
         int[] items = [.. new[] { unit.Item1, unit.Item2 }.Where(i => i != 0)];
         const float gap = 1, icon = 2;
-        float word = Skin.Font.GetStringSize(troop, fontSize: OrderWindows.LargeText).X / Tile, x = (from + to - word - items.Length * (gap + icon)) / 2;
-        Write(troop, x, 5, OrderWindows.LargeText);
+        float word = Skin.Font.GetStringSize(troop, fontSize: OrderWindows.LargeText).X / Tile;
+        Write(troop, from, 5, OrderWindows.LargeText);
         for (int i = 0; i < items.Length; i++)
-            Item(items[i], x + word + gap + i * (gap + icon));
+            Item(items[i], from + word + gap + i * (gap + icon));
 
         var v = Combat.Values(battle, leader, new Cell(leader.X, leader.Y));
         Signs(3, 7, Letters.Ink.Green, 10, 7);
@@ -178,11 +178,8 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
         Signs(x + 1, y, Letters.Ink.Green, Letters.Digits + n % 10);
     }
 
-    void Middle(string text, float from, float to, int y)
-    {
-        int size = Skin.Fitting(text, (to - from) * Tile, OrderWindows.LargeText);
-        Write(text, (from + to - Skin.Font.GetStringSize(text, fontSize: size).X / Tile) / 2, y, size);
-    }
+    void Named(string text, float from, float to, int y) =>
+        Write(text, from, y, Skin.Fitting(text, (to - from) * Tile, OrderWindows.LargeText));
 
     void Write(string text, float x, int y, int size)
     {

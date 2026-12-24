@@ -115,7 +115,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
 
     Sheet People(int column, string title) => Open(column, 2, Wide, 2 * _party.Count + 4, s =>
     {
-        s.Middle(title, 1);
+        s.Line(title, 1);
         for (int i = 0; i < _party.Count; i++)
             s.Write(Texts.Name(_party[i].Id), NameColumn(s), 3 + 2 * i, pale: _party[i][0].X != 255);
     });
@@ -168,9 +168,9 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
     {
         var u = _party[_at];
         var t = Battle.Tables;
-        s.Middle(Texts.Name(u.Id), 1);
-        s.Middle(Texts.Class(u[0].Class), 3);
-        s.Shift(1.5f);
+        s.Line(Texts.Name(u.Id), 1);
+        s.Line(Texts.Class(u[0].Class), 3);
+        s.Shift(.8f);
         s.Signs(1, 5, Letters.Ink.Green, 10, 7);
         s.Number(u.Level, 4, 5);
         s.Gauge(u, t.ExpNeeded(u[0].Class), 5, 5);
