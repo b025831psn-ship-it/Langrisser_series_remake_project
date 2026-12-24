@@ -400,7 +400,10 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
             }
             var sent = Battle.At(c)!.Unit;
             await director.Depart(caster, sent);            // 0x060465E4: first it is gone, then it is asked where to
-            if (await Destination(caster, sent) is { } to)
+            sent.Status |= UnitStatus.OffMap;               // 0x06022488: its own cells are free, and it leads nobody meanwhile
+            var goal = await Destination(caster, sent);
+            sent.Status &= ~UnitStatus.OffMap;
+            if (goal is { } to)
                 await director.Play(flow.Send(caster, sent, to));
             else
             {
