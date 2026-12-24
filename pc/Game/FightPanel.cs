@@ -43,7 +43,7 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
     }
 
     const int StageHeight = 136, HpDigits = 0x06074418, HpSide = 3, Column = 40, Sign = 32;
-    const int NameSize = 48, GaugeTop = 42, NameTop = 72, HpTop = 112, MiddleTop = 136, ValuesTop = 204, ValueStep = 29;
+    const int NameSize = 48, GaugeTop = 42, NameTop = 67, HpTop = 104, MiddleTop = 130, ValuesTop = 198, ValueStep = 31;
     const float FaceSize = 240, FaceEdge = 60, FaceTop = 45;
 
     (PanelSide Side, int Gauge, int Name, int Hp, int Values)[] _sides = [];
