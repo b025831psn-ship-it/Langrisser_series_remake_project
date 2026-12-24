@@ -49,6 +49,10 @@ public partial class Sounds : Node
     bool _lower;
     /// <summary>The music is dying away.</summary>
     bool _ending;
+    /// <summary>The piece of the side whose turn begins; it follows when the other side's has died away.</summary>
+    int? _after;
+    /// <summary>Where the pieces of both sides were left, in seconds.</summary>
+    readonly Dictionary<int, float> _places = [];
 
     public Sounds()
     {
@@ -70,6 +74,8 @@ public partial class Sounds : Node
         {
             bool other = field.FxMusic != value.FxMusic;
             field = value;
+            if (other)
+                _here?._places.Clear();         // the other recording has other lengths
             if (!other || _here is not { _playing: >= 0, _ending: false } here)
                 return;
             int piece = here._playing;
@@ -94,6 +100,17 @@ public partial class Sounds : Node
             _music.VolumeDb -= (float)delta * 30;
             if (_music.VolumeDb < -50)
                 Music(-1);
+            return;
+        }
+        if (_after is { } next)
+        {
+            const int outPerSecond = 100, quiet = -40, comesFrom = -20;
+            _music.VolumeDb -= (float)delta * outPerSecond;
+            if (_music.VolumeDb > quiet)
+                return;
+            _places[_playing] = _music.GetPlaybackPosition();
+            Start(next, _places.GetValueOrDefault(next));
+            _music.VolumeDb = comesFrom;
             return;
         }
         float goal = _lower ? _table.Notes.MusicWhileVoice : 0;
@@ -122,26 +139,57 @@ public partial class Sounds : Node
     public static IReadOnlyList<int> VoicesOf(int scenario, int text, IReadOnlyList<int> given) =>
         Restored && given.All(v => v == NoVoice) && _here?._table?.RestoreVoice.GetValueOrDefault($"{scenario}:{text}") is { } found ? found : given;
 
+    /// <summary>
+    /// At every change of sides each side's piece goes on where it was left. In the original it begins anew each time (0x060167B0),
+    /// so of many pieces only the beginning is ever heard; false gives that.
+    /// </summary>
+    public static bool GoesOn { get; set; } = true;
+
+    /// <summary>The piece of the side whose turn begins.</summary>
+    public static void MusicOfSide(int number)
+    {
+        if (_here is not { } here)
+            return;
+        if (here._playing == number && !here._ending)
+            here._after = null;
+        else if (GoesOn && here is { _playing: >= 0, _ending: false })
+            here._after = number;
+        else
+            Music(number);
+    }
+
     /// <summary>The same piece goes on where it is.</summary>
     public static void Music(int number)
     {
-        if (_here is not { _table: { } table } here || here._playing == number && !here._ending)
+        if (_here is not { } here)
             return;
-        (here._playing, here._lower, here._ending) = (number, false, false);
-        here._music.VolumeDb = 0;
-        here._music.Stop();
+        if (number is < 0 or MusicTitle or MusicStory or MusicPreparation or MusicCleared)      // no battle, or the end of one
+            here._places.Clear();
+        if (here._playing == number && !here._ending)
+            here._after = null;
+        else
+            here.Start(number);
+    }
+
+    void Start(int number, float from = 0)
+    {
+        if (_table is not { } table)
+            return;
+        (_playing, _lower, _ending, _after) = (number, false, false, null);
+        _music.VolumeDb = 0;
+        _music.Stop();
         // pieces the PC-FX release lacks are the Saturn's
         string name = number.ToString();
         Tune? tune = null;
-        var stream = Choice.FxMusic && here._fx?.Music.TryGetValue(name, out tune) == true ? here.Load(Fx + tune.File) : null;
+        var stream = Choice.FxMusic && _fx?.Music.TryGetValue(name, out tune) == true ? Load(Fx + tune.File) : null;
         if (stream == null && table.Music.TryGetValue(name, out tune))
-            stream = here.Load(tune.File);
+            stream = Load(tune.File);
         if (stream == null || tune == null)
             return;
         if (stream is AudioStreamOggVorbis ogg)
             (ogg.Loop, ogg.LoopOffset) = (tune.Loop, tune.LoopOffset ?? 0);
-        here._music.Stream = stream;
-        here._music.Play();
+        _music.Stream = stream;
+        _music.Play(from);
     }
 
     /// <summary>The piece dies away.</summary>
