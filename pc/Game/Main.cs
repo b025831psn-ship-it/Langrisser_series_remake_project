@@ -219,6 +219,7 @@ public partial class Main : Node
             Sounds.Music(-1);
             TakeDown();
         }
+        // here follows Epilogue.Show(_screen, _tables, save, ending): what became of everybody, the staff, the last picture
     }
 
     /// <summary>For checks: as if the scenario had just been won.</summary>
