@@ -15,7 +15,7 @@ import lgdata as lg
 VR=(ctypes.c_uint8*(1<<24)).in_dll(L,'VR');ROM=(ctypes.c_uint8*(1<<19)).in_dll(L,'ROM');AT=(ctypes.c_uint8*(1<<20)).in_dll(L,'at')
 HB,LB=open(RAM+'/hi.bin','rb').read(),open(RAM+'/lo.bin','rb').read()
 REG=(U*16).in_dll(L,'R');NAMES=('PC','PR','GBR','MACH','MACL','T','S','Q','M');REST=[g(n) for n in NAMES];END=0x0FFFFFF0
-HELD=0x0602BBFC;TELEPORT,PLACE_MENU,CAST_TELEPORT=20,0x06022488,0x060465E4;MOVES_UNITS={0x1B:0x06046670,0x1C:0x0604669C,0x1D:0x060466F4};DEBUG='LANG_DEBUG' in os.environ;GROUND='LANG_GROUND' in os.environ;MAP_W,MAP_H=0x06094310,0x060880F0
+HELD=0x0602BBFC;HOLY_ROD=0x060264B4;TELEPORT,PLACE_MENU,CAST_TELEPORT=20,0x06022488,0x060465E4;MOVES_UNITS={0x1B:0x06046670,0x1C:0x0604669C,0x1D:0x060466F4};DEBUG='LANG_DEBUG' in os.environ;GROUND='LANG_GROUND' in os.environ;MAP_W,MAP_H=0x06094310,0x060880F0
 HIDE_CURSOR,SHOW_CURSOR=0x0602070C,0x06020760
 UNITS,SAVE,SAVE_SIZE,EVENTS,TEXT=0x0609CDB0,0x0609C960,0x42C,0xE7F000,0x20299000
 SCENARIO,RNG,TURN,PHASE,RESULT,NEXT,START_MODE=0x0609C960,0x06081158,0x0609C968,0x0609FC4C,0x0609FBB4,0x0609EFE4,0x0609EFE0
@@ -40,6 +40,8 @@ STOPS=(WAIT,CREATE,FINISH_TASK,FIGHT,FIGHT_DONE,GO_HOME,SAY,ASK,WALK,LEVEL,ITEM,
 DISC=lg.Game(os.environ['LANG_FILES'],2);SCEN=lg.archive(DISC.file('SCEN.DAT'));FIGHT_DATA=DISC.file('FIGHT.DAT')
 half=lambda a:struct.unpack('>h',rd(a,2))[0]
 class Finished(Exception):pass
+class Stuck(Exception):pass
+ENDLESS='a fight without end'                # Fixes 1 and 2: the original hangs here, and pc/Rules stops the fight
 class Game:
     def __init__(s,lines):
         s.lines=[];s.orders=[l[2:].split() for l in lines if l.startswith('> ') and not l.startswith('> answer')];s.answers=[int(l.split()[2]) for l in lines if l.startswith('> answer')]
@@ -127,7 +129,10 @@ class Game:
             if arg(0)==0 and r32(RESULT):raise Finished
             w32(0x06099750,0)
             if s.fight and os.environ.get('LANG_DEBUG')=='2':s.lines.append('# rng %04X '%r16(RNG)+rd(0x060A4C70,0x38).hex(' ',4)+' | '+rd(0x060A4C70+0x38*10,0x38).hex(' ',4))
-            if s.fight:wr(RNG,struct.pack('>H',(r16(RNG)+1)*0x3D09&0xFFFF));return
+            if s.fight:
+                s.steps+=1;wr(RNG,struct.pack('>H',(r16(RNG)+1)*0x3D09&0xFFFF))
+                if s.steps>20000:s.lines.append(ENDLESS);raise Stuck
+                return
             if not s.inside:s.cursor()
             s.idle=s.idle+1 if len(s.lines)==s.seen else 0;s.seen=len(s.lines)
             if s.idle>20000:raise RuntimeError(f'waits for ever at {pr:08X} other {s.other[1][1] if s.other else 0:08X} cursor {r32(CX)},{r32(CY)} goal {r32(GX)},{r32(GY)} scroll {r32(0x06099A3C)} frames {r32(CURSOR_FRAMES)} task {[r32(0x0609A730+r32(CURSOR_TASK)*0x34+4*i) for i in range(4)]} ')
@@ -142,7 +147,7 @@ class Game:
         if q==FIGHT:
             if r32(0x060A7154):return 1
             s.say('fight',s.who(CUR,MEMBER),s.who(TARGET,TARGET_MEMBER),'hp',*(r8(r32(u)+8*r32(m)+3) for u,m in((CUR,MEMBER),(TARGET,TARGET_MEMBER))),'rng',f'{r16(RNG):04X}')
-            s.fight=[g('PR').value,None];s.mark(IN_FIGHT,2);s.mark([s.fight[0]],1);return 'go'
+            s.fight=[g('PR').value,None];s.steps=0;s.mark(IN_FIGHT,2);s.mark([s.fight[0]],1);return 'go'
         if q==GO_HOME:
             if s.fight and arg(0)==0xFFFFFFFF:s.fight[1]=rd(RNG,2)
             return 'go'
@@ -165,6 +170,7 @@ class Game:
             s.debug()
             if way:s.say('walk',u,k,*(f'{a},{b}' for a,b in cells))
             return 'go'
+        if q==SAY and HOLY_ROD<=g('PR').value<HOLY_ROD+0x264:s.say('holy rod face',r32(0x0609FEBC));return
         if q in(SAY,ASK):
             s.say('say' if q==SAY else 'ask',s.talk())
             if q==ASK:
@@ -201,6 +207,7 @@ class Game:
         w32(TURN,1);s.run(0x0601B5F8);s.run(0x0601FD2C);wr(PHASE,bytes([r8(PHASE)|0x80]))
         try:s.run(0x060244CC);s.run(0x06020020)
         except Finished:pass
+        except Stuck:return s.lines
         s.ground();s.lines.append('state '+s.state());e=struct.unpack('>i',rd(RESULT,4))[0];s.say('end',e,r32(NEXT))
         return s.lines
 def compare(name):
@@ -208,6 +215,7 @@ def compare(name):
     ours=open(name).read().split('\n')[:-1];game=Game(ours)
     try:lines=game.play_game()
     except Exception as x:lines=game.lines+[f'stopped: {x!r} pc {g("PC").value:08X} pr {g("PR").value:08X}']
+    if lines[-1]==ENDLESS:ours=ours[:len(lines)-1]+[ENDLESS]
     at=next((i for i,(a,b) in enumerate(zip(lines,ours)) if not same(a,b)),None if len(lines)==len(ours) else min(len(lines),len(ours)))
     return name,lines,ours,at
 def same(a,b):
