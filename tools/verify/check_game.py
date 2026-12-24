@@ -14,7 +14,7 @@ import lgdata as lg
 VR=(ctypes.c_uint8*(1<<24)).in_dll(L,'VR');ROM=(ctypes.c_uint8*(1<<19)).in_dll(L,'ROM');AT=(ctypes.c_uint8*(1<<20)).in_dll(L,'at')
 HB,LB=open(RAM+'/hi.bin','rb').read(),open(RAM+'/lo.bin','rb').read()
 REG=(U*16).in_dll(L,'R');NAMES=('PC','PR','GBR','MACH','MACL','T','S','Q','M');REST=[g(n) for n in NAMES];END=0x0FFFFFF0
-HELD=0x0602BBFC;TELEPORT,PLACE_MENU=20,0x06022488;DEBUG='LANG_DEBUG' in os.environ
+HELD=0x0602BBFC;TELEPORT,PLACE_MENU,CLEAR_CELL=20,0x06022488,0x0604448C;DEBUG='LANG_DEBUG' in os.environ
 HIDE_CURSOR,SHOW_CURSOR=0x0602070C,0x06020760
 UNITS,SAVE,SAVE_SIZE,EVENTS,TEXT=0x0609CDB0,0x0609C960,0x42C,0xE7F000,0x20299000
 SCENARIO,RNG,TURN,PHASE,RESULT,NEXT,START_MODE=0x0609C960,0x06081158,0x0609C968,0x0609FC4C,0x0609FBB4,0x0609EFE4,0x0609EFE0
@@ -94,7 +94,7 @@ class Game:
         """the main task waits at `at`: decide by the place in the program what the player does"""
         if at==0x06020466:                                              # nothing chosen yet
             s.say('state',s.state())
-            if not s.orders:raise RuntimeError('no more orders')
+            if not s.orders:s.lines.pop();raise Finished                 # the player of the record stopped here (turn 40)
             s.debug();s.order=s.orders.pop(0);s.say('>',*s.order);s.chosen=False
             if s.order[0]=='end':wr(PAD,b'\x08\0');return
             u=UNITS+104*int(s.order[0])+8*int(s.order[1]);s.press(0x200,r8(u+4),r8(u+5))
@@ -118,7 +118,7 @@ class Game:
             if s.fight:wr(RNG,struct.pack('>H',(r16(RNG)+1)*0x3D09&0xFFFF));return
             if not s.inside:s.cursor()
             s.idle=s.idle+1 if len(s.lines)==s.seen else 0;s.seen=len(s.lines)
-            if s.idle>20000:raise RuntimeError(f'waits for ever at {pr:08X} other {s.other and s.other[1][1]:08X} cursor {r32(CX)},{r32(CY)} goal {r32(GX)},{r32(GY)} scroll {r32(0x06099A3C)} frames {r32(CURSOR_FRAMES)} task {[r32(0x0609A730+r32(CURSOR_TASK)*0x34+4*i) for i in range(4)]} ')
+            if s.idle>20000:raise RuntimeError(f'waits for ever at {pr:08X} other {s.other[1][1] if s.other else 0:08X} cursor {r32(CX)},{r32(CY)} goal {r32(GX)},{r32(GY)} scroll {r32(0x06099A3C)} frames {r32(CURSOR_FRAMES)} task {[r32(0x0609A730+r32(CURSOR_TASK)*0x34+4*i) for i in range(4)]} ')
             if s.other:REG[0]=0;g('PC').value=pr;s.switch();return 'switched'
             s.play(pr);return
         if q==CREATE:
@@ -139,6 +139,9 @@ class Game:
         if s.fight and q==s.fight[0]:wr(RNG,s.fight[1]);s.fight=None;s.mark([q],0);s.mark(IN_FIGHT,0);return 'go'
         if q==SPELL_SCENE:
             if r32(0x060A7150)==TELEPORT and s.sends() and g('PR').value>>8==0x06021E:
+                sent=UNITS+104*int(s.order[3])                              # the scene takes them off the map (0x060463AC)
+                for k in range(8):
+                    if r16(sent+8*k)!=0xFFFF and not r8(sent+8*k+2)&0x80:s.sub(CLEAR_CELL,r8(sent+8*k+4),r8(sent+8*k+5))
                 w32(0x0609F198,0);g('PC').value=PLACE_MENU;return 'switched'
             w32(0x0609F1CC,0);s.sub(HIDE_CURSOR)
             if r32(0x060A7150)<0x1B:s.say('spell',r32(0x060A7150),s.who(CUR,MEMBER),arg(2),arg(3))
