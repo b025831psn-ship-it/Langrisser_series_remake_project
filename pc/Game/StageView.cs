@@ -543,6 +543,8 @@ public partial class StageView : Node3D, IMapView
     {
         var (a, d) = (BodyOf(attacker), BodyOf(defender));
         var shots = Flights(a, d).MinBy(f => Blocked(f, a, d))!;
+        if (Blocked(shots, a, d) > Bearable)
+            shots = Above(a, d);
         var middle = (a + d) / 2;
         var hiding = _trees.Values.Where(tree => Hides(tree, middle)).ToList();
         _hidden.AddRange(hiding);
@@ -628,6 +630,16 @@ public partial class StageView : Node3D, IMapView
     float RoofAt(Vector3 place) => _roofs.GetValueOrDefault(new(Mathf.FloorToInt(place.X), Mathf.FloorToInt(place.Z / Stretch)), -99) * Stretch;
 
     /// <summary>In how many moments the camera is inside a wall or a wall stands between it and the two.</summary>
+    /// <summary>So much may be in the way for a moment.</summary>
+    const int Bearable = 4;
+
+    /// <summary>Between high walls the camera only comes down as steeply as it looks at the map anyway, where nothing hides the two.</summary>
+    Func<float, Shot> Above(Vector3 a, Vector3 d)
+    {
+        var middle = (a + d) / 2;
+        return Smooth([0, .2f, .6f, 1], [Usual, new(middle, 62, 0, 23, 26), new(middle, 50, 0, 8.5f, 34), new(middle, 44, 0, 6, 34)]);
+    }
+
     int Blocked(Func<float, Shot> flight, Vector3 a, Vector3 d)
     {
         const float air = .3f;

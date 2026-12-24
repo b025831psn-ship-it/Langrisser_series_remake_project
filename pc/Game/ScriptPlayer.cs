@@ -39,7 +39,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" or "learn" or "movie" or "finale" or "smash" or "last" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "draw" or "framed" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" or "learn" or "movie" or "finale" or "smash" or "last" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -108,6 +108,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "strike": await Strike(rest); break;
                 case "fight": ShowFight((int)n[0], (int)n[1]); break;
                 case "dives": CountDives(); break;
+                case "framed": Entrance.Framed = n[0] != 0; break;
                 case "play": PlayRecords(rest); break;
                 case "event": PlayCommands(rest); break;
                 case "ending": ShowEnding(); break;

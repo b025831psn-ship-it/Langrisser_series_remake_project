@@ -136,7 +136,8 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     /// After an <see cref="Entrance"/> the camera is still on its way over the map: the panel comes up from below, the
     /// fight's ground appears in front of it and moves on with it until both stand still; meanwhile the soldiers march in.
     /// </summary>
-    const double Settled = .75, PanelTime = .28, FadeFrom = .18, FadeTo = Entrance.Shared, MarchFrom = .32;
+    public const float PanelTime = .28f;
+    const double Settled = .75, FadeFrom = .18, FadeTo = Entrance.Shared, MarchFrom = .32;
     const float Farther = .1f;
     double _sinceEntry = Settled;
     Entrance? _entrance;
@@ -147,7 +148,8 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
             return;
         _sinceEntry = Math.Min(Settled, _sinceEntry + time);
         float up = 1 - Mathf.Pow(1 - (float)Math.Min(1, _sinceEntry / PanelTime), 3);
-        _panel.Position = new Vector2(0, PanelBox.Size.Y * (1 - up));
+        _panel.Position = PanelBox.Position + new Vector2(0, PanelBox.Size.Y * (1 - up));
+        _panel.ShowsFaces = _sinceEntry >= PanelTime;
         SelfModulate = Colors.White with { A = Mathf.SmoothStep(0, 1, (float)Math.Clamp((_sinceEntry - FadeFrom) / (FadeTo - FadeFrom), 0, 1)) };
         QueueRedraw();
         if (_sinceEntry < FadeTo)
