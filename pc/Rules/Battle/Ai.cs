@@ -256,7 +256,7 @@ public sealed partial class Ai
     IEnumerable<Order> Strike(Member m, Cell from, Member target, bool forgetsToWalk = false)
     {
         if (from != Of(m) && !forgetsToWalk)
-            yield return new MoveOrder(m, from);
+            yield return new MoveOrder(m, from, Follows: !m.IsCommander);
         if (m.Unit.OnMap && m.Alive && target.Unit.OnMap && target.Alive)
             yield return new AttackOrder(m, target, forgetsToWalk ? from : null);
         m.Set(MemberState.Acted);
