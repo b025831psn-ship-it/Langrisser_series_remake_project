@@ -37,7 +37,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -90,7 +90,8 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "ending": ShowEnding(); break;
                 case "magic": await Magic(rest); break;
                 case "view": game.SwitchView(); break;
-                case "clock": GD.Print($"clock {rest}: picture {Engine.GetProcessFrames()}"); break;
+                case "clock": GD.Print($"clock {rest}: picture {Engine.GetProcessFrames()}, {_watch.Elapsed.TotalSeconds:0.0} s"); break;
+                case "draw": RenderingServer.RenderLoopEnabled = n[0] != 0; break;      // without drawing the way to a scene is quick
                 case "turn": game.Give(new Act.EndTurn()); break;
                 case "hurry": Pace.Automatic = n[0] != 0; break;
                 case "wait": await Wait(n[0]); break;
