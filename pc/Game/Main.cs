@@ -23,6 +23,8 @@ public partial class Main : Node
     PlayerTurn? _turn;
     ScenarioEvents? _events;
     IMapView _view = null!, _stage = null!, _saturn = null!;
+    /// <summary>The view chosen last; it stays through loading and into the battle.</summary>
+    bool _likesSaturn;
     TaskCompletionSource<Act>? _input;
     double _time;
     Vector2? _drag;
@@ -240,8 +242,8 @@ public partial class Main : Node
         var saturn = new SaturnView(scene);
         nodes.AddChild(stage);
         nodes.AddChild(saturn);
-        (_stage, _saturn, _view) = (stage, saturn, stage);
-        _saturn.Shown = false;
+        (_stage, _saturn, _view) = (stage, saturn, _likesSaturn ? saturn : stage);
+        (_stage.Shown, _saturn.Shown) = (!_likesSaturn, _likesSaturn);
 
         var overlay = new Overlay(scene, () => _view);
         var hud = new Hud(scene, _texts, c => _view.PointOf(c));
@@ -435,7 +437,8 @@ public partial class Main : Node
             return;
         var center = _view.Center;
         _view.Shown = false;
-        _view = _view == _stage ? _saturn : _stage;
+        _likesSaturn = !_likesSaturn;
+        _view = _likesSaturn ? _saturn : _stage;
         _view.Shown = true;
         _view.Focus(center);
     }
