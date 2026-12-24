@@ -109,7 +109,7 @@ public partial class StageView : Node3D, IMapView
         }
         _surfaces.Clear();
         _trees.Clear();
-        (_patches, _patchPicture, _art) = (null, null, null);
+        (_patches, _patchPicture, _tiles) = (null, null, null);
         BuildGround();
     }
 
@@ -117,8 +117,8 @@ public partial class StageView : Node3D, IMapView
 
     // ------------------------------------------------------------ cells that look different now
 
-    const int CellDots = 48, Covered = 255;
-    Image? _patches, _art;
+    const int CellDots = 48, TilesAcross = 16;
+    Image? _patches, _tiles;
     ImageTexture? _patchPicture;
 
     /// <summary>
@@ -144,7 +144,9 @@ public partial class StageView : Node3D, IMapView
             else
             {
                 _patches ??= Image.CreateEmpty(ground.Width * CellDots, ground.Height * CellDots, false, Image.Format.Rgba8);
-                PutTile(ground.Tile[at], place);
+                _tiles ??= TileSheet();
+                int tile = ground.Tile[at];
+                _patches.BlitRect(_tiles, new Rect2I(new Vector2I(tile % TilesAcross, tile / TilesAcross) * CellDots, place.Size), place.Position);
             }
             changed = true;
             if (_trees.TryGetValue(new Vector2I(c.X, c.Y), out var tree))
@@ -162,38 +164,12 @@ public partial class StageView : Node3D, IMapView
         }
     }
 
-    /// <summary>The picture of a tile: drawn for this (tools/pcdata.py, tiles), or as the map shows the same tile elsewhere.</summary>
-    void PutTile(int tile, Rect2I place)
+    /// <summary>All 256 pictures of the map, those too that only a spell or an event shows.</summary>
+    Image TileSheet()
     {
-        string own = Assets.File($"screen/tiles/{_scene.Battle.Save.Map:D2}_{tile:X2}.png");
-        if (tile == Covered)
-            _patches!.FillRect(place, Colors.Black);
-        else if (File.Exists(own))
-        {
-            var picture = Image.LoadFromFile(own);
-            picture.Convert(Image.Format.Rgba8);
-            _patches!.BlitRect(picture, new Rect2I(Vector2I.Zero, place.Size), place.Position);
-        }
-        else if (Array.IndexOf(_scene.Battle.Ground.Untouched, (byte)tile) is >= 0 and var same)
-        {
-            _art ??= WholeArt();
-            var at = new Vector2I(same % _info.Width, same / _info.Width) * CellDots;
-            _patches!.BlitRect(_art, new Rect2I(at, place.Size), place.Position);
-        }
-    }
-
-    Image WholeArt()
-    {
-        Image Part(string name)
-        {
-            var part = Image.LoadFromFile(Assets.File($"{Folder}/{name}.webp"));
-            part.Convert(Image.Format.Rgba8);
-            return part;
-        }
-        var art = Part("ground");
-        var above = Part("cut");
-        art.BlendRect(above, new Rect2I(Vector2I.Zero, above.GetSize()), Vector2I.Zero);
-        return art;
+        var sheet = Image.LoadFromFile(Assets.File($"{Folder}/tiles.webp"));
+        sheet.Convert(Image.Format.Rgba8);
+        return sheet;
     }
 
     void ApplyQuality()
