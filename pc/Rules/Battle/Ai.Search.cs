@@ -35,7 +35,7 @@ public sealed partial class Ai
                 for (int dx = Math.Abs(dy) - reach; dx <= reach - Math.Abs(dy); dx++)
                 {
                     var at = new Cell(from.X + dx, from.Y + dy);
-                    if (!_battle.Cells.Stops(at, u.Side) || _battle.Cells.Found(at) is not { } enemy
+                    if (!Movement.Playable(_battle, at) || !_battle.Cells.Stops(at, u.Side) || _battle.Cells.Found(at) is not { } enemy
                         || Leader(_battle, enemy.Unit) != null)
                         continue;
                     if ((_bits & IgnoresNonAttackers) != 0 && (enemy.Unit.AiBits & NoAttack) != 0)
