@@ -207,6 +207,7 @@ public sealed partial class ScenarioEvents
         int before = cells.Index(u[0]);
         Placement.SetDown(Battle, u[0], goal.X, goal.Y);
         var to = SignedCell(u[0]);
+        State.SceneFrom = new(to.X, to.Y);
         (u[0].X, u[0].Y) = (from.X, from.Y);
         var way = Movement.StoryPath(Battle, u[0], new(to.X, to.Y), ref State.LastWalk);
         (u[0].X, u[0].Y) = (to.X, to.Y);
@@ -254,6 +255,7 @@ public sealed partial class ScenarioEvents
             if (caster[0].Has(MemberState.Fallen))
                 return [];
             Battle.Cursor.MoveInside(caster);
+            State.SceneFrom = State.SceneTo = Combat.Of(caster[0]);
             VanishFrom(Battle.Cells.Index(target[0]));
             if (target[0].Hp != 0 || State.Hidden != null)
                 target.Status |= UnitStatus.OffMap;
@@ -269,27 +271,33 @@ public sealed partial class ScenarioEvents
             if (Placement.SetDown(Battle, target[0], c[4], c[5]))
                 Battle.Cells.Side[Battle.Cells.Index(target[0])] = 0;
             Battle.Cursor.MoveInside(target);
+            State.SceneFrom = State.SceneTo = Battle.Cursor.At;
+            AppearAt(target, c.Cell(4), target);
         }
-        else
+        else if (kind == TeleportKind.ShowOnly)
         {
             Battle.Cursor.MoveInside(caster);
-            VanishFrom(Battle.Cells.Index(target[0]));
+            State.SceneFrom = State.SceneTo = Combat.Of(caster[0]);
+            AppearAt(target, c.Cell(4), VanishFrom(Battle.Cells.Index(target[0])));
         }
-        AppearAt(target, c.Cell(4));
         if (caster.Id != bernhardt)
             PayForSpell(caster, teleport);
         return [new Teleport(caster, target, kind)];
     }
 
     /// <summary>0x060463AC: whoever the tables have on the cell; after command 56 the commander alone.</summary>
-    void VanishFrom(int cell)
+    Unit? VanishFrom(int cell)
     {
-        if (Battle.Cells.Owner[cell] < Battle.UnitCount)        // the original goes on with whatever lies behind the units
-            Battle.Cells.Vanish(Battle.Units[Battle.Cells.Owner[cell]], State.Hidden != null ? 1 : Unit.Members);
+        if (Battle.Cells.Owner[cell] >= Battle.UnitCount)       // the original goes on with whatever lies behind the units
+            return null;
+        var there = Battle.Units[Battle.Cells.Owner[cell]];
+        Battle.Cells.Vanish(there, State.Hidden != null ? 1 : Unit.Members);
+        return there;
     }
 
     /// <summary>0x06027DEC, 0x060464E8: the commander comes to the nearest free cell and his living troops around the cursor.</summary>
-    void AppearAt(Unit unit, Cell to)
+    /// <param name="shown">Whose picture appears: whoever vanished before, which is the unit itself but for rare muddles.</param>
+    void AppearAt(Unit unit, Cell to, Unit? shown)
     {
         var cells = Battle.Cells;
         if (Placement.SetDown(Battle, unit[0], to.X, to.Y))
@@ -297,7 +305,7 @@ public sealed partial class ScenarioEvents
         Battle.Cursor.MoveTo(unit[0]);
         Placement.SetDownUnit(Battle, unit, Battle.Cursor.At.X, Battle.Cursor.At.Y);
         cells.Refresh();
-        foreach (var m in unit.All.Where(m => m.Alive))
+        foreach (var m in shown?.All.Where(m => m.Alive) ?? [])
         {
             cells.Put(m);
             m.Set(MemberState.Shown);

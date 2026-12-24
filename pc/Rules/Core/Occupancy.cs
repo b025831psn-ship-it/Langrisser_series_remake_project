@@ -3,8 +3,9 @@ namespace Langrisser.Rules;
 /// <summary>
 /// Who stands on which cell, as the original keeps it beside the units: owner and member (0x06097150) and the side of the
 /// cell (lower half of 0x06091DB0). The tables may differ from the units for a while, and events depend on that: a commander
-/// who was walked by a script leaves the mark 15 instead of his side, and one who was teleported away stays in his old cell.
-/// <see cref="Battle.At"/> looks at the units alone and is what movement and fights should use.
+/// who was walked by a script leaves the mark 15 instead of his side, and soldiers whom an opening set down twice stay in their
+/// first cells as well. Movement, the computer and spells ask these tables, not the units; <see cref="Battle.At"/> looks at the
+/// units alone.
 /// </summary>
 public sealed class Occupancy
 {

@@ -142,6 +142,7 @@ public sealed partial class ScenarioEvents
         if (Battle.Find(attacker) is not { } a || Battle.Find(defender) is not { } d)
             yield break;            // the original would crash
         SetActing(a[0], d[0]);
+        (State.SceneFrom, State.SceneTo) = (Combat.Of(a[0]), Combat.Of(d[0]));
         Battle.CommanderTakesOver = true;
         var fight = new EventFight(a[0], d[0]);
         yield return fight;
@@ -166,6 +167,7 @@ public sealed partial class ScenarioEvents
         if (caster == null)
             return [];
         State.Target = State.Target?.Unit[0];
+        State.SceneFrom = State.SceneTo = Combat.Of(caster[0]);
         Battle.CommanderTakesOver = true;
         var hit = MembersHit(spell, caster, target).ToList();
         foreach (var m in hit)

@@ -243,7 +243,7 @@ def parts(a,b):
 def main():
     a=sys.argv[1:];out=a.pop(a.index('-o')+1) if '-o' in a else None;verbose='-v' in a;names=sorted(x for x in a if x[0]!='-')
     keep={};ends={};bad=0
-    with multiprocessing.Pool() as pool:
+    with multiprocessing.Pool(maxtasksperchild=1) as pool:
         for name,lines,ours,at in pool.imap(compare,names):
             keep[os.path.basename(name)]=lines;ends[lines[-1]]=ends.get(lines[-1],0)+1
             if at is None:continue
