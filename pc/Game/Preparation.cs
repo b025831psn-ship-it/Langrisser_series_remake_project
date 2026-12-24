@@ -52,7 +52,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             if (work == Sheet.Cancelled)
             {
                 // the original has no way back from here
-                if (await stage.Windows.Ask("제목으로 돌아가시겠습니까?\n고용한 용병과 산 물건은 남지 않습니다.", "제목으로", "계속하기") == 0)
+                if (await Sure(Texts, false, "제목으로 돌아가시겠습니까?", "고용과 구입은 없던 일이 됩니다."))
                 {
                     await Leave();
                     return false;
@@ -127,8 +127,8 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
 
     Sheet Purse(int column) => Open(column, 2, Wide, 4, s =>
     {
-        s.Write(Texts.System(78), 1, 1);
-        s.Money(Battle.Save.Money, 16, 1);
+        s.Write(Texts.System(78), Sheet.Margin, 1);
+        s.Money(Battle.Save.Money, 15, 1);
     });
 
     Sheet People(int column, string title) => Open(column, 2, Wide, 2 * _party.Count + 4, s =>
@@ -204,7 +204,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         if (hired == 0)
             return;
         int troop = u[1].Class;
-        s.Write(Texts.Class(troop), 1, 9, Sheet.Small);
+        s.Write(Texts.Class(troop), 1, 9 - Clear, Sheet.Small);
         s.Sign(Times, 9, 9);
         s.Sign(Letters.FigureHp + hired, 10, 9);
         s.Sign(Letters.Slash, 11, 9);
@@ -214,6 +214,8 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
     }
 
     const int Times = 0x38;
+    /// <summary>A small name stands so much higher than in the original, clear of the values below it.</summary>
+    const float Clear = .25f;
 
     /// <summary>A20+04 D14+02: a soldier's own values and what his commander adds.</summary>
     void Values(Sheet s, int troop, Unit u, int y)
@@ -305,9 +307,9 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         {
             int troop = kinds[s.First + i], y = 3 * i + 1;
             s.Figure(stage.Scene.Figures.Icon(troop, Facing.Right), 2, y);
-            s.Write(Texts.Class(troop), 5, y + 1, Sheet.Small);
-            s.Price(Trade.Price(Battle, troop), 18, y + 1, hire: true);
-            s.Write(Texts.Troop(t.TroopType(troop)), 20, y + 1);
+            s.Write(Texts.Class(troop), 5, y + 1 - Clear, Sheet.Small);
+            s.Price(Trade.Price(Battle, troop), 18, y + 1 - Clear, hire: true);
+            s.Write(Texts.Troop(t.TroopType(troop)), 20, y + 1 - Clear);
             s.Signs(5, y + 2, Letters.Ink.Yellow, 1, 2);
             s.Number(t.ClassAt(troop), 8, y + 2);
             s.Signs(10, y + 2, Letters.Ink.Yellow, 3, 4);
@@ -321,8 +323,9 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
     /// <summary>0x0603B6D4.</summary>
     void DrawHired(Sheet s, Unit u, int troop)
     {
-        s.Write(Texts.Class(troop), 1, 2, Sheet.Small);
-        s.Price(Trade.Price(Battle, troop), 14, 2, hire: true);
+        s.Shift(.8f);
+        s.Write(Texts.Class(troop), 1, 2 - Clear, Sheet.Small);
+        s.Price(Trade.Price(Battle, troop), 13, 2 - Clear, hire: true);
         Values(s, troop, u, 3);
         s.Figure(stage.Scene.Figures.Icon(troop, Facing.Right), 3, 4);
         int hired = Trade.Hired(u);
@@ -331,8 +334,8 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         s.Sign(0x90 + hired, 8, 6);
         s.Sign(Letters.Slash, 9, 6);
         s.Number(Trade.HireLimit(Battle, u), 10, 6);
-        s.Write(Texts.Troop(Battle.Tables.TroopType(troop)), 12, 6);
-        s.Write("결정", 3, 7);
+        s.Write(Texts.Troop(Battle.Tables.TroopType(troop)), 11.3f, 5.3f);
+        s.Write("결정", 2.4f, 7);
     }
 
     /// <summary>

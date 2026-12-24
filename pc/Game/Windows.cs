@@ -58,7 +58,8 @@ public partial class Windows : Control
     public Task<int> Ask(string title, params string[] lines) => Ask(title, [.. lines.Select(l => new Choice(l))]);
 
     /// <summary>A message in the middle, silent as the original's notices (0x06040828); it goes away by itself unless it has to be read.</summary>
-    public async Task Tell(string text, WindowColour colour = WindowColour.Player, Texture2D? picture = null, double seconds = 1.6)
+    public async Task Tell(string text, WindowColour colour = WindowColour.Player, Texture2D? picture = null, double seconds = 1.6,
+        int size = OrderWindows.LargeText)
     {
         var box = Skin.Panel(colour);
         var row = new HBoxContainer();
@@ -66,7 +67,7 @@ public partial class Windows : Control
         box.AddChild(row);
         if (picture != null)
             row.AddChild(Skin.Picture(picture, new Vector2(96, 96)));
-        row.AddChild(Skin.Label(text));
+        row.AddChild(Skin.Label(text, null, size));
         await Open(box, null, quiet: true);
         var reader = new Reader();
         AddChild(reader);

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Export the PC version for Windows and pack it with its data.
 
-Usage: pcpack.py OUT.zip SCENARIO...
-All effects are packed, but music and voices only of the scenarios that are named. Needs godot with its export
+Usage: pcpack.py OUT.zip all|SCENARIO...
+All effects are packed, but music and voices only of the scenarios that are named, or everything with "all". Needs godot with its export
 templates; run it anywhere, the paths are taken from this file.
 """
 import csv
@@ -38,7 +38,7 @@ def sounds(scenarios):
 def main():
     if len(sys.argv) < 3:
         sys.exit(__doc__)
-    out, chosen = os.path.abspath(sys.argv[1]), sounds(set(sys.argv[2:]))
+    out, chosen = os.path.abspath(sys.argv[1]), None if sys.argv[2] == "all" else sounds(set(sys.argv[2:]))
     with tempfile.TemporaryDirectory() as work:
         subprocess.run(["godot", "--headless", "--path", f"{PC}/Game", "--export-release", "Windows Desktop", f"{work}/{FOLDER}.exe"],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -48,14 +48,14 @@ def main():
         for folder in (f"{work}/data/audio", f"{work}/data/audio/pcfx"):
             for kind in ("music", "voice"):
                 for name in os.listdir(f"{folder}/{kind}") if os.path.isdir(f"{folder}/{kind}") else []:
-                    if f"{kind}/{name}" not in chosen:
+                    if chosen is not None and f"{kind}/{name}" not in chosen:
                         os.remove(f"{folder}/{kind}/{name}")
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as z:
             for folder, _, names in os.walk(work):
                 for name in names:
                     path = os.path.join(folder, name)
                     z.write(path, os.path.join(FOLDER, os.path.relpath(path, work)))
-    print(f"{out}: {os.path.getsize(out) / 1e6:.0f} MB, {len(chosen)} pieces of music and voices")
+    print(f"{out}: {os.path.getsize(out) / 1e6:.0f} MB, {"all" if chosen is None else len(chosen)} pieces of music and voices")
 
 
 if __name__ == "__main__":

@@ -11,7 +11,9 @@ public partial class Sheet(float column, float row, int across, int down, Action
 {
     public Sheet() : this(0, 0, 1, 1, _ => { }) { }
 
-    public const int Dot = 4, Tile = Letters.Dots * Dot, Large = 16 * Dot, Small = 8 * Dot;
+    public const int Dot = 4, Tile = Letters.Dots * Dot, Small = 8 * Dot;
+    /// <summary>Letters two tiles high; on the smaller tiles of the preparations a little less, or the lines would touch.</summary>
+    public int Large => Side == Tile ? 14 * Dot : 16 * Dot;
     static readonly Color Pale = new(1, 1, 1, .45f);
 
     /// <summary>A tile's side on the screen: over a map windows are as large as those of the battle.</summary>
@@ -95,7 +97,7 @@ public partial class Sheet(float column, float row, int across, int down, Action
     public void Shift(float columns) => _signs.DrawSetTransform(new Vector2(columns * Side, 0));
 
     /// <summary>So far a line stands from the frame; Korean words are shorter than the original's and need not cling to it.</summary>
-    const float Margin = 1.8f;
+    public const float Margin = 1.8f;
 
     /// <summary>A single line, a little away from the left edge or from the column that is given.</summary>
     public void Line(string text, float y, float from = 0)

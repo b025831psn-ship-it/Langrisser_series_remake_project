@@ -45,7 +45,7 @@ public partial class DiscardScreen(Battle battle, AskDiscard question, Texts tex
                 if (lines.Length == 1)
                     s.Line(lines[i], 1);
                 else
-                    s.Write(lines[i], 1, 1 + 2 * i, Skin.Fitting(lines[i], (across - 2) * s.Side, Sheet.Large) is < Sheet.Large and var small ? small : 0);
+                    s.Write(lines[i], Sheet.Margin, 1 + 2 * i, Skin.Fitting(lines[i], (across - 2 * Sheet.Margin) * s.Side, s.Large) is var fits && fits < s.Large ? fits : 0);
         });
         await Button();
         box.QueueFree();

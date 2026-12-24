@@ -33,20 +33,45 @@ public partial class SheetScreen : Control
     /// <summary>0x0603F1EC and its like: lines that wait for a button.</summary>
     protected async Task Say(int row, int down, bool sounds, bool solid, params string[] lines)
     {
-        int across = down < 8 ? 32 : 34, room = (across - 2) * Sheet.Tile;
+        int across = down < 8 ? 32 : 34, room = (int)((across - 2 * Sheet.Margin) * Sheet.Tile);
         var box = Open((Across - across) / 2, row, across, down, s =>
         {
             for (int i = 0; i < lines.Length; i++)          // the Korean words are sometimes longer
                 if (lines.Length == 1)
                     s.Line(lines[i], 1);
                 else
-                    s.Write(lines[i], 1, 1 + 2 * i, (int)Math.Min(Sheet.Large, Sheet.Large * room / Skin.Font.GetStringSize(lines[i], fontSize: Sheet.Large).X));
+                    s.Write(lines[i], Sheet.Margin, 1 + 2 * i, Fitting(s, lines[i], room));
         }, sounds, solid);
         var reader = new Reader { AlsoCancel = true };
         AddChild(reader);
         await reader.Done;
         reader.QueueFree();
         box.QueueFree();
+    }
+
+    /// <summary>0: as large as everything else.</summary>
+    static int Fitting(Sheet s, string line, float room) =>
+        Skin.Font.GetStringSize(line, fontSize: s.Large).X is var wide && wide > room ? (int)(s.Large * room / wide) : 0;
+
+    /// <summary>0x0603F27C: "no" is the first thing under the pointer.</summary>
+    protected async Task<bool> Sure(Texts texts, bool solid, params string[] lines)
+    {
+        const int across = 34;
+        string[] answers = [texts.System(2), texts.System(3)];
+        var text = Open(3, 6, across, 8, s =>
+        {
+            for (int i = 0; i < lines.Length; i++)
+                s.Write(lines[i], Sheet.Margin, 1 + 2 * i, Fitting(s, lines[i], (across - 2 * Sheet.Margin) * Sheet.Tile));
+        }, solid: solid);
+        var menu = Open(26, 11, 10, 6, s =>
+        {
+            for (int i = 0; i < answers.Length; i++)
+                s.Write(answers[i], s.ColumnFor(answers), 1 + 2 * i);
+        }, sounds: true, solid: solid);
+        int answer = await menu.Choose(new(menu.ColumnFor(answers) - 1, 1, answers.Length), start: 1);
+        text.QueueFree();
+        menu.QueueFree();
+        return answer == 0;
     }
 
     protected Task Message(string text, bool solid = true) => Say(6, 8, sounds: false, solid, text.Split('\n'));

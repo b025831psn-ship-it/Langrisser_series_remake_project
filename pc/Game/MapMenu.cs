@@ -101,7 +101,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
     async Task ChangeSettings()
     {
         const int one = 14, other = 20, upper = 0x6F, lower = 0x7F;
-        const float step = 2.7f;
+        const float step = 2.55f;
         string[] speeds = ["고속", "보통"], switches = ["ON", "OFF"];
         (string Name, string[] Values, Func<Settings, bool> First, Func<Settings, Settings> Other)[] lines =
         [
@@ -149,7 +149,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
     async Task ChangeOurs()
     {
         const int value = 16, aids = 5, leave = 6;
-        const float step = 2.2f;
+        const float step = 2.15f;
         string[] names = ["소리 크기", "화질", "음악", "대화 음성", "마법 외치기", "편의 기능", "게임 끝내기"];
         static string Release(bool fx) => fx ? "PC-FX판" : "새턴판";
         string[] Values()
@@ -191,10 +191,10 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
     async Task ChangeAids()
     {
         const int value = 21;
-        const float step = 2.4f;
+        const float step = 2.55f;
         string[] names = ["전투 결과 예측", "적 공격 범위 (T)", "탐색 마법", "전투 돌입 연출", "전투 배경 효과", "진행 속도"];
         static string Switched(bool on) => on ? "켬" : "끔";
-        var box = Open(6, 2, 28, 16, s =>
+        var box = Open(6, 4, 28, 17, s =>
         {
             var now = Settings.Now;
             string[] values = [Switched(now.Foresees), Switched(now.ShowsThreat), Switched(now.Searches), Switched(now.Dives), Switched(now.FightScenery), $"{now.Speed}배"];

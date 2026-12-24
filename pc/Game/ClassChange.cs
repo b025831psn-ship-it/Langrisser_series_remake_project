@@ -18,7 +18,7 @@ public partial class ClassChange(Battle battle, AskClass question, Figures figur
 
     public async Task Notice()
     {
-        var notice = Open(8, 9, 24, 4, s => s.Line(texts.System(CanChange), 1));
+        var notice = Open(7, 9, 26, 4, s => s.Line(texts.System(CanChange), 1));
         await Button();
         notice.QueueFree();
     }
@@ -42,8 +42,8 @@ public partial class ClassChange(Battle battle, AskClass question, Figures figur
             s.Write(texts.Name(Who.Id), 2, 1, colour: Skin.Yellow);
             for (int i = 0; i < count; i++)
             {
-                s.Figure(figures.Icon(Who.Id, ClassOf(i)), 2, 4 * i + 4);
-                s.Write(texts.Class(ClassOf(i)), 5.5f, 4 * i + 5);
+                s.Figure(figures.Icon(Who.Id, ClassOf(i)), 2, 4 * i + 3.5f);
+                s.Write(texts.Class(ClassOf(i)), 5.5f, 4 * i + 4.5f);
             }
         });
         var title = Open(8, 3, 16, 4, s => s.Line(texts.System(Title), 1), silent: true);
@@ -93,8 +93,8 @@ public partial class ClassChange(Battle battle, AskClass question, Figures figur
         const int left = 11, values = 5, choices = 3, spells = 4, none = 255;
         var t = battle.Tables;
         s.Figure(figures.Icon(Who.Id, cls), 8, 1);
-        s.Write(texts.Name(Who.Id), left, 1, colour: Skin.Yellow);
-        s.Write(texts.Class(cls), left, 3);
+        s.Write(texts.Name(Who.Id), left, .8f, colour: Skin.Yellow);
+        s.Write(texts.Class(cls), left, 2.7f);
         s.Write("지휘 범위", 27, 2, Sheet.Small);
         s.Number(t.Class(cls, 7), 33, 2);
 
@@ -117,7 +117,7 @@ public partial class ClassChange(Battle battle, AskClass question, Figures figur
         }
 
         s.Write(texts.System(Troops), 2, 7);
-        s.Write(texts.System(NewSpells), 21, 7, Skin.Fitting(texts.System(NewSpells), 16 * s.Side, Sheet.Large));
+        s.Write(texts.System(NewSpells), 21, 7, Skin.Fitting(texts.System(NewSpells), 16 * s.Side, s.Large));
         int more = (sbyte)t.Class(cls, 12);
         s.Sign(more < 0 ? Letters.Minus : Letters.Plus, 10, 8);
         s.Sign(Letters.Digits + Math.Abs(more), 11, 8);

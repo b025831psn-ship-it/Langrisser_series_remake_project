@@ -48,9 +48,9 @@ public partial class ItemScreen(Battle battle, IReadOnlyList<Unit> party, Figure
             var menu = Open(19, 1, 7, 8, s =>
             {
                 for (int i = 0; i < Works.Length; i++)
-                    s.Write(Works[i], 2, 1 + 2 * i);
+                    s.Write(Works[i], 2.2f, 1 + 2 * i);
             }, sounds: true, solid: true);
-            int work = await menu.Choose(new(1, 1, Works.Length) { HasNext = party.Count > 1 });
+            int work = await menu.Choose(new(1.2f, 1, Works.Length) { HasNext = party.Count > 1 });
             menu.QueueFree();
             list.QueueFree();
             if (work == Sheet.Next)
@@ -114,16 +114,17 @@ public partial class ItemScreen(Battle battle, IReadOnlyList<Unit> party, Figure
         s.Number(With(1, u.Df), 6, 6);
         s.Signs(9, 6, Letters.Ink.Green, 5, 7);
         s.Number(With(2, u.Move), 13, 6);
-        s.Write("지휘 범위", 2, 7, Sheet.Small);
-        s.Write("수정치", 9, 7, Sheet.Small);
+        s.Write("지휘 범위", 2, 6.85f, Sheet.Small);
+        s.Write("수정치", 9, 6.85f, Sheet.Small);
         int range = With(3, u.CommandRange != 0 ? u.CommandRange + 1 : 0);
-        s.Number(Math.Max(0, range - 1), 6, 8);
-        s.Sign(1, 9, 8, Letters.Ink.Yellow);
-        s.Sign(Letters.Plus, 10, 8);
-        s.Number(With(4, u.ABonus), 12, 8);
-        s.Sign(3, 14, 8, Letters.Ink.Yellow);
-        s.Sign(Letters.Plus, 15, 8);
-        s.Number(With(5, u.DBonus), 17, 8);
+        const int last = 8;
+        s.Number(Math.Max(0, range - 1), 6, last);
+        s.Sign(1, 9, last, Letters.Ink.Yellow);
+        s.Sign(Letters.Plus, 10, last);
+        s.Number(With(4, u.ABonus), 12, last);
+        s.Sign(3, 14, last, Letters.Ink.Yellow);
+        s.Sign(Letters.Plus, 15, last);
+        s.Number(With(5, u.DBonus), 17, last);
     }
 
     void Try(int? thing)
@@ -142,7 +143,7 @@ public partial class ItemScreen(Battle battle, IReadOnlyList<Unit> party, Figure
 
     void DrawList(Sheet s, string title, IReadOnlyList<int> things, Func<int, int>? prices)
     {
-        s.Write(title, 1, 1);
+        s.Write(title, Sheet.Margin, 1);
         if (prices != null)
         {
             s.Write(texts.System(78), 14, 1);
@@ -157,7 +158,7 @@ public partial class ItemScreen(Battle battle, IReadOnlyList<Unit> party, Figure
                 continue;
             }
             s.Thing(thing, 2, y);
-            s.Write(texts.Item(thing), 4, y, pale: !Trade.CanWear(battle, Who, thing));
+            s.Write(texts.Item(thing), 4.4f, y, pale: !Trade.CanWear(battle, Who, thing));
             if (prices != null)
                 s.Price(prices(thing), 28, y + 1);
         }
@@ -224,7 +225,7 @@ public partial class ItemScreen(Battle battle, IReadOnlyList<Unit> party, Figure
             int thing = goods[at];
             if (battle.Save.Bag.Find(0) < 0)
                 await Message(texts.System(80));
-            else if (Trade.CanWear(battle, Who, thing) || await Sure(Texts.Fill(texts.System(86), texts.Name(Who.Id)), texts.System(4)))
+            else if (Trade.CanWear(battle, Who, thing) || await Sure(texts, true, Texts.Fill(texts.System(86), texts.Name(Who.Id)), texts.System(4)))
             {
                 if (Trade.Buy(battle, thing))
                 {
@@ -262,25 +263,5 @@ public partial class ItemScreen(Battle battle, IReadOnlyList<Unit> party, Figure
             if (at < 0)
                 return;
         }
-    }
-
-    /// <summary>0x0603F27C: "no" is the first thing under the pointer.</summary>
-    async Task<bool> Sure(params string[] lines)
-    {
-        var text = Open(3, 6, 34, 8, s =>
-        {
-            for (int i = 0; i < lines.Length; i++)
-                s.Write(lines[i], 1, 1 + 2 * i);
-        }, solid: true);
-        var menu = Open(26, 11, 10, 6, s =>
-        {
-            float x = s.ColumnFor(texts.System(2), texts.System(3));
-            s.Write(texts.System(2), x, 1);
-            s.Write(texts.System(3), x, 3);
-        }, sounds: true, solid: true);
-        int answer = await menu.Choose(new(menu.ColumnFor(texts.System(2), texts.System(3)) - 1, 1, 2), start: 1);
-        text.QueueFree();
-        menu.QueueFree();
-        return answer == 0;
     }
 }

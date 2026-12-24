@@ -110,7 +110,7 @@ public partial class Main : Node
             return;
         var windows = new Windows();
         _screen.AddChild(windows);
-        await windows.Tell(text, WindowColour.Enemy, seconds: 0);
+        await windows.Tell(text, WindowColour.Enemy, seconds: 0, size: Skin.TextSize);
     }
 
     async Task<SavedGame> NewGame()
