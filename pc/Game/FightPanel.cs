@@ -47,7 +47,7 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
     const float FaceSize = 256, FaceEdge = 40, FaceTop = 37;
 
     (PanelSide Side, int Gauge, int Name, int Hp, int Values)[] _sides = [];
-    int[] _hp = [];
+    int[] _hp = [], _exp = [];
     bool _magic;
     Texture2D? _cells, _signs, _letters;
 
@@ -63,7 +63,7 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
         foreach (var child in GetChildren())
             child.QueueFree();
         (Position, Size) = (PlaceOn(screen).Position, PlaceOn(screen).Size);
-        (_sides, _hp) = ([], []);
+        (_sides, _hp, _exp) = ([], [], []);
         QueueRedraw();
     }
 
@@ -75,11 +75,11 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
         _signs ??= Assets.Texture("screen/fight_signs.png");
         _letters ??= Assets.Texture("screen/fight_letters.png");
         _magic = spell != null;
-        int need = tables.ExpNeeded(left.Who.Class);
+        int need = Needed(left);
         _sides = [(left, 18 * Column - (need + 2) * Sign, 11, 13, 12)];
         if (right != null)
             _sides = [.. _sides, (right, 22 * Column, 29, 24, 23)];
-        _hp = [.. _sides.Select(s => s.Side.Hp)];
+        (_hp, _exp) = ([.. _sides.Select(s => s.Side.Hp)], [.. _sides.Select(s => s.Side.Who.Unit.Exp)]);
         for (int i = 0; i < _sides.Length; i++)
         {
             var who = _sides[i].Side.Who;
@@ -103,6 +103,16 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
         float left = 48 * Dot, top = Edge * Dot, step = (Size.Y - 2 * top) / lines;
         foreach (var (text, i) in caption.Split('\n').Select((t, i) => (t, i)))
             Write(text, left, top + i * step, Size.X - 2 * left, HorizontalAlignment.Left, NameSize);
+    }
+
+    /// <summary>0x06036A00: experience is the commander's, so the bar is as long as his class needs, whoever fights.</summary>
+    int Needed(PanelSide side) => tables.ExpNeeded(side.Who.Unit[0].Class);
+
+    /// <summary>0x060374AC: the bars once more after the fight, with what was gained in it.</summary>
+    public void SetExp(int side, int exp)
+    {
+        _exp[side] = exp;
+        QueueRedraw();
     }
 
     public void SetHp(int side, int hp)
@@ -129,7 +139,7 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
         for (int i = 0; i < _sides.Length; i++)
         {
             var (side, gauge, _, hp, values) = _sides[i];
-            StatusBar.DrawGauge(this, _cells!, side.Who.Unit, tables.ExpNeeded(side.Who.Class), new Vector2(gauge, GaugeTop), Sign);
+            StatusBar.DrawGauge(this, _cells!, side.Who.Unit, Needed(side), new Vector2(gauge, GaugeTop), Sign, _exp[i]);
             float x = hp * Column + HpSide * (Column - Sign) / 2f;
             for (int k = 0; k < HpSide * HpSide; k++)
                 Put(tables.U8(HpDigits + HpSide * HpSide * Math.Clamp(_hp[i], 0, 10) + k), x + k % HpSide * Sign, HpTop + k / HpSide * Sign);

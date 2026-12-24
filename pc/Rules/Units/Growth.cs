@@ -11,8 +11,11 @@ public static class Growth
     const int StepLimit = 20;
 
     /// <summary>Experience for a defeated figure (0x06021338). Levels follow later, in <see cref="LevelUps(Battle)"/>.</summary>
-    public static void Gain(Unit u, int exp) =>
-        u.Exp = Math.Min(255, u.Exp + (u.Item1 == DoubleExpItem ? Math.Min(255, 2 * exp) : exp));
+    public static void Gain(Unit u, int exp) => u.Exp = ExpWith(u, exp);
+
+    /// <summary>What a unit has with this much more.</summary>
+    public static int ExpWith(Unit u, int exp) =>
+        Math.Min(255, u.Exp + (u.Item1 == DoubleExpItem ? Math.Min(255, 2 * exp) : exp));
 
     /// <summary>
     /// 0x0604256C: all level-ups and class changes that are due, for all units on the map. The game does this while the
