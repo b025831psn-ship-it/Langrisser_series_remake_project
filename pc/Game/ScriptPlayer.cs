@@ -42,7 +42,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "draw" or "framed" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" or "learn" or "movie" or "finale" or "smash" or "last" or "scenery" or "dive" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" or "learn" or "movie" or "finale" or "smash" or "last" or "scenery" or "dive" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -113,7 +113,6 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "scenery": Settings.Change(Settings.Now with { FightScenery = n[0] != 0 }); break;
                 case "dive": Settings.Change(Settings.Now with { Dives = n[0] != 0 }); break;
                 case "dives": CountDives(); break;
-                case "framed": Entrance.Framed = n[0] != 0; break;
                 case "play": PlayRecords(rest); break;
                 case "event": PlayCommands(rest); break;
                 case "ending": ShowEnding(); break;
@@ -177,6 +176,10 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                      where ground.Inside(b) && Movement.Playable(battle, a) && Movement.Playable(battle, b)
                          && Walks(a) && Walks(b)
                      select (a, b, Bad: stage.DiveBlocked(new(a.X, a.Y), new(b.X, b.Y)))).ToList();
+        const int pairs = 0x060744C9;                         // the common background of two neighbouring cells
+        var backgrounds = found.Where(f => f.Bad <= 4 && f.a.Y == f.b.Y).GroupBy(f => battle.Tables.U8(pairs + 29 * ground.TerrainAt(f.a) + ground.TerrainAt(f.b)) % 50).OrderByDescending(g => g.Count())
+            .Select(g => $"{g.Key} x{g.Count()} at {string.Join(" ", g.Where((_, i) => i % (g.Count() / 4 + 1) == 0).Select(f => $"{f.a.X},{f.a.Y}"))}");
+        GD.Print($"backgrounds: {string.Join("; ", backgrounds)}");
         var worst = found.OrderByDescending(f => f.Bad).Take(3).Select(f => $"{f.a.X},{f.a.Y}-{f.b.X},{f.b.Y}: {f.Bad}");
         GD.Print($"dives: map {battle.Save.Map}, {found.Count} places, free {found.Count(f => f.Bad == 0)}, up to 4: {found.Count(f => f.Bad is > 0 and <= 4)}, more: {found.Count(f => f.Bad > 4)}; {string.Join("; ", worst)}");
     }

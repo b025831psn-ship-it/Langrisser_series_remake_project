@@ -57,7 +57,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         if (entrance == null)
             await Dark(true);
         else
-            (SelfModulate, _black.Color) = (Colors.Transparent, Colors.Transparent);
+            _black.Color = Colors.Transparent;
         _fight = scene.Fight;
         _members = [scene.Attacker, scene.Defender];
         _playing.Clear();
@@ -148,20 +148,22 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         PlaceScenery();
     }
 
-    /// <summary>It comes nearer and appears together with the figures.</summary>
+    /// <summary>It comes nearer together with the figures and opens like them.</summary>
     void PlaceScenery()
     {
         foreach (var part in new[] { _scenery, _scenery.Front })
-            (part.Position, part.Scale, part.Modulate) = (Origin, Vector2.One * Zoomed, SelfModulate);
+            (part.Position, part.Scale) = (Origin, Vector2.One * Zoomed);
+        if (_scenery.Visible)
+            _scenery.Open(_sinceEntry < Settled, Entrance.Point, Hole);
     }
 
     /// <summary>
-    /// After an <see cref="Entrance"/> the camera is still on its way over the map: the panel comes up from below, the
-    /// fight's ground appears in front of it and moves on with it until both stand still; meanwhile the soldiers march in.
+    /// After an <see cref="Entrance"/> the fight opens in the point everything is drawn into, grows towards the viewer, and
+    /// the panel comes up from below; meanwhile the soldiers march in.
     /// </summary>
-    public const float PanelTime = .28f;
-    const double Settled = .75, FadeFrom = .18, FadeTo = Entrance.Shared, MarchFrom = .32;
-    const float Farther = .1f;
+    const double Settled = .5, PanelFrom = .1, PanelTime = .26, Open = Entrance.Shared, MarchFrom = .24;
+    const float Farther = .55f, Widest = 1.9f;
+    readonly ShaderMaterial _hole = new() { Shader = GD.Load<Shader>("res://look/opening.gdshader") };
     double _sinceEntry = Settled;
     Entrance? _entrance;
 
@@ -170,13 +172,16 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         if (_sinceEntry >= Settled)
             return;
         _sinceEntry = Math.Min(Settled, _sinceEntry + time);
-        float up = 1 - Mathf.Pow(1 - (float)Math.Min(1, _sinceEntry / PanelTime), 3);
+        float up = 1 - Mathf.Pow(1 - (float)Math.Clamp((_sinceEntry - PanelFrom) / PanelTime, 0, 1), 3);
         _panel.Position = PanelBox.Position + new Vector2(0, PanelBox.Size.Y * (1 - up));
-        _panel.ShowsFaces = _sinceEntry >= PanelTime;
-        SelfModulate = Colors.White with { A = Mathf.SmoothStep(0, 1, (float)Math.Clamp((_sinceEntry - FadeFrom) / (FadeTo - FadeFrom), 0, 1)) };
+        bool open = _sinceEntry >= Open;
+        _panel.ZIndex = open ? 0 : 2;                       // it is not drawn in
+        Material = open ? null : _hole;
+        _hole.SetShaderParameter("hole_middle", Entrance.Point);
+        _hole.SetShaderParameter("hole", Hole);
         PlaceScenery();
         QueueRedraw();
-        if (_sinceEntry < FadeTo)
+        if (!open)
             return;
         _entrance?.Leave();
         _entrance = null;
@@ -186,8 +191,10 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     void Arrive() => Settle(Settled);
 
     float Zoomed => 1 - Farther * Mathf.Pow(1 - (float)(_sinceEntry / Settled), 2);
-    /// <summary>Where the picture's upper left corner is; it grows from the middle of its lower edge.</summary>
-    Vector2 Origin => new Vector2(0, -(_fight is { } f ? FightPanel.CutAbove(f.Stage) : FightPanel.CutOff) * Dot) + new Vector2(Stage.Middle, StageHeight) * Dot * (1 - Zoomed);
+    /// <summary>How far the fight has opened, in heights of the screen.</summary>
+    float Hole => _sinceEntry >= Open ? Scenery.WholeHole : Widest * Mathf.Pow((float)(_sinceEntry / Open), 1.7f);
+    /// <summary>Where the picture's upper left corner is; it grows from the point where the fight opens.</summary>
+    Vector2 Origin => (Entrance.Point * Size).Lerp(new Vector2(0, -(_fight is { } f ? FightPanel.CutAbove(f.Stage) : FightPanel.CutOff) * Dot), Zoomed);
 
     static Texture2D Background(int n) => Assets.Texture($"terrain/{n:D2}.png");
 
@@ -275,12 +282,12 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     {
         if (_fight is not { } fight)                         // only the map growing dark or light again
             return;
-        bool coming = _sinceEntry < FadeTo, plain = !_scenery.Visible;
+        bool coming = _sinceEntry < Open, plain = !_scenery.Visible;
         if (!coming && plain)                                // until then the map is seen through it
             DrawRect(new Rect2(Vector2.Zero, Size), Colors.Black);
-        DrawSetTransform(Origin, 0, Vector2.One * Zoomed);
         if (plain && Zoomed < 1)
-            DrawAround(fight.Stage);
+            DrawAround(fight.Stage, Origin);
+        DrawSetTransform(Origin, 0, Vector2.One * Zoomed);
         if (plain)
             DrawStage(fight.Stage);
         var things = fight.Soldiers.Where(s => s.OnStage && _playing.ContainsKey(s)).Select(s => (s.Z, (Action)(() => DrawSoldier(this, s))))
@@ -293,23 +300,18 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         DrawSetTransform(Vector2.Zero);
     }
 
-    /// <summary>Seen from farther away the picture is too small: it goes on mirrored at its sides and above.</summary>
-    void DrawAround(Stage stage)
+    /// <summary>Seen from farther away the picture is too small: it goes on mirrored on all sides.</summary>
+    void DrawAround(Stage stage, Vector2 place)
     {
-        const float rim = Stage.Width / 16f;
-        void Strip(Texture2D picture, bool mirrored, Rect2 to, Rect2 from, bool flipX, bool flipY)
-        {
-            float k = picture.GetWidth() / (float)Stage.Width;
-            if (mirrored)
-                from.Position = new Vector2(Stage.Width - from.End.X, from.Position.Y);
-            to = new Rect2(to.Position * Dot, to.Size * Dot * new Vector2(flipX != mirrored ? -1 : 1, flipY ? -1 : 1));
-            DrawTextureRectRegion(picture, to, new Rect2(from.Position * k, from.Size * k));
-        }
-        var right = stage.Split ? _right! : _left!;
-        bool rightMirrored = stage.Split ? stage.RightMirrored : stage.LeftMirrored;
-        Strip(_left!, stage.LeftMirrored, new Rect2(-rim, 0, rim, StageHeight), new Rect2(0, 0, rim, StageHeight), true, false);
-        Strip(right, rightMirrored, new Rect2(Stage.Width, 0, rim, StageHeight), new Rect2(Stage.Width - rim, 0, rim, StageHeight), true, false);
-        Strip(_left!, stage.LeftMirrored, new Rect2(-rim, -rim, Stage.Width + 2 * rim, rim + .1f), new Rect2(0, 0, Stage.Width, 1), false, false);
+        var size = new Vector2(Stage.Width, StageHeight) * Dot;
+        for (int y = -1; y <= 1; y++)
+            for (int x = -1; x <= 1; x++)
+                if (x != 0 || y != 0)
+                {
+                    var corner = new Vector2(x == 0 ? 0 : x < 0 ? 0 : 2 * size.X, y == 0 ? 0 : y < 0 ? 0 : 2 * size.Y);
+                    DrawSetTransform(place + corner * Zoomed, 0, new Vector2(x == 0 ? 1 : -1, y == 0 ? 1 : -1) * Zoomed);
+                    DrawStage(stage);
+                }
     }
 
     void DrawStage(Stage stage)

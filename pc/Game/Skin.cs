@@ -153,49 +153,10 @@ public static class Skin
     static readonly Dictionary<string, string> SmallFaces =
         System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Assets.File("portraits/small/small_faces.json")))!;
 
-    /// <summary>The frame's width around a small face.</summary>
-    public const int FaceEdge = 12;
-    static readonly Dictionary<string, Rect2> FacesIn = [];
-
-    static Rect2 MiddleOf(Vector2 portrait)
-    {
-        const int part = 176, above = 40;
-        return new((portrait.X - part) / 2, above, part, part);
-    }
-
-    /// <summary>Where the small face lies in its portrait: it was cut from it dot by dot.</summary>
-    public static Rect2 FaceIn(string name)
-    {
-        if (FacesIn.TryGetValue(name, out var found))
-            return found;
-        var whole = Image.LoadFromFile(Assets.File($"portraits/{name}.png"));
-        if (!SmallFaces.TryGetValue(name, out var file))
-            return FacesIn[name] = MiddleOf(whole.GetSize());
-        var small = Image.LoadFromFile(Assets.File($"portraits/small/{file}"));
-        whole.Convert(Image.Format.Rgb8);
-        small.Convert(Image.Format.Rgb8);
-        byte[] w = whole.GetData(), s = small.GetData();
-        int across = whole.GetWidth(), size = small.GetWidth(), high = small.GetHeight();
-        const int step = 7;
-        (int Off, Vector2I At) best = (int.MaxValue, Vector2I.Zero);
-        for (int y = 0; y <= whole.GetHeight() - high; y++)
-            for (int x = 0; x <= across - size; x++)
-            {
-                int off = 0;
-                for (int v = step / 2; v < high && off < best.Off; v += step)
-                    for (int u = step / 2; u < size; u += step)
-                        for (int c = 0; c < 3; c++)
-                            off += Math.Abs(w[((y + v) * across + x + u) * 3 + c] - s[(v * size + u) * 3 + c]);
-                if (off < best.Off)
-                    best = (off, new(x, y));
-            }
-        return FacesIn[name] = new Rect2(best.At, size, high);
-    }
-
     /// <summary>The small face that belongs to a portrait, in a silver frame; for the few without one the middle of the portrait.</summary>
     public static void AddPortrait(Control to, string? name, Rect2 place)
     {
-        const int edge = FaceEdge;
+        const int part = 176, above = 40, edge = 12;
         if (name == null)
             return;
         Texture2D picture;
@@ -204,7 +165,7 @@ public static class Skin
         else
         {
             var whole = Assets.Texture($"portraits/{name}.png");
-            picture = new AtlasTexture { Atlas = whole, Region = MiddleOf(whole.GetSize()) };
+            picture = new AtlasTexture { Atlas = whole, Region = new Rect2((whole.GetWidth() - part) / 2, above, part, part) };
         }
         to.AddChild(new TextureRect
         {

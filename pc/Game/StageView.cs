@@ -539,7 +539,7 @@ public partial class StageView : Node3D, IMapView
     /// lies ahead as it does in the fight's picture. The function that comes back shows the moment 0 to 1 and says how much
     /// the picture is drawn out.
     /// </summary>
-    public Func<float, float> Dive(Vector2 attacker, Vector2 defender)
+    public Action<float> Dive(Vector2 attacker, Vector2 defender)
     {
         var (a, d) = (BodyOf(attacker), BodyOf(defender));
         var shots = Flights(a, d).MinBy(f => Blocked(f, a, d))!;
@@ -555,9 +555,7 @@ public partial class StageView : Node3D, IMapView
             foreach (var tree in hiding)
                 tree.Visible = t < .32f;                    // they go while the picture is drawn out
             Take(shots(t));
-            return .15f * Hill(t, .16f, .48f) + .10f * Hill(t, .74f, 1.1f);
         };
-        static float Hill(float t, float from, float to) => t <= from || t >= to ? 0 : Mathf.Pow(Mathf.Sin((t - from) / (to - from) * Mathf.Pi), 2);
     }
 
     /// <summary>Low ones first, and round to the attacker's side.</summary>

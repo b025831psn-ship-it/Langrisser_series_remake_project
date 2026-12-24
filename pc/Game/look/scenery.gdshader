@@ -1,6 +1,7 @@
 shader_type canvas_item;
 // The painted background of a fight, with depth and light added to it. The picture itself stays as it is; places are
 // counted in the original's dots, 320 x 136 for the whole stage.
+#include "hole.gdshaderinc"
 uniform sampler2D picture : filter_linear, repeat_disable;
 uniform float from = 0.0;            // the part of the picture shown here, and where it lies on the stage
 uniform float width = 320.0;
@@ -48,7 +49,8 @@ vec3 dot_at(vec2 p) {
 }
 
 void fragment() {
-	vec2 s = place.xy + UV * place.zw;       // place on the stage
+	vec2 s = place.xy + UV * place.zw;       // place on the stage; beyond it everything is mirrored
+	s = STAGE - abs(STAGE - abs(s));
 	float ground = clamp((s.y - horizon) / (STAGE.y - horizon), 0.0, 1.0);
 	float beyond = 1.0 - smoothstep(horizon - 1.5, horizon + 1.5, s.y);
 	float near = s.y < horizon ? -1.0 : (s.y - EYE_LEVEL) / (s.y < EYE_LEVEL ? EYE_LEVEL - horizon : 32.0);
@@ -116,5 +118,5 @@ void fragment() {
 		float band = exp(-pow((s.y - horizon - 4.0) / 16.0, 2.0));
 		c = mix(c, haze, mist * smoothstep(.3, .75, m) * band);
 	}
-	COLOR = vec4(clamp(c + tint, 0.0, 1.0), COLOR.a);
+	COLOR = vec4(clamp(c + tint, 0.0, 1.0), COLOR.a * seen(SCREEN_UV, SCREEN_PIXEL_SIZE));
 }

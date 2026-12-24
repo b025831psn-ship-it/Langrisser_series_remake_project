@@ -80,6 +80,8 @@ public partial class Scenery : Control
     const int StageHeight = 136, GroundShift = 10, Lamps = 4, Flashes = 8;
     /// <summary>So many dots the eye goes to each side, and the seconds for the way there and back.</summary>
     const float Sway = 2.2f, SwayTime = 11;
+    /// <summary>Nothing of it is hidden.</summary>
+    public const float WholeHole = 10;
 
     /// <summary>A small cloud or a drop thrown up by feet.</summary>
     sealed class Puff
@@ -149,6 +151,7 @@ public partial class Scenery : Control
             Set(1, right, Stage.Middle, Stage.Middle, Stage.Middle, stage.RightMirrored);
         _halves[1].Visible = _shafts[1].Visible = stage.Split;
         _dark.SelfModulate = Colors.White with { A = _moods.Min(m => m.ShadowStrength) };
+        Open(false, Vector2.Zero, WholeHole);
         Visible = _front.Visible = true;
         Tint(Vector3.Zero, 0);
         if (fight != null)
@@ -170,12 +173,6 @@ public partial class Scenery : Control
     void Set(int n, Texture2D picture, int from, int width, int to, bool mirrored)
     {
         var (mood, half, look) = (_moods[n], _halves[n], (ShaderMaterial)_halves[n].Material);
-        // beyond the stage it goes on mirrored, for the way into the fight, when it is seen from farther away
-        const int rim = Stage.Width / 16;
-        int first = to == 0 ? -rim : to, last = to + width == Stage.Width ? Stage.Width + rim : to + width;
-        var place = new Rect2(first, -rim, last - first, StageHeight + rim);
-        (half.Position, half.Size) = (place.Position * Dot, place.Size * Dot);
-        look.SetShaderParameter("place", new Vector4(place.Position.X, place.Position.Y, place.Size.X, place.Size.Y));
         Vector2 OnStage(Vector2 p) => new(mirrored ? to + width - (p.X - from) : to + p.X - from, p.Y);
         static Vector3 Rgb(Color c) => new(c.R, c.G, c.B);
         var sun = OnStage(mood.Sun);
@@ -194,6 +191,25 @@ public partial class Scenery : Control
         (_shafts[n].Position, _shafts[n].Size) = (new Vector2(to * Dot, 0), new Vector2(width * Dot, StageHeight * Dot));
         shaft.SetShaderParameter("colour", Rgb(mood.Shafts));
         shaft.SetShaderParameter("sun", new Vector2((sun.X - to) * Stage.Width / width, sun.Y));
+    }
+
+    /// <summary>On the way into a fight it is seen from farther away, so it goes on beyond the stage, and through a growing hole.</summary>
+    public void Open(bool wide, Vector2 middle, float hole)
+    {
+        for (int n = 0; n < _halves.Length; n++)
+        {
+            bool split = _stage!.Split;
+            float first = n == 1 ? Stage.Middle : wide ? -Stage.Width : 0, last = n == 0 && split ? Stage.Middle : wide ? 2 * Stage.Width : Stage.Width;
+            var place = wide ? new Rect2(first, -StageHeight, last - first, 3 * StageHeight) : new Rect2(first, 0, last - first, StageHeight);
+            (_halves[n].Position, _halves[n].Size) = (place.Position * Dot, place.Size * Dot);
+            ((ShaderMaterial)_halves[n].Material).SetShaderParameter("place", new Vector4(place.Position.X, place.Position.Y, place.Size.X, place.Size.Y));
+            foreach (var look in new[] { _halves[n], _shafts[n] }.Select(part => (ShaderMaterial)part.Material))
+            {
+                look.SetShaderParameter("hole_middle", middle);
+                look.SetShaderParameter("hole", hole);
+            }
+        }
+        _dark.Modulate = _specks.Modulate = Colors.White with { A = Mathf.Clamp(2 * hole - 1, 0, 1) };
     }
 
     Mood MoodAt(float x) => _moods[_stage!.Split && x >= Stage.Middle ? 1 : 0];

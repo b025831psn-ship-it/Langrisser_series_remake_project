@@ -46,10 +46,6 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
     const int NameSize = 48, GaugeTop = 42, NameTop = 72, HpTop = 112, MiddleTop = 136, ValuesTop = 204, ValueStep = 29;
     const float FaceSize = 240, FaceEdge = 60, FaceTop = 45;
 
-    Control? _faces;
-    /// <summary>Not while those of an <see cref="Entrance"/> are on their way to the same places.</summary>
-    public bool ShowsFaces { set => _faces!.Visible = value; }
-
     (PanelSide Side, int Gauge, int Name, int Hp, int Values)[] _sides = [];
     int[] _hp = [];
     bool _magic;
@@ -61,10 +57,6 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
         float top = (StageHeight - CutOff) * screen.X / Stage.Width;
         return new(0, top, screen.X, screen.Y - top);
     }
-
-    /// <summary>The place of a side's framed face on the screen.</summary>
-    public static Rect2 FaceOn(Vector2 screen, bool right) =>
-        new(PlaceOn(screen).Position + new Vector2(right ? screen.X - FaceEdge - FaceSize : FaceEdge, FaceTop), FaceSize, FaceSize);
 
     public void Empty(Vector2 screen)
     {
@@ -88,11 +80,10 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
         if (right != null)
             _sides = [.. _sides, (right, 22 * Column, 29, 24, 23)];
         _hp = [.. _sides.Select(s => s.Side.Hp)];
-        AddChild(_faces = new Control());
         for (int i = 0; i < _sides.Length; i++)
         {
             var who = _sides[i].Side.Who;
-            Skin.AddPortrait(_faces, TalkWindow.PictureOf(scenario, who.Unit.Face << 8 | who.Unit.SmallFace), new Rect2(FaceOn(screen, i == 1).Position - Position, FaceSize, FaceSize));
+            Skin.AddPortrait(this, TalkWindow.PictureOf(scenario, who.Unit.Face << 8 | who.Unit.SmallFace), new Rect2(i == 0 ? FaceEdge : Size.X - FaceEdge - FaceSize, FaceTop, FaceSize, FaceSize));
             const float width = 400;
             float name = _sides[i].Name * Column;
             Write(texts.Class(who.Class), i == 0 ? name : name - width, NameTop, width, i == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right, NameSize);
