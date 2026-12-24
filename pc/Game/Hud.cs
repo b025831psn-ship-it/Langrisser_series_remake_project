@@ -44,10 +44,10 @@ public partial class Hud(MapScene scene, Texts texts, Func<Vector2, Vector2> poi
     /// <summary>0x0603C728: the first thing after the opening scene, and after loading; a button ends it.</summary>
     public async Task ScenarioBanner(int chapter)
     {
-        const int extra = 21, longest = 120;
+        const int longest = 120;
         var reader = new Reader { AlsoCancel = true };
         AddChild(reader);
-        await Task.WhenAny(Banner($"SCENARIO {(chapter > extra ? $"X{chapter - extra}" : $"{chapter,2}")}", 24, longest / 60.0), reader.Done);
+        await Task.WhenAny(Banner($"SCENARIO {Texts.Chapter(chapter).PadLeft(2)}", 24, longest / 60.0), reader.Done);
         _banner.Visible = false;
         reader.QueueFree();
     }

@@ -232,6 +232,7 @@ def art(files, out, source):
                            ("translation-ko/csv", "text")):
         copy(folder, target)
     shutil.copyfile(f"{source}/translation-ko/common.csv", f"{out}/text/common.csv")
+    shutil.copyfile(f"{source}/translation-ko/movies.csv", f"{out}/text/movies.csv")                         # under the movies
     for path in glob.glob(f"{source}/translation-ko/extra/csv/*.csv"):       # 99_title.csv: the scenes outside the scenarios
         shutil.copyfile(path, f"{out}/text/scenario{os.path.basename(path).split('_')[0]}.csv")
     shutil.copyfile(f"{source}/other-art/pictures/{TITLE_PICTURE}.png", f"{out}/title.png")

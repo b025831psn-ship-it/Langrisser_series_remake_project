@@ -57,8 +57,8 @@ public static class Saves
         int n = game.Save.Scenario;
         bool playable = Main.Playable(n);
         Color plain = playable ? Colors.White : Skin.Grey, name = playable ? Skin.Yellow : Skin.Grey;
-        string more = place == InBattle ? " 이어서" : place == Automatic ? $" {game.Save.Turn}턴 자동 저장" : "";
-        return [($"{tables.Chapter(n)}장 ", plain), ($"『{texts.Title(n)}』", name), (more, plain)];
+        string more = place == InBattle ? " 이어서" : place == Automatic ? $" {game.Save.Turn}턴 자동" : "";
+        return [($"{Texts.Chapter(tables.Chapter(n))}장 ", plain), ($"『{texts.Title(n)}』", name), (more, plain)];
     }
 
     /// <summary>Tells how it went and passes it on.</summary>

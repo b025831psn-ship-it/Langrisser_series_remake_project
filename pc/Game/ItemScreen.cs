@@ -185,8 +185,8 @@ public partial class ItemScreen(Battle battle, IReadOnlyList<Unit> party, Figure
             string kind = texts.System(67 + slot);
             if (things.Count == 0)
             {
-                await Message(Texts.Fill(texts.System(77), kind));
-                slot++;
+                bool goesOn = await Message(Texts.Fill(texts.System(77), kind));
+                slot += goesOn ? 1 : -1;
                 continue;
             }
             things.AddRange([Leave, TakeOff]);

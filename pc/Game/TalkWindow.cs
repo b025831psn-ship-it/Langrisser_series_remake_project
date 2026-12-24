@@ -63,7 +63,9 @@ public partial class TalkWindow : Control
     double _lineWaits;
     const double LineTime = 0x16 / 60.0;
     /// <summary>0x06013504: so long after letters and voice.</summary>
-    const double AfterVoice = 0x16 / 60.0;
+    public const double AfterVoice = 0x16 / 60.0;
+    /// <summary>There too: two voices are cut off so long after the letters, because the recording goes on into the next line.</summary>
+    public const double CutAfter = 0x3D / 60.0;
 
     /// <summary>The goddess's talk (0x0603CC90 for scenarios 99 and 100): along the bottom, without portrait, lower text and
     /// wider lines. The original takes eight pictures for a letter of hers; the user wants her as quick as everybody (2026-12-24).</summary>
@@ -210,7 +212,8 @@ public partial class TalkWindow : Control
         for (_faceTime += delta; _faceTime >= FaceTime; _faceTime -= FaceTime)
             Move(speaking && !_still);
         ShowFace();
-        if (!speaking && _voiced && !Sounds.Speaking && (_silence += delta) >= AfterVoice)
+        bool isCut = _voiced && Sounds.IsCut;
+        if (!speaking && _voiced && (isCut || !Sounds.Speaking) && (_silence += delta) >= (isCut ? CutAfter : AfterVoice))
             GoOn();
         if (_read != null && !speaking && _asks && !_voiced)
             GoOn();
@@ -258,7 +261,7 @@ public partial class TalkWindow : Control
     {
         if (Unattended)
             return;
-        if (_read != null && _voiced && Pace.IsCancel(e))
+        if (_read != null && _voiced && !Sounds.IsCut && Pace.IsCancel(e))
         {
             GetViewport().SetInputAsHandled();
             Sounds.Hush();
