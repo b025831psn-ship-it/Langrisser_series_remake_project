@@ -139,6 +139,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     /// <summary>Spell 20: sends a unit of the player's side to another place.</summary>
     public IEnumerable<Show> Send(Member caster, Unit sent, Cell to)
     {
+        Cursor.MoveTo(sent[0]);     // the player pointed at the unit before pointing at the place
         battle.Cells.Follow();
         battle.Cells.Vanish(sent);
         ScenarioStart.TakeAway(battle, sent);
