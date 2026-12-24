@@ -215,7 +215,7 @@ public partial class Main : Node
     /// </summary>
     internal async Task Finale(SaveData save, int ending)
     {
-        const double after = 10 / 60.0;
+        const int after = 9;
         TakeDown();
         if (ScenarioEnd.EndingScene(_tables, ending) is { } scene)
         {
@@ -229,7 +229,7 @@ public partial class Main : Node
             _theatre!.Scene.HideAll();
             (_theatre.Curtain.Color, _theatre.Curtain.Visible) = (Colors.Black, true);
             await director.Play(ScenarioStart.Begin(new ScenarioEvents(battle, file)));
-            await Pace.Seconds(this, after);
+            await Pace.Pictures(this, after);
             Sounds.Hush();
             Sounds.Music(-1);
             TakeDown();
@@ -457,10 +457,13 @@ public partial class Main : Node
             scene.Battle.Cursor.MoveTo(to);
     }
 
-    /// <summary>The arrow keys move the cursor, a cell every three pictures while they are held.</summary>
+    /// <summary>
+    /// The arrow keys move the cursor, while they are held a cell every six pictures as in the original, or every three with the
+    /// key that takes back. The first pause is two pictures longer, or a short push would already lead two cells away.
+    /// </summary>
     void StepCursor(MapScene scene, double delta)
     {
-        const double step = 3 / 60.0, first = 9 / 60.0;
+        double step = (Pace.Hurries ? 3 : 6) * Pace.Picture, first = step + 2 * Pace.Picture;
         const int far = 5, high = 3;
         var dir = new Vector2I((int)(Held(Key.Right) - Held(Key.Left)), (int)(Held(Key.Down) - Held(Key.Up)));
         if (dir == Vector2I.Zero)
@@ -469,9 +472,9 @@ public partial class Main : Node
             return;
         }
         _untilStep -= delta;
-        if (_stepping && _untilStep > 0)
+        if (_stepping && !Pace.Due(-_untilStep, 0))
             return;
-        _untilStep = _stepping ? step : first;
+        _untilStep = _stepping ? _untilStep + step : first;
         _stepping = true;
         _mouseLeads = _pushes = false;
         var at = scene.Cursor ?? new Cell((int)_view.Center.X, (int)_view.Center.Y);

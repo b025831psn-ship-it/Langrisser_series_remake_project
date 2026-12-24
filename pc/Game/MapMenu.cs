@@ -76,7 +76,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
             if (games[answer] is not { } game || !Main.Playable(game.Save.Scenario))
                 continue;
             Line(Texts.System(loading));
-            await Pace.Seconds(this, 18 / 60.0);
+            await Pace.Pictures(this, 18);
             Loaded = game;
             return true;
         }

@@ -54,7 +54,7 @@ public partial class ClassChange(Battle battle, AskClass question, Figures figur
             row = list.At;
         list.QueueFree();
         title.QueueFree();
-        await Pace.Seconds(this, 1 / 60.0);
+        await Pace.Pictures(this, 1);
         return answer;
     }
 

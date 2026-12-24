@@ -15,7 +15,7 @@ public partial class Movies : CanvasLayer
     /// <summary>The original shows its movies on the whole television picture.</summary>
     const float Shape = 4 / 3f;
     /// <summary>0x060125BC: after the last picture the screen stays black for 21 pictures.</summary>
-    const double BlackAfter = 21 / 60.0;
+    const double BlackAfter = 21 * Pace.Picture;
 
     /// <summary>For checks: movies are also shown when nobody plays, with `--movies` after the script.</summary>
     static readonly bool EvenAlone = OS.GetCmdlineUserArgs().Contains("--movies");

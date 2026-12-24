@@ -8,7 +8,7 @@ namespace Langrisser.Game;
 /// Plays a list of actions for checks without a person: `Game -- --script "start; cell 20,32; shot a.png"`.
 /// Actions: start (only as the first; on to the player's first turn, with all soldiers hired), settle (waits until the player can move), hurry 0/1 (nobody has to click texts away),
 /// open (the same up to the opening scene), story (up to the world map before the scenario), prepare (up to the preparation; with `--scenario N` that of another scenario), cell x,y (as if that cell were clicked), over x,y (mouse over that cell), line n (of the open menu),
-/// put member,x,y (stands somebody elsewhere), learn unit,spell, wear unit,thing,thing, become member,class, smash x,y,x,y... (as a meteor smashes these cells), units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot; then, if wanted, the terrain under each, their distance and the first random number), scenery 0/1 (light and dust in fights), dive 0/1 (the camera's way into fights),
+/// put member,x,y (stands somebody elsewhere), learn unit,spell, wear unit,thing,thing, become member,class, times FILE (writes down when everything begins and ends, see <see cref="Timeline"/>), smash x,y,x,y... (as a meteor smashes these cells), units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot; then, if wanted, the terrain under each, their distance and the first random number), scenery 0/1 (light and dust in fights), dive 0/1 (the camera's way into fights),
 /// spell n,a,b (only the pictures of spell n, cast by member a at where member b stands; with a fourth number every picture is kept), strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
 /// movie n (as the story shows it), finale n (what follows the last chapter with ending n, 80 to 94; with a second number the story flag 3E, 3F or 56 to set, in decimal),
 /// dives (whether walls are in the way of the camera that dives into fights, for the whole map),
@@ -141,6 +141,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "magic": await Magic(rest); break;
                 case "view": game.SwitchView(); break;
                 case "clock": GD.Print($"clock {rest}: picture {Engine.GetProcessFrames()}, {_watch.Elapsed.TotalSeconds:0.0} s"); break;
+                case "times": Timeline.Begin(rest); break;
                 case "draw": RenderingServer.RenderLoopEnabled = n[0] != 0; break;      // without drawing the way to a scene is quick
                 case "turn": game.Give(new Act.EndTurn()); break;
                 case "hurry": Pace.Automatic = n[0] != 0; break;
@@ -276,6 +277,8 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         {
             "turn" => [new PhaseBanner(Phase.Player, 12)],
             "enemy" => [new PhaseBanner(Phase.Enemy, 1)],
+            "sleep" or "mute" => [new SpellCast(enemy[0], name == "sleep" ? Spells.Sleep : Spells.Mute, new Cell(hero[0].X, hero[0].Y),
+                [.. hero.All.Where(m => m.Alive).Select((m, i) => new SpellHit(m, m.Hp, m.Hp, i % 2 == 0, m.State, m.Unit.Status, i % 2 == 1))], [])],
             "level" => [new LevelUp(hero, 1, 0, 1, [Spells.Fireball])],
             "item" => [new ItemGained(1, enemy)],
             "fall" => [new Fall(soldiers)],

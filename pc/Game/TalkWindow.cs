@@ -24,7 +24,7 @@ public partial class TalkWindow : Control
     /// <summary>0x0603CCB0: a letter every five pictures of the screen; every four while a voice speaks (0x0602BCCC).</summary>
     const double SilentLetters = 60 / 5.0, SpokenLetters = 60 / 4.0;
     /// <summary>Eyes and mouth go on every third picture.</summary>
-    const double FaceTime = 3 / 60.0;
+    const double FaceTime = 3 * Pace.Picture;
 
     static readonly Dictionary<string, string?[]> Faces = Json<Dictionary<string, string?[]>>("portraits/scenarios.json");
     static readonly Dictionary<string, Movement> Movements = Json<Dictionary<string, Movement>>("portraits/movement/pieces.json");
@@ -43,7 +43,10 @@ public partial class TalkWindow : Control
     readonly Label _name = Skin.Label("", Skin.Yellow, TextSize), _text = Skin.Label("", null, TextSize);
     readonly TextureRect _next = Skin.Picture(Skin.Mark(pointer: false, large: true), new Vector2(2, 1) * Tile);
     string? _picture;
-    double _time, _letters, _faceTime;
+    /// <summary>`_letters` counts how many have had their time; the next one is to be seen already.</summary>
+    double _letters, _faceTime;
+    /// <summary>For numbers that are rounded.</summary>
+    const double Nearly = .02;
     /// <summary>0 at rest, then 1 to 5: open, half, shut, half, open (the mouth the other way round).</summary>
     int _eyes, _mouth, _eyesHeld;
     bool _mouthHeld;
@@ -57,16 +60,23 @@ public partial class TalkWindow : Control
     double _silence;
     /// <summary>In the scenes after the last chapter the pages turn by themselves, buttons do nothing and no window is heard (0x0603CB64).</summary>
     public bool Unattended { get; init; }
-    const double UnattendedRest = 0x4D / 60.0;
+    const double UnattendedRest = 76 * Pace.Picture;
     bool FastText => Settings.Now.FastText && !Unattended;
     /// <summary>At the fast text setting the lines come whole; so many are to be seen, and so long until the next.</summary>
     int _lines;
     double _lineWaits;
-    const double LineTime = 0x16 / 60.0;
+    const double LineTime = 21 * Pace.Picture;
     /// <summary>0x06013504: so long after letters and voice.</summary>
-    public const double AfterVoice = 0x16 / 60.0;
+    public const double AfterVoice = 21 * Pace.Picture;
     /// <summary>There too: two voices are cut off so long after the letters, because the recording goes on into the next line.</summary>
-    public const double CutAfter = 0x3D / 60.0;
+    public const double CutAfter = 61 * Pace.Picture;
+    /// <summary>Measured in the running original: the voice or the sound of the window comes first, then the window; and it closes after the last word.</summary>
+    const int AfterSound = 4, AfterFirstWord = 6, Closing = 3;
+    /// <summary>0x0603CB3C: the arrow is there for so long and gone for as long, from the moment the page is complete.</summary>
+    const int Blink = 16;
+    double _blinks;
+    /// <summary>Somebody could not wait: the rest of the page comes with a letter every picture, as in the original while the button is held.</summary>
+    bool _hastens;
 
     /// <summary>The goddess's talk (0x0603CC90 for scenarios 99 and 100): along the bottom, without portrait, lower text and
     /// wider lines. The original takes eight pictures for a letter of hers; the user wants her as quick as everybody (2026-12-24).</summary>
@@ -117,14 +127,27 @@ public partial class TalkWindow : Control
             return;
         _lineWaits = LineTime;
         if (++_lines >= lines.Length)
-            _letters = _text.GetTotalCharacterCount();
+            _letters = Letters;
         _text.Text = string.Join("\n", lines.Take(_lines));
     }
 
     public bool IsReading => _read != null;
     /// <summary>Letters are still appearing.</summary>
     public bool Speaking => Visible && _read != null && !AllThere;
-    bool AllThere => FastText ? _lines >= _whole.Split('\n').Length || _letters >= int.MaxValue : _letters >= _text.GetTotalCharacterCount();
+    bool AllThere => FastText ? _lines >= _whole.Split('\n').Length || _letters >= int.MaxValue : _letters >= Letters - Nearly;
+
+    /// <summary>The breaks between lines take no time.</summary>
+    int Letters => _whole.Count(c => c != '\n');
+
+    /// <summary>So many characters of the text are to be seen when so many letters are.</summary>
+    int Until(int letters)
+    {
+        int at = 0;
+        for (; at < _whole.Length && (letters > 0 || _whole[at] == '\n'); at++)
+            if (_whole[at] != '\n')
+                letters--;
+        return at;
+    }
 
     /// <summary>Shows one page and returns when the reader goes on.</summary>
     /// <param name="voiced">A voice goes with it (<see cref="Sounds.Voice"/> has been called).</param>
@@ -132,8 +155,12 @@ public partial class TalkWindow : Control
     /// <param name="asks">"Yes" and "no" come as soon as the letters are there.</param>
     public async Task Page(int scenario, Speaker who, string name, string text, bool voiced = false, bool still = false, bool asks = false)
     {
-        if (!Visible && !voiced && !Unattended)
-            Sounds.Effect(Sounds.Opened);
+        if (!Visible)
+        {
+            if (!voiced && !Unattended)
+                Sounds.Effect(Sounds.Opened);
+            await Pace.Pictures(this, voiced ? AfterFirstWord : AfterSound);
+        }
         (_voiced, _still, _asks, _silence) = (voiced, still, asks, 0);
         _picture = PictureOf(scenario, who.Face);
         _box.AddThemeStyleboxOverride("panel", Skin.Window((WindowColour)who.Colour));
@@ -141,16 +168,27 @@ public partial class TalkWindow : Control
         _name.Visible = name != "";
         _text.Text = _whole = text;
         _text.VisibleCharacters = 0;
-        _letters = _time = _lineWaits = 0;
+        _letters = _blinks = _lineWaits = 0;
+        _hastens = false;
         _lines = 0;
         (_eyes, _mouth) = (0, 0);
         Place();
         Visible = true;
+        Timeline.Note($"page of {text.Length} letters");
         _read = new TaskCompletionSource();
         await _read.Task;
     }
 
     public void Close() => Visible = false;
+
+    /// <summary>The window goes a moment after the last word.</summary>
+    public async Task End()
+    {
+        if (!Visible)
+            return;
+        await Pace.Pictures(this, Closing);
+        Close();
+    }
 
     /// <summary>A line that is there at once and does not wait: somebody else asks.</summary>
     public void Shows(string text, WindowColour colour)
@@ -197,31 +235,32 @@ public partial class TalkWindow : Control
     {
         if (!Visible || _read == null)
             return;
-        _time += delta;
         bool byLines = FastText && _lines < _whole.Split('\n').Length && _letters < int.MaxValue && !Pace.Skipping;
         if (byLines)
             NextLine(delta);
         else
         {
-            _letters = Pace.Skipping ? int.MaxValue : _letters + delta * (_voiced ? SpokenLetters : SilentLetters);
+            _letters = Pace.Skipping ? int.MaxValue : _letters + delta * (_hastens ? 60 : _voiced ? SpokenLetters : SilentLetters);
             if (FastText)
                 _text.Text = _whole;
         }
-        int all = _text.GetTotalCharacterCount();
-        bool speaking = byLines && _lines < _whole.Split('\n').Length || !FastText && _letters < all;
-        _text.VisibleCharacters = speaking && !byLines ? (int)_letters : -1;
-        _next.Modulate = new Color(1, 1, 1, !speaking && !_voiced && !_asks && !Unattended && _time % .55 < .3 ? 1 : 0);
-        for (_faceTime += delta; _faceTime >= FaceTime; _faceTime -= FaceTime)
-            Move(speaking && !_still);
+        int all = Letters;
+        bool speaking = byLines && _lines < _whole.Split('\n').Length || !FastText && _letters < all - Nearly;
+        _text.VisibleCharacters = speaking && !byLines ? Until((int)(_letters + Nearly) + 1) : -1;
+        _next.Modulate = new Color(1, 1, 1, !speaking && !_voiced && !_asks && !Unattended && (int)(_blinks * 60 / Blink + Nearly) % 2 == 0 ? 1 : 0);
+        if (!speaking && !_voiced)
+            _blinks += delta;
+        for (_faceTime += delta; Pace.Due(_faceTime, FaceTime); _faceTime -= FaceTime)
+            Move((speaking || _voiced) && !_still);         // 0x0603CA74: the mouth rests only once the page waits for a button
         ShowFace();
         bool isCut = _voiced && Sounds.IsCut;
-        if (!speaking && _voiced && (isCut || !Sounds.Speaking) && (_silence += delta) >= (isCut ? CutAfter : AfterVoice))
+        if (!speaking && _voiced && (isCut || !Sounds.Speaking) && Pace.Due(_silence += delta, isCut ? CutAfter : AfterVoice))
             GoOn();
         if (_read != null && !speaking && _asks && !_voiced)
             GoOn();
-        if (_read != null && !speaking && Unattended && (_silence += delta) >= UnattendedRest)
+        if (_read != null && !speaking && Unattended && Pace.Due(_silence += delta, UnattendedRest))
             GoOn();
-        if (_read != null && !speaking && (Pace.Skipping || Pace.Shown && !Sounds.Speaking && _letters > all + SilentLetters * .9))
+        if (_read != null && !speaking && (Pace.Skipping || Pace.Shown && !_voiced && _letters > all + SilentLetters * .9))
             GoOn();
     }
 
@@ -273,7 +312,7 @@ public partial class TalkWindow : Control
             return;
         GetViewport().SetInputAsHandled();
         if (!AllThere)
-            _letters = int.MaxValue;
+            (_hastens, _letters) = (true, FastText ? int.MaxValue : _letters);
         else if (!_voiced)
         {
             Sounds.Effect(Sounds.Choose);
@@ -308,12 +347,40 @@ public static class Pace
     /// <summary>The button that takes back is held: walks and pauses of the text are shorter (0x0601A3A4, 0x0602CDCC).</summary>
     public static bool Hurries => Input.IsKeyPressed(Key.X) || Input.IsMouseButtonPressed(MouseButton.Right);
 
-    public static async Task Seconds(Node node, double seconds)
+    /// <summary>The original's clock: a picture of its screen.</summary>
+    public const double Picture = 1 / 60.0;
+    /// <summary>
+    /// A frame of ours that comes this little too early is the one that was meant. Without it, what should last three
+    /// pictures would last three or four, as the numbers are rounded.
+    /// </summary>
+    const double Slack = Picture / 4;
+
+    /// <summary>
+    /// What has been set until now stays for so many pictures. The original's wait_frames(n) (0x0601E874) lasts one picture
+    /// less than its number, so its 0x16 are 21 here; all numbers of pictures in the PC version are real ones.
+    /// </summary>
+    public static Task Pictures(Node node, double pictures) => Over(node, pictures * Picture, _ => { });
+
+    public static Task Seconds(Node node, double seconds) => Over(node, seconds, _ => { });
+
+    /// <summary>So little more that a whole number of pictures never seems to be a little less.</summary>
+    const double Whole = 1e-5;
+
+    /// <summary>Whether a time that is counted from frame to frame is over.</summary>
+    public static bool Due(double passed, double time) => passed > time - Slack;
+
+    /// <summary>Calls `draw` for every frame with the part of the time that has passed, 0 at first and in the end 1.</summary>
+    public static async Task Over(Node node, double seconds, Action<float> draw)
     {
+        var tree = node.GetTree();
         if (Skipping)
             seconds /= 8;
-        if (seconds > 0)
-            await node.ToSignal(node.GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
+        for (double t = 0; !Due(t, seconds); t += tree.Root.GetProcessDeltaTime())
+        {
+            draw((float)((t + Whole) / seconds));
+            await node.ToSignal(tree, SceneTree.SignalName.ProcessFrame);     // if it is gone, nothing goes on
+        }
+        draw(1);
     }
 
     public static async Task Frame(Node node) => await node.ToSignal(node.GetTree(), SceneTree.SignalName.ProcessFrame);

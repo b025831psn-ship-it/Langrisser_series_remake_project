@@ -28,7 +28,7 @@ public partial class SheetScreen : Control
         return sheet;
     }
 
-    protected Task Pictures(int n) => Pace.Seconds(this, n / 60.0);
+    protected Task Pictures(int n) => Pace.Pictures(this, n);
 
     /// <summary>0x0603F1EC and its like: lines that wait for a button.</summary>
     protected async Task<bool> Say(int row, int down, bool sounds, bool solid, params string[] lines)

@@ -70,7 +70,7 @@ public partial class EpilogueScreen(GameTables tables, SaveData save, int ending
     /// <summary>The texts are kept as those of this scenario.</summary>
     const int TextsOf = 102;
     const int Music = 27, Kills = 10, Defeats = 11, Dot = Side / Letters.Dots;
-    const int BeforePose = 0x16, AfterPage = 0x78 + 2, PicturesPerLetter = 4;
+    const int BeforePose = 21, AfterPage = 121, PicturesPerLetter = 4;
     const float FaceColumn = 8, FaceFoot = 16;
 
     readonly Texts _texts = new(tables, TextsOf);
@@ -113,7 +113,7 @@ public partial class EpilogueScreen(GameTables tables, SaveData save, int ending
                     await Tell(page);
             await Fade(true);
             Leave();
-            await Pictures(2);
+            await Pictures(1);
         }
     }
 
@@ -178,17 +178,12 @@ public partial class EpilogueScreen(GameTables tables, SaveData save, int ending
         Sounds.Silence();
     }
 
-    Task Pictures(int n) => Pace.Seconds(this, n / 60.0);
+    Task Pictures(int n) => Pace.Pictures(this, n);
 
     async Task Fade(bool on)
     {
-        const double time = 8 / 60.0;
-        for (double t = 0; t < time && !Pace.Skipping; t += GetProcessDeltaTime())
-        {
-            _dark.Color = Colors.Black with { A = (float)(on ? t / time : 1 - t / time) };
-            await Pace.Frame(this);
-        }
-        _dark.Color = Colors.Black with { A = on ? 1 : 0 };
+        await Pace.Over(this, 8 * Pace.Picture, t => _dark.Color = Colors.Black with { A = on ? t : 1 - t });
+        await Pictures(on ? 2 : 1);
     }
 }
 
@@ -196,7 +191,7 @@ public partial class EpilogueScreen(GameTables tables, SaveData save, int ending
 public partial class StaffRoll : WholeScreen
 {
     const int Music = 23, FirstPicture = 37, Portraits = 31, Lines = 0x1370, PicturesPerLine = 3;
-    const int BeforeMoving = 0x22, PerPortrait = 0x1D8, LastRest = 0x1B8;
+    const int BeforeMoving = 33, PerPortrait = 471, LastRest = 439;
 
     readonly TextureRect _portrait = new() { Position = new Vector2(Across / 2, 0) * Tile, Size = new Vector2(Across / 2f, Down) * Tile, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize };
     readonly TextureRect _names = new()
@@ -248,7 +243,7 @@ public partial class TheEnd(int ending) : WholeScreen("36")
 {
     public TheEnd() : this(Epilogue.FirstEnding) { }
 
-    const int FirstPicture = 6, Rest = 0x4B2;
+    const int FirstPicture = 6, Rest = 1201;
     static readonly int[] PictureOf = [2, 2, 2, 2, 0, 3, 0, 1, 0, 0, 3, 0, 3, 1, 2];
 
     public async Task Run()
