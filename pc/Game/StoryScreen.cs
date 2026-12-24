@@ -78,8 +78,11 @@ public partial class StoryScreen(Battle battle, int fromMap, Figures figures, Te
         await Shadow(64, 0, half);
         await Heading();
         string number = battle.Tables.Chapter(battle.Save.Scenario).ToString();
-        foreach (var page in texts.Pages("briefing", 1, number))
-            await Tell(page);
+        var pages = texts.Pages("briefing", 1, number);
+        // Korean lines are longer than the original's: where one would leave the map, the whole story begins further to the left
+        float widest = pages.SelectMany(p => p.Split('\n')).Max(l => Skin.Font.GetStringSize(l, fontSize: LargeText).X) / Tile;
+        foreach (var page in pages)
+            await Tell(page, Math.Min(Left, (Across - widest) / 2));
         await Shadow(32, .5f, 0);
         Sounds.EndMusic();
         await Darken(4);
@@ -151,10 +154,10 @@ public partial class StoryScreen(Battle battle, int fromMap, Figures figures, Te
     }
 
     /// <summary>0x0601EEC8: large letters straight on the dark map, a letter every two pictures.</summary>
-    async Task Tell(string page)
+    async Task Tell(string page, float left)
     {
         const int perLetter = 2, apart = 3;
-        var lines = page.Split('\n').Select((l, i) => (Text: l, Label: Write(Page, "", Left, Top + apart * i, LargeText))).ToList();
+        var lines = page.Split('\n').Select((l, i) => (Text: l, Label: Write(Page, "", left, Top + apart * i, LargeText))).ToList();
         var button = Button();
         await Pictures(4);
         double shown = 0;
@@ -163,11 +166,11 @@ public partial class StoryScreen(Battle battle, int fromMap, Figures figures, Te
         {
             await Pace.Frame(this);
             shown = button.IsCompleted || Pace.Skipping ? all : shown + GetProcessDeltaTime() * 60 / perLetter;
-            int left = (int)shown;
+            int visible = (int)shown;
             foreach (var (text, label) in lines)
             {
-                label.Text = text[..Math.Clamp(left, 0, text.Length)];
-                left -= text.Length;
+                label.Text = text[..Math.Clamp(visible, 0, text.Length)];
+                visible -= text.Length;
             }
         }
         if (button.IsCompleted)

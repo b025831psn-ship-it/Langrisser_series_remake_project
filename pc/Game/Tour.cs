@@ -225,7 +225,12 @@ public partial class Tour : Node
         var battle = flow.Battle;
         if (_pilot == null)
         {
-            _pilot = new Pilot(flow, new Random(battle.Save.Scenario * 1013 + _seed), explores: _seed % 2 == 1);
+            _pilot = new Pilot(flow, new Random(battle.Save.Scenario * 1013 + _seed), explores: _seed % 2 == 1) 
+            {
+                Overwhelms = OS.GetCmdlineUserArgs().Contains("--strong"),
+                Spares = Array.IndexOf(OS.GetCmdlineUserArgs(), "--spare") is >= 0 and var at
+                    ? battle.Units.FirstOrDefault(u => director.Texts.Name(u.Id) == OS.GetCmdlineUserArgs()[at + 1])?.Id ?? 0 : 0,
+            };
             _pilot.Strengthen();
             await Shot("map");
             _game.SwitchView();

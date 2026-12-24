@@ -7,8 +7,7 @@ namespace Langrisser.Game;
 public sealed class Ending(Control screen, Theatre theatre, Texts texts)
 {
     /// <summary>The next scenario, or null: back to the title.</summary>
-    /// <param name="playable">Whether a scenario can be played already.</param>
-    public async Task<SavedGame?> Show(ScenarioEvents events, Func<int, bool> playable)
+    public async Task<SavedGame?> Show(ScenarioEvents events)
     {
         const double before = 0x78 / 60.0, fade = 4 * 8 / 60.0;
         bool won = events.Outcome.Kind == EndKind.Cleared;
@@ -28,7 +27,7 @@ public sealed class Ending(Control screen, Theatre theatre, Texts texts)
         theatre.Hud.Visible = false;
         try
         {
-            return won ? await Settle(events, playable, dark) : null;
+            return won ? await Settle(events, dark) : null;
         }
         finally
         {
@@ -36,7 +35,7 @@ public sealed class Ending(Control screen, Theatre theatre, Texts texts)
         }
     }
 
-    async Task<SavedGame?> Settle(ScenarioEvents events, Func<int, bool> playable, Control over)
+    async Task<SavedGame?> Settle(ScenarioEvents events, Control over)
     {
         var battle = events.Battle;
         if (ScenarioEnd.Finish(events) is { } settlement)
@@ -54,12 +53,7 @@ public sealed class Ending(Control screen, Theatre theatre, Texts texts)
         over.AddChild(places);
         await places.Run();
         places.QueueFree();
-        if (playable(save.Scenario))
-            return SavedGame.Of(save, DateTime.Now);
-        var windows = new Windows();
-        over.AddChild(windows);
-        await windows.Tell("다음 시나리오는 아직 만드는 중입니다.", WindowColour.Dark, seconds: 0);
-        return null;
+        return SavedGame.Of(save, DateTime.Now);
     }
 
     /// <summary>For checks.</summary>

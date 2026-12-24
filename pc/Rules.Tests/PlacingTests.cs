@@ -68,4 +68,31 @@ public class PlacingTests
         Assert.Equal(((1, 1), (2, Bag.Nobody)), (save.Bag[0], save.Bag[1]));
         Assert.Equal((1, 0), (save.Hero(1).Item1, save.Hero(5).Item2));
     }
+
+    /// <summary>The original asks whether to save when the preparations are over; from that save the scenario begins like without it.</summary>
+    [GameDataFact]
+    public void SavedBeforeTheOpening()
+    {
+        for (int n = 1; n <= 92; n++)
+        {
+            var (battle, file, party) = Begin(n);
+            for (int i = 0; i < party.Length; i++)
+                ScenarioStart.PlaceAt(battle, party[i], file.StartCells[file.CellsAreFixed ? i : ^(i + 1)]);
+            var events = new ScenarioEvents(battle, file);
+            var saved = SavedGame.Read(SavedGame.Of(battle, events, ScenarioStart.NewGame(GameData.Tables), DateTime.Now).Write())!;
+            Assert.Equal(0, saved.Save.Turn);
+            var (again, moreEvents) = saved.Resume(GameData.Tables, file, new Rng(battle.Rng.Value), Fixes.None);
+            foreach (var (b, e) in new[] { (battle, events), (again, moreEvents) })
+            {
+                foreach (var show in ScenarioStart.Begin(e))
+                    WholeScenarioTests.Answer(show);
+                foreach (var show in new TurnFlow(b, e).BeginTurn())
+                    WholeScenarioTests.Answer(show);
+            }
+            Assert.Equal(battle.Save.Bytes, again.Save.Bytes);
+            Assert.Equal(battle.Units.SelectMany(u => u.Bytes), again.Units.SelectMany(u => u.Bytes));
+            Assert.Equal(battle.Ground.Tile, again.Ground.Tile);
+            Assert.Equal(events.Outcome, moreEvents.Outcome);
+        }
+    }
 }

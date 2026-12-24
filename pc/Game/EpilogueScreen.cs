@@ -74,7 +74,7 @@ public partial class EpilogueScreen(GameTables tables, SaveData save, int ending
     const float FaceColumn = 8, FaceFoot = 16;
 
     readonly Texts _texts = new(tables, TextsOf);
-    readonly FightScreen _scene = new(tables, new Figures(tables), new Texts(tables, TextsOf)) { CutOff = OrderWindows.RowsAbove * Letters.Dots };
+    readonly FightScreen _scene = new(tables, new Figures(tables), new Texts(tables, TextsOf));
     readonly LivingFace _face = new() { Visible = false };
     readonly Label _told = Skin.Label("", null, OrderWindows.LargeText);
     readonly ColorRect _dark = new() { Color = Colors.Black, MouseFilter = MouseFilterEnum.Ignore };
@@ -88,16 +88,18 @@ public partial class EpilogueScreen(GameTables tables, SaveData save, int ending
         var panel = new OrnateFrame();
         AddChild(panel);
         base._Ready();
-        (panel.Position, panel.Size) = (_scene.PanelBox.Position, _scene.PanelBox.Size);
+        const float higher = 20;                // over the scene's lowest edge, where nobody stands
+        (panel.Position, panel.Size) = (_scene.PanelBox.Position - new Vector2(0, higher), _scene.PanelBox.Size + new Vector2(0, higher));
         AddChild(_face);
         AddChild(_told);
         AddChild(_dark);
         _dark.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        const float lines = 4;
-        float margin = OrnateFrame.Edge * panel.Dot;
-        float height = _scene.PanelBox.Size.Y - 2 * margin;
+        // four lines are the most there are; like everywhere in the PC version they keep a little away from the frame
+        const float lines = 4, room = 16;
+        float margin = OrnateFrame.Edge * panel.Dot + room;
+        float height = panel.Size.Y - 2 * margin;
         _told.AddThemeConstantOverride("line_spacing", (int)(height / lines - Skin.Font.GetHeight(OrderWindows.LargeText)));
-        _told.Position = new Vector2(5 * Side, _scene.PanelBox.Position.Y + margin);
+        _told.Position = new Vector2(5 * Side, panel.Position.Y + margin);
     }
 
     public async Task Run()
@@ -134,23 +136,25 @@ public partial class EpilogueScreen(GameTables tables, SaveData save, int ending
     /// <summary>0x060437D4.</summary>
     void Record(Sheet s, int id)
     {
+        // the original's columns begin and end at the frame; the PC version leaves a tile, as in its other windows
+        const int Left = 2, Right = 15;
         const int A = 1, T = 2, D = 3, F = 4, M = 5, P = 6, V = 7, L = 10;
         var hero = save.Hero(id);
-        s.Write(_texts.Name(id), 1, 1);
-        s.Write(_texts.Class(hero.Class), 1, 3);
+        s.Write(_texts.Name(id), Left, 1);
+        s.Write(_texts.Class(hero.Class), Left, 3);
         foreach (var (column, row, first, second, ink, value) in new[]
         {
-            (1, 5, A, T, Letters.Ink.Yellow, hero.At), (8, 5, L, V, Letters.Ink.Green, hero.Level),
-            (1, 6, D, F, Letters.Ink.Yellow, hero.Df), (8, 6, M, P, Letters.Ink.Green, hero.MaxMp),
+            (Left, 5.2f, A, T, Letters.Ink.Yellow, hero.At), (Left + 7, 5.2f, L, V, Letters.Ink.Green, hero.Level),
+            (Left, 6.2f, D, F, Letters.Ink.Yellow, hero.Df), (Left + 7, 6.2f, M, P, Letters.Ink.Green, hero.MaxMp),
         })
         {
             s.Signs(column, row, ink, first, second);
             s.Number(value, column + 4, row);
         }
-        s.Write(_texts.System(Kills), 3, 8);
-        s.Write(_texts.System(Defeats), 3, 10);
-        s.Number(hero.Kills, 16, 9);
-        s.Number(hero.Defeats, 16, 11);
+        s.Write(_texts.System(Kills), Left + 1, 8);
+        s.Write(_texts.System(Defeats), Left + 1, 10);
+        s.Number(hero.Kills, Right, 9);
+        s.Number(hero.Defeats, Right, 11);
     }
 
     async Task Tell(string page)
@@ -256,7 +260,8 @@ public partial class TheEnd(int ending) : WholeScreen("36")
         await Lighten(4);
         var reader = new Reader { AlsoCancel = true };
         AddChild(reader);
-        await reader.Done;
+        if (!Pace.Automatic)
+            await reader.Done;
         reader.QueueFree();
         await Darken(4);
     }

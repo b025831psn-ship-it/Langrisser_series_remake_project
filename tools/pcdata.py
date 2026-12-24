@@ -102,6 +102,14 @@ def screen(files, out):
     panel = decompress(lg.archive(game.file("MAP.DAT"))[5])[0]
     panel = [t or None for t in struct.unpack(f">{(len(panel) - 2) // 2}H", panel[2:])]
     picture(1, panel, 40, [common]).save(f"{folder}/fight_panel.png")
+    # the small letters again and the large figures of HP; what is their shadow elsewhere is the panel's own colour here
+    figures = picture(0xE8, None, 16, [letters[0]])
+    figures.putdata([(0, 0, 0, 0) if d[:3] == letters[0][3] else d for d in figures.getdata()])
+    figures.save(f"{folder}/fight_letters.png")
+    # "VS", AT, DF, ground, four tiles wide
+    signs = decompress(lg.archive(game.file("MAP.DAT"))[7])[0]
+    signs = struct.unpack(f">{(len(signs) - 2) // 2}H", signs[2:])
+    picture(1, signs, 4, [common]).save(f"{folder}/fight_signs.png")
     picture(2, None, 16, [colours(0x0607075C)], 16).save(f"{folder}/cursor.png")
 
     # pictures that move over the map, side by side in one row each
@@ -189,6 +197,28 @@ def saturn_tiles(files, out):
     return f"pictures of {len(done)} maps"
 
 
+def portrait_names(files, folder):
+    """For every scenario the picture of each face number, counted from 1; the pictures are numbered as in extract.py.
+    And for every picture its own point x, y, which 0x06015358 puts at the place where a portrait is wanted."""
+    entries = lg.archive(lg.Game(files, 2).file("FACE.DAT"))
+    done = {name[:3]: name[:-4] for name in os.listdir(folder)}
+    seen, table, points = {}, {}, {}
+    for k in range(0, len(entries) - 1, 2):
+        offsets = lg.nested_offsets(entries[k]) or ()
+        pictures = {}
+        for q in sorted(set(offsets)):
+            try:
+                z = decompress(entries[k], q)[0]
+            except (ValueError, IndexError):
+                continue
+            if lg.portrait(z) is not None:
+                pictures[q] = done.get(f"{seen.setdefault(z, len(seen) + 1):03d}")
+                if pictures[q]:
+                    points[pictures[q]] = [z[516], z[517]]
+        table[k // 2 + 1] = [pictures.get(q) for q in offsets[::FACES_PER_SLOT]]
+    return table, points
+
+
 def art(files, out, source):
     def copy(folder, target):
         shutil.copytree(f"{source}/{folder}", f"{out}/{target}", dirs_exist_ok=True, copy_function=shutil.copyfile)
@@ -209,9 +239,10 @@ def art(files, out, source):
     # behind the saved games and the settlement, the last pages, "the end" and the portraits beside the staff
     for name in ("00", "01", "02", "03", "04", "05", "13", "worldmap", "06", "07", "08", "09", *map(str, range(36, 68))):
         shutil.copyfile(f"{source}/other-art/pictures/{name}.png", f"{out}/backdrops/{name}.png")
-    names = portrait_names(files, f"{source}/{dots}/png")
-    with open(f"{out}/portraits/scenarios.json", "w") as f:
-        json.dump(names, f)
+    names, points = portrait_names(files, f"{source}/{dots}/png")
+    for name, content in (("scenarios", names), ("points", points)):
+        with open(f"{out}/portraits/{name}.json", "w") as f:
+            json.dump(content, f)
     return f"art, faces of {len(names)} scenarios"
 
 
