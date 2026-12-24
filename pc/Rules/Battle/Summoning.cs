@@ -42,7 +42,7 @@ public static class Summoning
         battle.Cells.Follow();
         if (!m.Has(MemberState.Fallen))         // also if he never had one
         {
-            m.State |= MemberState.Fallen;      // 0x06021CF4: the tables are made anew without the old one
+            m.State |= MemberState.Fallen;      // 0x06021CF4: the tables are made anew without the old one, or if he had none
             battle.Cells.Rebuild();
             battle.Cursor.ClearRange();
         }

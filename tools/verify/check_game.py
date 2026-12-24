@@ -5,9 +5,9 @@
     check_game.py FOLDER/game*.txt -o OUT.json.gz  also keeps what the original did, for WholeGameTests
 
 What runs is the program itself: turn loop, menus' choices, events, the computer's thinking and orders, walks, fights with the
-scene on, experience. The scenes of vanishing and
-appearing (0x06046670 to 0x060466F4) run as well, because they and not the commands empty and fill the cells. Left out: drawing, sound, reading the disc, and the random number each frame of waiting uses up outside
-fights (it depends on how long the player thinks); a fight starts and goes on with the same numbers on both sides.
+scene on, experience. The scenes of vanishing and appearing (0x06046670 to 0x060466F4) run as well, because they and not the
+commands empty and fill the cells. Left out: drawing, sound, reading the disc, and the random number each frame of waiting uses
+up outside fights (it depends on how long the player thinks); a fight starts and goes on with the same numbers on both sides.
 Needs SH2_RAM (see sh2.py) and LANG_FILES (see lgdata.py)."""
 import ctypes,gzip,json,multiprocessing,os,struct,sys
 from sh2 import *
@@ -40,6 +40,7 @@ STOPS=(WAIT,CREATE,FINISH_TASK,FIGHT,FIGHT_DONE,GO_HOME,SAY,ASK,WALK,LEVEL,ITEM,
 DISC=lg.Game(os.environ['LANG_FILES'],2);SCEN=lg.archive(DISC.file('SCEN.DAT'));FIGHT_DATA=DISC.file('FIGHT.DAT')
 half=lambda a:struct.unpack('>h',rd(a,2))[0]
 class Finished(Exception):pass
+class Endless(Exception):pass
 class Game:
     def __init__(s,lines):
         s.lines=[];s.orders=[l[2:].split() for l in lines if l.startswith('> ') and not l.startswith('> answer')];s.answers=[int(l.split()[2]) for l in lines if l.startswith('> answer')]
@@ -133,10 +134,13 @@ class Game:
             if arg(0)==0 and r32(RESULT):raise Finished
             w32(0x06099750,0)
             if s.fight and os.environ.get('LANG_DEBUG')=='2':s.lines.append('# rng %04X '%r16(RNG)+rd(0x060A4C70,0x38).hex(' ',4)+' | '+rd(0x060A4C70+0x38*10,0x38).hex(' ',4))
-            if s.fight:wr(RNG,struct.pack('>H',(r16(RNG)+1)*0x3D09&0xFFFF));return
+            if s.fight:
+                s.steps+=1
+                if s.steps>30000:raise Endless                              # original bugs 1 and 2; ours stops at a limit
+                wr(RNG,struct.pack('>H',(r16(RNG)+1)*0x3D09&0xFFFF));return
             if not s.inside:s.cursor()
             s.idle=s.idle+1 if len(s.lines)==s.seen else 0;s.seen=len(s.lines)
-            if s.idle>20000:raise RuntimeError(f'waits for ever at {pr:08X} other {s.other[1][1] if s.other else 0:08X} cursor {r32(CX)},{r32(CY)} goal {r32(GX)},{r32(GY)} scroll {r32(0x06099A3C)} frames {r32(CURSOR_FRAMES)} task {[r32(0x0609A730+r32(CURSOR_TASK)*0x34+4*i) for i in range(4)]} ')
+            if s.idle>3000:raise RuntimeError(f'waits for ever at {pr:08X} other {s.other[1][1] if s.other else 0:08X} cursor {r32(CX)},{r32(CY)} goal {r32(GX)},{r32(GY)} scroll {r32(0x06099A3C)} frames {r32(CURSOR_FRAMES)} task {[r32(0x0609A730+r32(CURSOR_TASK)*0x34+4*i) for i in range(4)]} ')
             if s.other:REG[0]=0;g('PC').value=pr;s.switch();return 'switched'
             s.play(pr);return
         if q==CREATE:
@@ -148,7 +152,7 @@ class Game:
         if q==FIGHT:
             if r32(0x060A7154):return 1
             s.say('fight',s.who(CUR,MEMBER),s.who(TARGET,TARGET_MEMBER),'hp',*(r8(r32(u)+8*r32(m)+3) for u,m in((CUR,MEMBER),(TARGET,TARGET_MEMBER))),'rng',f'{r16(RNG):04X}')
-            s.fight=[g('PR').value,None];s.mark(IN_FIGHT,2);s.mark([s.fight[0]],1);return 'go'
+            s.fight=[g('PR').value,None];s.steps=0;s.mark(IN_FIGHT,2);s.mark([s.fight[0]],1);return 'go'
         if q==GO_HOME:
             if s.fight and arg(0)==0xFFFFFFFF:s.fight[1]=rd(RNG,2)
             return 'go'
@@ -216,6 +220,7 @@ def compare(name):
     """(name, what the original did, the first line that differs or None)"""
     ours=open(name).read().split('\n')[:-1];game=Game(ours)
     try:lines=game.play_game()
+    except Endless:lines=game.lines+['endless fight'];ours=ours[:len(game.lines)]+['endless fight']
     except Exception as x:lines=game.lines+[f'stopped: {x!r} pc {g("PC").value:08X} pr {g("PR").value:08X}']
     at=next((i for i,(a,b) in enumerate(zip(lines,ours)) if not same(a,b)),None if len(lines)==len(ours) else min(len(lines),len(ours)))
     return name,lines,ours,at

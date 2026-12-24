@@ -251,6 +251,7 @@ public static partial class Spells
             battle.Cells.Rebuild();
             battle.Cursor.ClearRange();
         }
+        battle.Cells.Renew();
         Pay(caster, battle.Tables.Spell(spell).Mp);
         caster.Set(MemberState.Acted);
         if (byPlayer || battle.Fixes[Fixes.FriendSpellReward] && (caster.Unit.HomeSide & 1) != 0)

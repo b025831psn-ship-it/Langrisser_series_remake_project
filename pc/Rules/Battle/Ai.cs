@@ -357,10 +357,11 @@ public sealed partial class Ai
     /// <summary>Are there enough free places for all who still have to go? The original counts the soldier himself twice.</summary>
     bool RoomBesideCommander(Member m, HashSet<Member> done)
     {
+        _battle.Cells.Follow();
         var center = Of(_unit[0]);
         int Beside(Member x) => Of(x).Distance(center) == 1 ? 1 : 0;
         var waiting = _unit.All.Skip(1).Where(x => x.Exists && !done.Contains(x) && !x.Has(MemberState.Acted | MemberState.Fallen)).ToList();
-        int places = Movement.Around(center).Count(c => _battle.At(c) == null) + Beside(m) + waiting.Sum(Beside);
+        int places = Movement.Around(center).Count(c => !_battle.Cells.Taken(c)) + Beside(m) + waiting.Sum(Beside);
         return places != 0 && waiting.Count <= places;
     }
 
@@ -415,5 +416,5 @@ public sealed partial class Ai
     IEnumerable<Cell> InReadingOrder(IEnumerable<Cell> cells) => cells.OrderBy(c => c.Y * _battle.Ground.Width + c.X);
 
     HashSet<Cell> Stops(Member m, Steps steps) =>
-        steps.Cells.Where(c => _battle.At(c) is var other && (other == null || other == m)).ToHashSet();
+        steps.Cells.Where(c => c == Of(m) || !_battle.Cells.Taken(c)).ToHashSet();
 }
