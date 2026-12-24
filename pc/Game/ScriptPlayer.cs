@@ -221,6 +221,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
             "heal" => [new Recovered([.. hero.All.Where(m => m.Alive)], [.. hero.All.Where(m => m.Alive).Select(_ => 7)])],
             "class" => NewClass(battle, hero),
             "bag" => FullBag(battle),
+            "rod" => [new ItemEquipped(hero, 14)],
             "clear" => [new ClearBanner()],
             "over" => [new GameOver()],
             _ => new Show[0],

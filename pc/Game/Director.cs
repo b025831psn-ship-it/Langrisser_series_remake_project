@@ -177,7 +177,7 @@ public partial class Director(Theatre stage) : Node
                 await Message(Texts.Fill(Texts.System(49), Texts.Item(i.Item)), null);
                 break;
             case ItemEquipped i:
-                await Message(Texts.Fill(Texts.System(50), NameOf(i.Unit), Texts.Item(i.Item)), null);
+                await Message("\n" + Texts.Fill(Texts.System(50), NameOf(i.Unit), Texts.Item(i.Item)), i.Unit, go: false);     // 0x060264B4: his face, one line lower
                 break;
             case MoneyGained or ValueRaised: break;     // silent in the original (0x060279A8, 0x06027428): the script itself tells it
             case LevelUp l: await LevelUp(l); break;
@@ -230,10 +230,10 @@ public partial class Director(Theatre stage) : Node
     }
 
     /// <summary>A message of the game in the window for talking, which waits for a button; the portrait does not speak (0x06042150).</summary>
-    async Task Message(string text, Unit? about)
+    async Task Message(string text, Unit? about, bool go = true)
     {
         const int linesPerPage = 4;
-        if (about is { OnMap: true })
+        if (go && about is { OnMap: true })
             await GoTo(new Cell(about[0].X, about[0].Y), Comfort, rest: 0);
         var who = new Speaker(about, 0, about == null ? 0 : about.Face << 8 | about.SmallFace, SpeakerColour.Player, null);
         foreach (var page in text.Split('\n').Chunk(linesPerPage))
@@ -644,7 +644,7 @@ public partial class Director(Theatre stage) : Node
         _spells.Scenes = FightScenes;
         if (!comes)
             await _spells.Play(SpellShow.Vanish, t.Caster[0], new Cell(t.Target[0].X, t.Target[0].Y), whom);
-        if (t.Kind != TeleportKind.Vanish)
+        if (comes)
             await _spells.Arrive(t.Caster[0], t.Target);
         Sounds.Silence();
     }
