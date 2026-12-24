@@ -127,6 +127,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     /// <summary>A move without an attack is confirmed.</summary>
     public IEnumerable<Show> Stay(Member m)
     {
+        battle.Cells.RenewSides();
         m.Set(MemberState.Acted);
         Cursor.MoveTo(m);
         Cursor.ShowRange(m.Unit);
@@ -140,10 +141,12 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     /// <summary>Spell 20: sends a unit of the player's side to another place.</summary>
     public IEnumerable<Show> Send(Member caster, Unit sent, Cell to)
     {
+        Cursor.MoveTo(sent[0]);     // the player pointed at the unit before pointing at the place
         battle.Cells.Follow();
+        battle.Cells.Vanish(sent);
         ScenarioStart.TakeAway(battle, sent);
         Placement.SetDownUnit(battle, sent, to.X, to.Y);
-        Placement.Enter(battle, sent);
+        Placement.Enter(battle, sent, byTeleport: true);
         battle.Cells.Remember();
         caster.Unit.Mp = Math.Max(0, caster.Unit.Mp - battle.Tables.Spell(Spells.Teleport).Mp);
         caster.Set(MemberState.Acted);
@@ -174,6 +177,8 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
         Cursor.HideAnew();
         yield return new Summoned(called);
         Cursor.Show();
+        foreach (var show in events.AfterSpell())
+            yield return show;
         foreach (var show in Settle())
             yield return show;
     }
@@ -186,13 +191,17 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     }
 
     /// <summary>What happens between two actions: the defeated leave the map and levels rise.</summary>
-    IEnumerable<Show> Settle()
+    /// <param name="troopFought">a troop of the computer has fought: its next order (0x0602A17C) comes while
+    /// the main program waits for the first time, and sends the cursor back to where it is. Where nobody is left
+    /// to remove, that first wait is the cursor's way to whoever rises, which ends after one step.</param>
+    IEnumerable<Show> Settle(bool troopFought = false)
     {
         if (Over)
             yield break;
         foreach (var show in Aftermath.ClearFallen(battle).Concat(Growth.LevelUps(battle)))
         {
-            Cursor.SeeGrowth(show);
+            Cursor.SeeGrowth(show, stopped: troopFought);
+            troopFought = false;
             yield return show;
         }
     }
@@ -203,15 +212,19 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     {
         if (byPlayer)
             AimAt(attacker, defender);
+        if (byPlayer)
+            events.State.SceneFrom = null;
+        events.State.SceneTo = null;
         foreach (var show in events.BeforeFight(attacker, defender))
             yield return show;
         if (!byPlayer)
             AimAt(attacker, defender);
         if (Over)
             yield break;
-        if (attacker.Unit.OnMap && defender.Unit.OnMap && attacker.Alive && defender.Alive)
+        if (battle.StillFights(attacker.Unit) && battle.StillFights(defender.Unit) && attacker.Alive && defender.Alive)
         {
-            var fight = Combat.Begin(battle, attacker, defender, FightScenes, meantFrom);
+            var left = battle.Fixes[Fixes.CounterAfterScene] ? (null, null) : (events.State.SceneFrom, events.State.SceneTo);
+            var fight = Combat.Begin(battle, attacker, defender, FightScenes, left.Item1 ?? meantFrom, meantAt: left.Item2);
             yield return new FightScene(attacker, defender, fight);
             var result = fight.Play();
             Combat.Finish(attacker, defender, result);
@@ -273,7 +286,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
             foreach (var order in Ai.Act(battle, unit, troopsOnly: side == 1))
             {
                 waits &= order is BeginOrder;
-                foreach (var show in CarryOut(order).Concat(Settle()))
+                foreach (var show in CarryOut(order).Concat(Settle(order is AttackOrder { Member.IsCommander: false })))
                     yield return show;
                 if (Over)
                     yield break;
@@ -285,8 +298,14 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
             Turns.MakeReady(battle);
     }
 
+    /// <summary>The order before this one was a walk, so what its events left behind still counts.</summary>
+    bool _walked;
+
     IEnumerable<Show> CarryOut(Order order)
     {
+        if (!(_walked && order is AttackOrder))
+            events.State.SceneFrom = null;
+        _walked = order is MoveOrder;
         switch (order)
         {
             case BeginOrder begin:
