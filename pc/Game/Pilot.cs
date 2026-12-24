@@ -8,7 +8,8 @@ namespace Langrisser.Game;
 /// </summary>
 public sealed class Pilot(TurnFlow flow, Random random, bool explores)
 {
-    const int Hostile = 12, Friendly = 3, LastTurnOfExploring = 14;
+    public const int Hostile = 12;
+    const int Friendly = 3, LastTurnOfExploring = 14;
 
     readonly Battle _battle = flow.Battle;
 

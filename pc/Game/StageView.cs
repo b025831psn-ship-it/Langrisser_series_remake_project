@@ -115,7 +115,17 @@ public partial class StageView : Node3D, IMapView
         BuildGround();
     }
 
-    public void Dim(float amount) => _surfaces.ForEach(m => m.SetShaderParameter("dim", amount));
+    float _dim;
+
+    /// <summary>What lies beyond the edge of the map, as dark as the map itself.</summary>
+    Color Beyond => new(Math.Max(_night.R - _dim, 0), Math.Max(_night.G - _dim, 0), Math.Max(_night.B - _dim, 0));
+
+    public void Dim(float amount)
+    {
+        _dim = amount;
+        _surfaces.ForEach(m => m.SetShaderParameter("dim", amount));
+        _air.BackgroundColor = Beyond;
+    }
 
     // ------------------------------------------------------------ cells that look different now
 
@@ -662,7 +672,7 @@ public partial class StageView : Node3D, IMapView
     {
         _hidden.ForEach(tree => tree.Visible = true);
         _hidden.Clear();
-        (_yaw, _upright, _camera.Fov, _camera.Near, _air.BackgroundColor) = (0, 1, UsualFov, UsualNear, _night);
+        (_yaw, _upright, _camera.Fov, _camera.Near, _air.BackgroundColor) = (0, 1, UsualFov, UsualNear, Beyond);
         _center = Inside(cell, beyond);
         float a = Mathf.DegToRad(Pitch);
         // the status bar covers the lower part: the middle of what is left lies higher
