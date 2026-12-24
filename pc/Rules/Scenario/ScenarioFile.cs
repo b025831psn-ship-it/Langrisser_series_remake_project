@@ -29,6 +29,10 @@ public sealed class ScenarioFile
     readonly byte[][] _sections;
     readonly byte[] _units;
 
+    /// <summary>The numbers from 93 to 98 are leftovers without a victory; then come the scenes.</summary>
+    public const int LastPlayed = 92;
+    public static bool IsPlayed(int number) => number is >= 1 and <= LastPlayed;
+
     public int Number { get; }
     public EventScript Events { get; }
     /// <summary>Music of both phases at the start.</summary>

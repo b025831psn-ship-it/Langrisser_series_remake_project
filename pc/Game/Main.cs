@@ -6,8 +6,8 @@ namespace Langrisser.Game;
 /// <summary>From the title to the end of a scenario: puts the screens together and hands mouse and keyboard to whoever waits.</summary>
 public partial class Main : Node
 {
-    /// <summary>The scenarios that are finished.</summary>
-    internal static bool Playable(int scenario) => scenario == 1 || FirstScenario != null;
+    /// <summary>A saved game from elsewhere may name something that is none.</summary>
+    internal static bool Playable(int scenario) => ScenarioFile.IsPlayed(scenario);
     /// <summary>For checks: `-- --scenario N` begins a new game there.</summary>
     static readonly int? FirstScenario = OS.GetCmdlineUserArgs() is var a && Array.IndexOf(a, "--scenario") is >= 0 and var i ? int.Parse(a[i + 1]) : null;
 
@@ -68,7 +68,7 @@ public partial class Main : Node
                 if (from == null && FirstScenario is { } first)
                     next.Save.Scenario = first;
                 while (next != null)
-                    next = Playable(next.Save.Scenario) ? await PlayScenario(next) : null;
+                    next = await PlayScenario(next) ?? (Again?.Invoke() == true ? next : null);
             }
         }
         catch (Exception e)
@@ -187,7 +187,7 @@ public partial class Main : Node
             if (!flow.Over)
                 await director.Play(flow.EndTurn());
         }
-        var next = await new Ending(_screen, theatre, _texts).Show(events, Playable);
+        var next = await new Ending(_screen, theatre, _texts).Show(events);
         TakeDown();
         if (events.Outcome.Kind == EndKind.Cleared && _tables.Chapter(scenario) == GameTables.LastChapter)
             await Finale(battle.Save, events.Outcome.Next);
@@ -226,14 +226,17 @@ public partial class Main : Node
     internal Task ShowEnding()
     {
         typeof(ScenarioEvents).GetProperty(nameof(ScenarioEvents.Outcome))!.SetValue(_events, new Outcome(EndKind.Cleared, 2));
-        return new Ending(_screen, _theatre!, _texts).Show(_events!, Playable);
+        return new Ending(_screen, _theatre!, _texts).Show(_events!);
     }
 
     /// <summary>For checks: the start of the random numbers, and somebody who gives the orders instead of the player.</summary>
     internal int? Seed { get; set; }
     internal Action? BeforeStory { get; set; }
+    /// <summary>Whether a scenario that has led to nothing begins again.</summary>
+    internal Func<bool>? Again { get; set; }
     internal Func<Director, TurnFlow, Task>? Autopilot { get; set; }
     internal TurnFlow? Flow { get; private set; }
+    internal bool IsLastChapter => Flow != null && _tables.Chapter(Flow.Battle.Save.Scenario) == GameTables.LastChapter;
     internal Theatre? Theatre => _theatre;
     internal Control Screen => _screen;
 

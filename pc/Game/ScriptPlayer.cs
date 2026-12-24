@@ -12,6 +12,7 @@ namespace Langrisser.Game;
 /// spell n,a,b (only the pictures of spell n, cast by member a at where member b stands; with a fourth number every picture is kept), strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
 /// movie n (as the story shows it), finale n (what follows the last chapter with ending n, 80 to 94; with a second number the story flag 3E, 3F or 56 to set, in decimal),
 /// play NAME (one of the records of <see cref="RecordsOf"/>, while the script goes on), event HEX (commands of the original's event language, docs/FORMATS.md), ending (settlement and what follows),
+/// campaign SEED (the whole game to an ending without anybody, the enemies falling one after the other; begins with `--scenario N` if given),
 /// auto SEED FOLDER [strong] [quick] (plays the scenario to its end and takes pictures; strong: with heroes who win; quick: without fight scenes), wait seconds, shot file, quit.
 /// </summary>
 public static class Script
@@ -32,6 +33,8 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
     {
         if (actions.FirstOrDefault(a => a.StartsWith("auto")) is { } auto)
             Prepare(auto.Split(' '));
+        else if (actions.FirstOrDefault(a => a.StartsWith("campaign")) is { } campaign)
+            PrepareCampaign(int.Parse(campaign.Split(' ')[1]));
         else if (actions.FirstOrDefault() is "start" or "open" or "story" or "prepare")       // before the title asks
             (Pace.Automatic, Windows.Automatic) = (true, (_, _) => 0);
         await Wait(.5);
@@ -120,7 +123,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "hurry": Pace.Automatic = n[0] != 0; break;
                 case "wait": await Wait(n[0]); break;
                 case "shot": await Shot(rest); break;
-                case "auto": return;
+                case "auto" or "campaign": return;
                 case "quit": GetTree().Quit(); return;
                 default: GD.PushError($"unknown action: {action}"); break;
             }
@@ -436,6 +439,67 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
             }
             GetTree().Quit();
         };
+    }
+
+    /// <summary>All screens between title and ending one after the other; prints every scenario, and what the memory does.</summary>
+    void PrepareCampaign(int seed)
+    {
+        const int most = 40;            // so often a scenario may be lost
+        var random = new Random(seed);
+        int begun = 0, tries = 0;
+        bool over = false;
+        game.Seed = seed;
+        Pace.Automatic = true;
+        Windows.Automatic = (_, choices) => begun == 0 ? 0 : random.Next(choices.Count);       // a new game at the title
+        game.Autopilot = (director, flow) => Sweep(director, flow, random);
+        game.BeforeStory = () =>
+        {
+            if (over)
+            {
+                GD.Print($"campaign: back at the beginning after {begun} scenarios, {_watch.Elapsed.TotalSeconds:F0} s; not shown: {string.Join(", ", Director.Missing)}");
+                GetTree().Quit();
+            }
+            begun++;
+        };
+        game.Again = () => !over && ++tries < most;
+        Ending.Finished = won =>
+        {
+            var save = game.Flow!.Battle.Save;
+            GD.Print($"scenario {save.Scenario}: {(won ? "won" : "lost")} in turn {save.Turn}, {_watch.Elapsed.TotalSeconds:F0} s, "
+                + $"{OS.GetStaticMemoryUsage() >> 20} MB, {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)} nodes");
+            if (won)
+                (tries, over) = (0, game.IsLastChapter);
+        };
+    }
+
+    /// <summary>Every commander stands beside an enemy at once, who has hardly any HP left; what the events make of it is real.</summary>
+    static async Task Sweep(Director director, TurnFlow flow, Random random)
+    {
+        const int strong = 200;
+        var battle = flow.Battle;
+        director.FightScenes = false;
+        foreach (var u in battle.Units.Where(u => u is { Side: 1, OnMap: true }).ToList())
+        {
+            if (flow.Over || !TurnFlow.CanAct(u[0]))
+                continue;
+            await director.Play(flow.Select(u[0]));
+            if (flow.Over || !TurnFlow.CanAct(u[0]))
+                continue;
+            u.At = strong;
+            var enemies = battle.Units.Where(e => e.OnMap && (e.Side & 12) != 0 && e[0].Alive).ToList();
+            var target = enemies.Count > 0 && random.Next(3) > 0 ? enemies[random.Next(enemies.Count)][0] : null;
+            var place = target == null ? new Cell(random.Next(1, battle.Ground.Width - 1), random.Next(1, battle.Ground.Height - 1))
+                : Movement.Around(new Cell(target.X, target.Y)).Where(c => Movement.Playable(battle, c) && battle.At(c) == null).FirstOrDefault(new Cell(u[0].X, u[0].Y));
+            if (battle.At(place) == null)
+                TurnFlow.Put(u[0], place);
+            if (target != null && place.Distance(new Cell(target.X, target.Y)) == 1)
+            {
+                target.Hp = 1;
+                await director.Play(flow.Attack(u[0], target));
+            }
+            else
+                await director.Play(flow.Stay(u[0]));
+        }
     }
 
     /// <summary>The same simple plan as in WholeScenarioTests: attack what is worth it, otherwise walk to the enemy.</summary>

@@ -681,7 +681,10 @@ public partial class Director(Theatre stage) : Node
         const int intoClass = 74;
         await GoTo(new Cell(q.Unit[0].X, q.Unit[0].Y), Comfort, rest: 0);
         if (Pace.Automatic)
+        {
+            q.Answer = Windows.Automatic?.Invoke("", [.. q.Classes.Select(c => new Choice(Texts.Class(c)))]) ?? 0;
             return;
+        }
         var windows = new ClassChange(Battle, q, Scene.Figures, Texts);
         stage.Windows.AddChild(windows);
         await windows.Notice();
@@ -719,7 +722,10 @@ public partial class Director(Theatre stage) : Node
     async Task AskDiscard(AskDiscard q)
     {
         if (Pace.Automatic)
+        {
+            q.Answer = 0;
             return;
+        }
         var windows = new DiscardScreen(Battle, q, Texts);
         stage.Windows.AddChild(windows);
         q.Answer = await windows.Run();
