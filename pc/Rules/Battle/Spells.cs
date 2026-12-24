@@ -231,6 +231,8 @@ public static partial class Spells
         var targets = Reached(battle, spell, caster, at);
         var broken = BreakGround(battle, spell, caster, at);
         battle.Cells.Renew();
+        if (!battle.Fixes[Fixes.LostWalkers])       // the original goes through the cells: of two on one cell only one is hit
+            targets.RemoveAll(m => battle.Cells.Found(Combat.Of(m)) != m);
         int exp = 0, kills = 0;
         var hits = new List<SpellHit>();
         foreach (var m in targets)
