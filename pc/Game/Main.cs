@@ -80,12 +80,21 @@ public partial class Main : Node
         Leave(GetTree());
     }
 
-    /// <summary>Ends the program. What is no longer used is cleared away first; otherwise Godot sometimes breaks off at the end.</summary>
-    internal static void Leave(SceneTree tree)
+    /// <summary>
+    /// Ends the program. The picture, the sounds and what is no longer used are cleared away while everything still runs;
+    /// otherwise Godot sometimes breaks off at the end.
+    /// </summary>
+    internal static async void Leave(SceneTree tree)
     {
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
+        const int settle = 3;
+        foreach (var node in tree.Root.GetChildren())
+            node.QueueFree();
+        for (int i = 0; i < settle; i++)
+        {
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
         tree.Quit();
     }
 
@@ -224,9 +233,12 @@ public partial class Main : Node
     }
 
     /// <summary>For checks: as if the scenario had just been won.</summary>
+    internal void Win(int next) =>
+        typeof(ScenarioEvents).GetProperty(nameof(ScenarioEvents.Outcome))!.SetValue(_events, new Outcome(EndKind.Cleared, next));
+
     internal Task ShowEnding()
     {
-        typeof(ScenarioEvents).GetProperty(nameof(ScenarioEvents.Outcome))!.SetValue(_events, new Outcome(EndKind.Cleared, 2));
+        Win(2);
         return new Ending(_screen, _theatre!, _texts).Show(_events!);
     }
 

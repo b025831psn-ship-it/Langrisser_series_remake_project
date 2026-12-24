@@ -12,7 +12,7 @@ namespace Langrisser.Game;
 /// spell n,a,b (only the pictures of spell n, cast by member a at where member b stands; with a fourth number every picture is kept), strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
 /// movie n (as the story shows it), finale n (what follows the last chapter with ending n, 80 to 94; with a second number the story flag 3E, 3F or 56 to set, in decimal),
 /// dives (whether walls are in the way of the camera that dives into fights, for the whole map),
-/// play NAME (one of the records of <see cref="RecordsOf"/>, while the script goes on), event HEX (commands of the original's event language, docs/FORMATS.md), ending (settlement and what follows),
+/// play NAME (one of the records of <see cref="RecordsOf"/>, while the script goes on), event HEX (commands of the original's event language, docs/FORMATS.md), ending (settlement and what follows), win N (the scenario is won once the turn ends, and leads to N),
 /// campaign SEED (the whole game to an ending without anybody, the enemies falling one after the other; begins with `--scenario N` if given),
 /// auto SEED FOLDER [strong] [quick] (plays the scenario to its end and takes pictures; strong: with heroes who win; quick: without fight scenes), wait seconds, shot file, quit.
 /// </summary>
@@ -117,6 +117,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "play": PlayRecords(rest); break;
                 case "event": PlayCommands(rest); break;
                 case "ending": ShowEnding(); break;
+                case "win": game.Win(int.Parse(rest)); break;
                 case "demo": ShowDemo(); break;
                 case "last": ShowLastPages((int)n[0], n.Length > 1 ? (int)n[1] : 0); break;
                 case "movie": ShowMovie((int)n[0]); break;
@@ -498,7 +499,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
             if (over)
             {
                 GD.Print($"campaign: back at the beginning after {begun} scenarios, {_watch.Elapsed.TotalSeconds:F0} s; not shown: {string.Join(", ", Director.Missing)}");
-                GetTree().Quit();
+                Main.Leave(GetTree());
             }
             begun++;
         };
