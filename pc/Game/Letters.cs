@@ -19,10 +19,10 @@ public static class Letters
     public static Ink InkOf(Unit u) => u.Side switch { 1 => Ink.Cyan, 3 => Ink.Green, _ => Ink.Orange };
 
     /// <summary>`size` is that of the whole tile on the screen; the node should not smooth its pictures.</summary>
-    public static void Draw(CanvasItem on, int tile, Vector2 at, float size, Ink ink)
+    public static void Draw(CanvasItem on, int tile, Vector2 at, float size, Ink ink, float strength = 1)
     {
         int n = (int)ink * TilesPerInk + tile;
-        on.DrawTextureRectRegion(Sheet, new Rect2(at, size, size), new Rect2(n % Across * Dots, n / Across * Dots, Dots, Dots));
+        on.DrawTextureRectRegion(Sheet, new Rect2(at, size, size), new Rect2(n % Across * Dots, n / Across * Dots, Dots, Dots), new Color(1, 1, 1, strength));
     }
 }
 

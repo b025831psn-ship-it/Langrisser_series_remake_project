@@ -82,8 +82,9 @@ public partial class ItemScreen(Battle battle, IReadOnlyList<Unit> party, Figure
             if (_tried is { } t and not Leave)
                 (first, second) = _weapon ? (able ? t : 0, second) : (first, able ? t : 0);
             s.Figure(figures.Icon(u[0], Facing.Right), 1, y);
-            s.Thing(first, 4, y + 1);
-            s.Thing(second, 6, y + 1);
+            // only what is worn is seen; a thing under the pointer changes no more than the figures
+            s.Thing(u.Item1, 4, y + 1);
+            s.Thing(u.Item2, 6, y + 1);
             s.Sign(1, 9, y + 1, Letters.Ink.Yellow);
             s.Number(u.At + Effect(first, second, 0), 11, y + 1);
             s.Sign(3, 9, y + 2, Letters.Ink.Yellow);
@@ -158,9 +159,11 @@ public partial class ItemScreen(Battle battle, IReadOnlyList<Unit> party, Figure
                 continue;
             }
             s.Thing(thing, 2, y);
-            s.Write(texts.Item(thing), 4.4f, y, pale: !Trade.CanWear(battle, Who, thing));
-            if (prices != null)
-                s.Price(prices(thing), 28, y + 1);
+            bool pale = !Trade.CanWear(battle, Who, thing);
+            s.Write(texts.Item(thing), 4.4f, y, pale: pale);
+            if (prices == null)
+                continue;
+            s.Price(prices(thing), 28, y + 1, pale: pale);
         }
         s.Arrows(22);
     }

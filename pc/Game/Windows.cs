@@ -8,10 +8,14 @@ public partial class Windows : Control
     /// <summary>Answers menus when nobody plays; gets what the menu is for and its lines.</summary>
     public static Func<string, IReadOnlyList<Choice>, int>? Automatic { get; set; }
 
+    /// <summary>For the windows of the map, where an upper one hides what is below it.</summary>
+    public CanvasGroup Layer { get; } = Skin.Layer();
+
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
+        AddChild(Layer);
     }
 
     /// <param name="near">Where the window should open; without it, in the middle.</param>

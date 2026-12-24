@@ -42,7 +42,7 @@ public partial class Main : Node
     {
         var layer = new CanvasLayer { Layer = 2 };
         AddChild(layer);
-        _screen.Theme = Skin.MakeTheme();
+        _screen.Theme = Skin.Theme;
         _screen.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         layer.AddChild(_screen);
         if (Script.FromCommandLine() is { } script)

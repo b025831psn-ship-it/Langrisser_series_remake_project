@@ -10,8 +10,10 @@ public partial class TalkWindow : Control
     const int TextSize = OrderWindows.LargeText, FaceScale = 2, BoxHeight = 340, Below = StatusBar.Height + 4, Rim = 10;
     /// <summary>So much of the screen's height lies behind the window.</summary>
     public const int Covered = BoxHeight + Below;
-    /// <summary>The window begins and ends as far from the edges as in the original.</summary>
-    const float BoxLeft = .106f, BoxRight = .922f;
+    /// <summary>In tiles, as in the original: 33 wide from column 4 on, the words two tiles from its edge.</summary>
+    const int Column = 4, Across = 33, Inset = 2;
+    /// <summary>The window lies in a layer of its own, for the answers that hide a part of it.</summary>
+    public CanvasGroup Layer { get; } = Skin.Layer();
     /// <summary>
     /// 0x0603CCB0: every portrait has a point of its own, which comes to (0x6F, 0x6C) of the screen, just inside the window that
     /// begins at dot 32. So all of them stand on the window, and the top of the tallest is above the screen.
@@ -36,9 +38,9 @@ public partial class TalkWindow : Control
     {
         MouseFilter = MouseFilterEnum.Ignore, ClipContents = true, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Keep,
     };
-    readonly PanelContainer _box = new();
+    readonly PanelContainer _box = new() { Theme = Skin.Theme };
     readonly Label _name = Skin.Label("", Skin.Yellow, TextSize), _text = Skin.Label("", null, TextSize);
-    readonly TextureRect _next = Skin.Picture(Skin.Mark(pointer: false), new Vector2(40, 20));
+    readonly TextureRect _next = Skin.Picture(Skin.Mark(pointer: false, large: true), new Vector2(2, 1) * Tile);
     string? _picture;
     double _time, _letters, _faceTime;
     /// <summary>0 at rest, then 1 to 5: open, half, shut, half, open (the mouth the other way round).</summary>
@@ -49,6 +51,8 @@ public partial class TalkWindow : Control
     bool _voiced;
     /// <summary>Messages of the game show a portrait that does not speak.</summary>
     bool _still;
+    /// <summary>A question waits for its answer only, not for a button (0x0603CCB0).</summary>
+    bool _asks;
     double _silence;
     /// <summary>In the scenes after the last chapter the pages turn by themselves, buttons do nothing and no window is heard (0x0603CB64).</summary>
     public bool Unattended { get; init; }
@@ -76,7 +80,8 @@ public partial class TalkWindow : Control
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
         AddChild(_face);
-        AddChild(_box);
+        AddChild(Layer);
+        Layer.AddChild(_box);
         var rows = new VBoxContainer();
         rows.AddThemeConstantOverride("separation", 0);
         rows.AddChild(_above);
@@ -87,10 +92,12 @@ public partial class TalkWindow : Control
             _text.AddThemeConstantOverride("line_spacing", 2 * Tile - (int)Skin.Font.GetHeight(TextSize));
         }
         rows.AddChild(_text);
-        _box.AddChild(rows);
-        _next.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
-        _next.SizeFlagsVertical = SizeFlags.ShrinkEnd;
-        _box.AddChild(_next);
+        var inset = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+        inset.AddThemeConstantOverride("margin_left", Inset * Tile - (int)Skin.Window(WindowColour.Player).ContentMarginLeft);
+        inset.AddChild(rows);
+        _box.AddChild(inset);
+        _next.Size = _next.CustomMinimumSize;
+        Layer.AddChild(_next);
         Visible = false;
     }
 
@@ -119,11 +126,12 @@ public partial class TalkWindow : Control
     /// <summary>Shows one page and returns when the reader goes on.</summary>
     /// <param name="voiced">A voice goes with it (<see cref="Sounds.Voice"/> has been called).</param>
     /// <param name="still">The mouth does not move.</param>
-    public async Task Page(int scenario, Speaker who, string name, string text, bool voiced = false, bool still = false)
+    /// <param name="asks">"Yes" and "no" come as soon as the letters are there.</param>
+    public async Task Page(int scenario, Speaker who, string name, string text, bool voiced = false, bool still = false, bool asks = false)
     {
         if (!Visible && !voiced && !Unattended)
             Sounds.Effect(Sounds.Opened);
-        (_voiced, _still, _silence) = (voiced, still, 0);
+        (_voiced, _still, _asks, _silence) = (voiced, still, asks, 0);
         _picture = PictureOf(scenario, who.Face);
         _box.AddThemeStyleboxOverride("panel", Skin.Window((WindowColour)who.Colour));
         _name.Text = name;
@@ -153,13 +161,20 @@ public partial class TalkWindow : Control
 
     void Place()
     {
+        PlaceWindow();
+        _next.Position = _box.Position + new Vector2(30 * Tile, _box.Size.Y - 2 * Tile);
+    }
+
+    void PlaceWindow()
+    {
         var screen = GetViewportRect().Size;
         _face.Texture = null;
+        float left = MathF.Round((screen.X - OrderWindows.Across * Tile) / 2) + Column * Tile;
         if (OfGoddess)
         {
             _above.CustomMinimumSize = new Vector2(0, FirstRow * Tile - _box.GetThemeStylebox("panel").GetMargin(Side.Top));
-            _box.Size = new Vector2(34 * Tile, Down * Tile);
-            _box.Position = new Vector2(MathF.Round((screen.X - OrderWindows.Across * Tile) / 2) + 3 * Tile, screen.Y - _box.Size.Y);
+            _box.Size = new Vector2(Across * Tile, Down * Tile);
+            _box.Position = new Vector2(left, screen.Y - _box.Size.Y);
             return;
         }
         if (_picture != null)
@@ -168,10 +183,10 @@ public partial class TalkWindow : Control
             var size = _face.Texture.GetSize();
             int point = Points.TryGetValue(_picture, out var p) ? p[0] : UsualPoint;
             _face.Size = size;
-            _face.Position = new Vector2(MathF.Round(screen.X * BoxLeft) + (PointFromWindow - point) * FaceDot, screen.Y - Covered + Rim - size.Y);
+            _face.Position = new Vector2(left + (PointFromWindow - point) * FaceDot, screen.Y - Covered + Rim - size.Y);
         }
-        _box.Size = new Vector2(screen.X * (BoxRight - BoxLeft), BoxHeight);
-        _box.Position = new Vector2(screen.X * BoxLeft, screen.Y - Covered);
+        _box.Size = new Vector2(Across * Tile, BoxHeight);
+        _box.Position = new Vector2(left, screen.Y - Covered);
     }
 
     public override void _Process(double delta)
@@ -191,11 +206,13 @@ public partial class TalkWindow : Control
         int all = _text.GetTotalCharacterCount();
         bool speaking = byLines && _lines < _whole.Split('\n').Length || !FastText && _letters < all;
         _text.VisibleCharacters = speaking && !byLines ? (int)_letters : -1;
-        _next.Modulate = new Color(1, 1, 1, !speaking && !_voiced && !Unattended && _time % .55 < .3 ? 1 : 0);
+        _next.Modulate = new Color(1, 1, 1, !speaking && !_voiced && !_asks && !Unattended && _time % .55 < .3 ? 1 : 0);
         for (_faceTime += delta; _faceTime >= FaceTime; _faceTime -= FaceTime)
             Move(speaking && !_still);
         ShowFace();
         if (!speaking && _voiced && !Sounds.Speaking && (_silence += delta) >= AfterVoice)
+            GoOn();
+        if (_read != null && !speaking && _asks && !_voiced)
             GoOn();
         if (_read != null && !speaking && Unattended && (_silence += delta) >= UnattendedRest)
             GoOn();

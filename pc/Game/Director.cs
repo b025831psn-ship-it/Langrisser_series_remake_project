@@ -89,8 +89,8 @@ public partial class Director(Theatre stage) : Node
             // talking
             case Say s: await Talk(s.Speaker, s.Text, Sounds.VoicesOf(Battle.Save.Scenario, s.Text, s.Voices)); break;
             case AskYesNo q:
-                await Talk(q.Speaker, q.Text);
-                q.Answer = await OrderWindows.AskYesNo(stage.Windows, Texts);
+                await Talk(q.Speaker, q.Text, asks: true);
+                q.Answer = await OrderWindows.AskYesNo(stage.Windows, Texts, stage.Talk);
                 break;
             case AskOfThree q:
                 await LookAt(q.Speaker.At);
@@ -261,7 +261,7 @@ public partial class Director(Theatre stage) : Node
     /// 0x060247E4: before the window opens the cursor walks to whoever speaks and the view goes with it. The original keeps
     /// him inside the middle of its small screen; here he comes close to the middle of what the window leaves free.
     /// </summary>
-    async Task Talk(Speaker who, int text, IReadOnlyList<int>? voices = null)
+    async Task Talk(Speaker who, int text, IReadOnlyList<int>? voices = null, bool asks = false)
     {
         if (who.At is { } at)
         {
@@ -273,12 +273,14 @@ public partial class Director(Theatre stage) : Node
             _follows = follows;
         }
         int n = 0;
-        foreach (var page in Texts.Pages("dialogue", text))
+        var pages = Texts.Pages("dialogue", text).ToList();
+        foreach (var page in pages)
         {
             if (voices != null && n < voices.Count)
                 Sounds.Voice(voices[n]);
             // only the first page begins with the name
-            await stage.Talk.Page(Battle.Save.Scenario, who, n++ == 0 ? Texts.Name(who.Id) : "", page, voiced: Sounds.Speaking);
+            await stage.Talk.Page(Battle.Save.Scenario, who, n++ == 0 ? Texts.Name(who.Id) : "", page, voiced: Sounds.Speaking,
+                asks: asks && n == pages.Count);
             Sounds.Hush();
         }
     }
@@ -709,7 +711,7 @@ public partial class Director(Theatre stage) : Node
             string cls = Texts.Class(q.Classes[row]), text = $"{NameOf(q.Unit)}{Particle(q.Unit, "은", "는")}\n{Texts.Fill("[name]" + Texts.System(intoClass), cls)}";
             var who = new Speaker(q.Unit, 0, q.Unit.Face << 8 | q.Unit.SmallFace, SpeakerColour.Player, null);
             windows.Visible = false;
-            await stage.Talk.Page(Battle.Save.Scenario, who, "", text, still: true);
+            await stage.Talk.Page(Battle.Save.Scenario, who, "", text, still: true, asks: true);
         }
         while (await AgreesNot());
         windows.QueueFree();
@@ -717,7 +719,7 @@ public partial class Director(Theatre stage) : Node
 
         async Task<bool> AgreesNot()
         {
-            bool no = await OrderWindows.AskYesNo(stage.Windows, Texts) != 0;
+            bool no = await OrderWindows.AskYesNo(stage.Windows, Texts, stage.Talk) != 0;
             stage.Talk.Close();
             windows.Visible = true;
             return no;

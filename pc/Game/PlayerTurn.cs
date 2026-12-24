@@ -161,7 +161,7 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
         {
             var about = m.IsCommander ? new CommanderWindow(Battle, m.Unit, stage.Texts) : null;
             if (about != null)
-                stage.Windows.AddChild(about);
+                stage.Windows.Layer.AddChild(about);
             try
             {
                 if (own && OrdersOf(m) is { Count: > 0 } orders)

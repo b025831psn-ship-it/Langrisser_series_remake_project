@@ -8,7 +8,7 @@ public partial class SheetScreen : Control
 {
     const int Across = 40, Down = 28;
     /// <summary>The windows are drawn together first, so that an upper one can take away what is below it.</summary>
-    readonly CanvasGroup _page = new() { FitMargin = 40, ClearMargin = 40 };
+    readonly CanvasGroup _page = Skin.Layer();
 
     public override void _Ready()
     {

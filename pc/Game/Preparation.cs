@@ -42,7 +42,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         ShowFlags();
         stage.Hud.ShowTurn(always: true);
         Sounds.Music(Sounds.MusicPreparation);
-        stage.Hud.Point(new Cell((int)stage.View().Center.X, (int)stage.View().Center.Y));
+        stage.Hud.Point(file.StartCells[0]);
         MainWindows();
         await Lighten();
         int work = Hiring;
@@ -445,7 +445,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         stage.Scene.MenuOpen = true;
         var about = m.IsCommander ? new CommanderWindow(Battle, m.Unit, Texts) : null;
         if (about != null)
-            stage.Windows.AddChild(about);
+            stage.Windows.Layer.AddChild(about);
         await PlayerTurn.Describe(stage, m, own: m.Unit.Side == 1);
         about?.QueueFree();
         stage.Scene.MenuOpen = false;

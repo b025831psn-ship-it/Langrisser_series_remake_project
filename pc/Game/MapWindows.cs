@@ -6,7 +6,7 @@ namespace Langrisser.Game;
 public abstract partial class MapWindows : Control
 {
     protected const int Side = OrderWindows.Tile;
-    readonly CanvasGroup _page = new() { FitMargin = 40, ClearMargin = 40 };
+    readonly CanvasGroup _page = Skin.Layer();
 
     public override void _Ready()
     {

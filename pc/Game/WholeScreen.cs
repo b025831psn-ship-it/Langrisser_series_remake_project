@@ -11,7 +11,8 @@ public partial class WholeScreen : ColorRect
     protected const int Dot = 4, Tile = Letters.Dots * Dot, Across = 40, Down = 28, LargeText = 16 * Dot, SmallText = 8 * Dot;
 
     /// <summary>Everything is placed on this, in pixels from the picture's corner.</summary>
-    protected Control Page { get; } = new() { Size = new Vector2(Across, Down) * Tile, MouseFilter = MouseFilterEnum.Ignore };
+    protected Control Page { get; } = new() { Theme = Skin.Theme, Size = new Vector2(Across, Down) * Tile, MouseFilter = MouseFilterEnum.Ignore };
+    readonly CanvasGroup _layer = Skin.Layer();
     readonly TextureRect _picture = new()
     {
         Size = new Vector2(Across, Down) * Tile, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = MouseFilterEnum.Ignore,
@@ -35,7 +36,8 @@ public partial class WholeScreen : ColorRect
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(_picture);
-        AddChild(Page);
+        AddChild(_layer);
+        _layer.AddChild(Page);
         _picture.Position = Page.Position = ((GetViewportRect().Size - Page.Size) / 2).Round();
         _dark.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(_dark);
@@ -67,7 +69,7 @@ public partial class WholeScreen : ColorRect
 
     protected PanelContainer Window(int column, int row, int across, int down)
     {
-        var box = Skin.Panel(WindowColour.Player);
+        var box = Skin.Covering(Skin.Panel(WindowColour.Player));
         (box.Position, box.Size) = (new Vector2(column, row) * Tile, new Vector2(across, down) * Tile);
         Page.AddChild(box);
         return box;

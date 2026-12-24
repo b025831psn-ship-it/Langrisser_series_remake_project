@@ -30,7 +30,7 @@ public static class OrderWindows
     public static async Task<int> Ask(Windows windows, IReadOnlyList<string> lines, int column, int row, int across, int start = 0)
     {
         var menu = new Menu([.. lines.Select(l => new Choice(l))], "", start: start, large: true);
-        windows.AddChild(menu);
+        windows.Layer.AddChild(Skin.Covering(menu));
         Place(menu, column, row, across, 3 * lines.Count + 1);
         menu.Center();
         Sounds.Effect(Sounds.Opened);
@@ -40,15 +40,15 @@ public static class OrderWindows
     }
 
     /// <summary>"Yes" and "no" beside what somebody says (0x0603D134); 0 is yes.</summary>
-    /// <param name="at">Its upper left corner; without it the original's place in a battle.</param>
-    public static async Task<int> AskYesNo(Windows windows, Texts texts, Vector2? at = null)
+    /// <param name="at">Its upper left corner; without it four tiles above the talk, whose edge it hides, near its right end.</param>
+    public static async Task<int> AskYesNo(Windows windows, Texts texts, TalkWindow talk, Vector2? at = null)
     {
         string yes = texts.System(2), no = texts.System(3);
         var menu = new Menu([new(yes), new(no)], "", mayCancel: false, large: true, tight: true);
-        windows.AddChild(menu);
+        talk.Layer.AddChild(Skin.Covering(menu));
         Place(menu, 27, 9, 9, 6);
         menu.Indent();
-        menu.Position = at ?? menu.Position;
+        menu.Position = at ?? talk.Corner + new Vector2(27 - 4, 9 - 13) * Tile;
         Sounds.Effect(Sounds.Opened);
         int answer = await windows.AnswerOf(menu, "");
         menu.QueueFree();
@@ -60,7 +60,7 @@ public static class OrderWindows
     {
         var menu = new Menu([.. lines.Select(l => new Choice(l))], "", mayCancel: false, large: true);
         windows.AddChild(menu);
-        Place(menu, 3, 28, 34, 3 * lines.Count + 1);
+        Place(menu, 4, 28, 33, 3 * lines.Count + 1);
         menu.Position = at ?? menu.Position;
         menu.Indent();
         Sounds.Effect(Sounds.Opened);
@@ -69,14 +69,25 @@ public static class OrderWindows
         return answer;
     }
 
+    /// <summary>A line of text for a window so many tiles wide, a little away from its left edge like all others (<see cref="Sheet.Margin"/>).</summary>
+    public static MarginContainer Line(string text, int across, int tile = Tile)
+    {
+        var label = Skin.Label(text, null, Skin.Fitting(text, (across - 2) * tile, LargeText));
+        label.VerticalAlignment = VerticalAlignment.Center;
+        float wide = Skin.Font.GetStringSize(text, fontSize: label.GetThemeFontSize("font_size")).X / tile;
+        var room = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        room.AddThemeConstantOverride("margin_left",
+            (int)(Mathf.Clamp((across - wide) / 2, 1, Sheet.Margin) * tile - Skin.Window(WindowColour.Player).ContentMarginLeft));
+        room.AddChild(label);
+        return room;
+    }
+
     /// <summary>A line of text at a place of the original's screen that waits for a button.</summary>
     public static async Task Tell(Windows windows, string text, int column, int row, int across)
     {
-        var box = Skin.Panel(WindowColour.Player);
-        var label = Skin.Label(text, null, Skin.Fitting(text, (across - 2) * Tile, LargeText));
-        label.VerticalAlignment = VerticalAlignment.Center;
-        box.AddChild(label);
-        windows.AddChild(box);
+        var box = Skin.Covering(Skin.Panel(WindowColour.Player));
+        box.AddChild(Line(text, across));
+        windows.Layer.AddChild(box);
         Place(box, column, row, across, 4);
         Sounds.Effect(Sounds.Opened);
         var reader = new Reader { AlsoCancel = true };
@@ -91,12 +102,9 @@ public static class OrderWindows
     public static async Task<bool> Say(Windows windows, string text, WindowColour colour, int column, int across)
     {
         const int row = 17, down = 4;
-        var box = Skin.Panel(colour);
-        var label = Skin.Label(text, null, Skin.Fitting(text, (across - 2) * Tile, LargeText));
-        label.HorizontalAlignment = HorizontalAlignment.Center;
-        label.VerticalAlignment = VerticalAlignment.Center;
-        box.AddChild(label);
-        windows.AddChild(box);
+        var box = Skin.Covering(Skin.Panel(colour));
+        box.AddChild(Line(text, across));
+        windows.Layer.AddChild(box);
         Place(box, column, row, across, down);
         Sounds.Effect(Sounds.Opened);
         var reader = new Reader { AlsoCancel = true };
@@ -126,7 +134,7 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
     /// <summary>The three names begin close under the frame and end where the face does, clear of the values too.</summary>
     const int NamesTop = 28, NamesStep = 68;
     readonly Texture2D _cells = Assets.Texture("screen/cells.png");
-    readonly PanelContainer _box = Skin.Panel(MapScene.SideOf(unit));
+    readonly PanelContainer _box = Skin.Covering(Skin.Panel(MapScene.SideOf(unit)));
     readonly Control _signs = new() { MouseFilter = MouseFilterEnum.Ignore };
 
     public override void _Ready()

@@ -34,9 +34,7 @@ public partial class Hud(MapScene scene, Texts texts, Func<Vector2, Vector2> poi
     public async Task Notice(string text, Func<Task> meanwhile)
     {
         var box = Skin.Panel(WindowColour.Player);
-        var label = Skin.Label(text, null, Skin.Fitting(text, 10 * OrderWindows.Tile, OrderWindows.LargeText));
-        (label.HorizontalAlignment, label.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
-        box.AddChild(label);
+        box.AddChild(OrderWindows.Line(text, 12));
         AddChild(box);
         OrderWindows.Place(box, 14, 6, 12, 4);
         await meanwhile();

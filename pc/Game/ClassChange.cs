@@ -11,14 +11,16 @@ public partial class ClassChange(Battle battle, AskClass question, Figures figur
 {
     public ClassChange() : this(null!, null!, null!, null!) { }
 
-    const int CanChange = 61, Title = 62, Troops = 64, NewSpells = 65;
+    const int CanChange = 61, Title = 62, Troops = 64;
+    /// <summary>Text 65, but short enough for the large letters of the original.</summary>
+    const string NewSpells = "익힐 마법·소환";
 
     Unit Who => question.Unit;
     int ClassOf(int row) => question.Classes[row];
 
     public async Task Notice()
     {
-        var notice = Open(7, 9, 26, 4, s => s.Line(texts.System(CanChange), 1));
+        var notice = Open(8, 9, 24, 4, s => s.Line(texts.System(CanChange), 1));
         await Button();
         notice.QueueFree();
     }
@@ -117,7 +119,7 @@ public partial class ClassChange(Battle battle, AskClass question, Figures figur
         }
 
         s.Write(texts.System(Troops), 2, 7);
-        s.Write(texts.System(NewSpells), 21, 7, Skin.Fitting(texts.System(NewSpells), 16 * s.Side, s.Large));
+        s.Write(NewSpells, 21, 7);
         int more = (sbyte)t.Class(cls, 12);
         s.Sign(more < 0 ? Letters.Minus : Letters.Plus, 10, 8);
         s.Sign(Letters.Digits + Math.Abs(more), 11, 8);

@@ -124,10 +124,7 @@ public partial class SettlementScreen(Battle battle, Settlement settlement, Figu
     {
         const int blink = 0x3C;
         var box = Window(10, EnemiesTop, 20, 4);
-        var label = Skin.Label("버튼을 눌러 주십시오", null, LargeText);
-        label.HorizontalAlignment = HorizontalAlignment.Center;
-        label.VerticalAlignment = VerticalAlignment.Center;
-        box.AddChild(label);
+        box.AddChild(OrderWindows.Line("버튼을 눌러 주십시오", 20, Tile));
         var reader = new Reader { AlsoCancel = true };
         AddChild(reader);
         for (double t = 0; !reader.Done.IsCompleted; t += GetProcessDeltaTime())
