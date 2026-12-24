@@ -128,6 +128,7 @@ def screen(files, out):
     large.save(f"{folder}/large_letters.png")
     save_letters(game, entries, common).save(f"{folder}/save_letters.png")
     changed_tiles(game, out)
+    staff(game, out)
     return "letters, status bar, cursor, pictures over the map"
 
 
@@ -135,6 +136,16 @@ def screen(files, out):
 CHANGED_TILES = [(6, 0, 6, 8, 2, 5, 0x9C), (6, 0, 6, 8, 11, 3, 0xE0), (6, 0, 6, 8, 12, 3, 0xE1),        # a door opens, a statue goes blind
                  (11, 0, 9, 13, 15, 4, 0xD0), (11, 0, 9, 13, 16, 4, 0xD1),                                # the sword leaves its altar
                  (17, 0, 16, 21, 8, 12, 0xFD), (5, 0, 5, 6, 8, 8, 0x80)]      # an open coffin, fire
+
+
+def staff(game, out):
+    """0x06013678: the names of the staff, three entries of BG.DAT one below the other, 128 dots wide."""
+    entries = lg.archive(game.file("BG.DAT"))[68:71]
+    colours = [tuple((v >> s & 31) * 255 // 31 for s in (0, 5, 10)) for v in struct.unpack(">16H", entries[-1][:32])]
+    dots = [d for e in entries for b in e[32:32 + 0x20000] for d in (b >> 4, b & 15)]
+    image = Image.new("RGBA", (128, len(dots) // 128))
+    image.putdata([colours[d] + (255,) if d else (0, 0, 0, 0) for d in dots])
+    image.save(f"{out}/screen/staff.png")
 
 
 def changed_tiles(game, out):
@@ -240,7 +251,8 @@ def art(files, out, source):
         shutil.copyfile(path, f"{out}/text/scenario{os.path.basename(path).split('_')[0]}.csv")
     shutil.copyfile(f"{source}/other-art/pictures/{TITLE_PICTURE}.png", f"{out}/title.png")
     os.makedirs(f"{out}/backdrops", exist_ok=True)
-    for name in ("00", "01", "02", "03", "04", "05", "13", "worldmap"):                  # behind the saved games and the settlement
+    # behind the saved games and the settlement, the last pages, "the end" and the portraits beside the staff
+    for name in ("00", "01", "02", "03", "04", "05", "13", "worldmap", "06", "07", "08", "09", *map(str, range(36, 68))):
         shutil.copyfile(f"{source}/other-art/pictures/{name}.png", f"{out}/backdrops/{name}.png")
     names = portrait_names(files, f"{source}/{dots}/png")
     with open(f"{out}/portraits/scenarios.json", "w") as f:

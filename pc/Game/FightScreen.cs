@@ -100,6 +100,24 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         Visible = false;
     }
 
+    /// <summary>0x06043920, the epilogue: somebody alone in his place, with nothing in the panel. <see cref="StepOn"/> moves him.</summary>
+    public void Stand(Fight fight, Member who)
+    {
+        EmptyPanel();
+        (_fight, _members, _demo, Visible) = (fight, [who, who], true, true);
+        _playing.Clear();
+        _black.Color = Colors.Transparent;
+        (_left, _right) = (Background(fight.Stage.LeftBackground), Background(fight.Stage.RightBackground));
+        Advance();
+        QueueRedraw();
+    }
+
+    public Task StepOn()
+    {
+        _fight!.Step();
+        return Step();
+    }
+
     static Texture2D Background(int n) => Assets.Texture($"terrain/{n:D2}.png");
 
     async Task Dark(bool on)
@@ -175,6 +193,11 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
 
     // ------------------------------------------------------------ the picture
 
+    /// <summary>So many dots of the scene's upper end are not seen, to have a higher panel below.</summary>
+    public float CutOff { get; init; }
+
+    public Rect2 PanelBox => new(0, (StageHeight - CutOff) * Dot, Size.X, Size.Y - (StageHeight - CutOff) * Dot);
+
     float Dot => Math.Min(Size.X / Stage.Width, Size.Y * .7556f / StageHeight);
 
     public override void _Draw()
@@ -183,7 +206,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
             return;
         DrawRect(new Rect2(Vector2.Zero, Size), Colors.Black);
         float beside = (Size.X - Stage.Width * Dot) / 2;
-        DrawSetTransform(new Vector2(beside, 0));
+        DrawSetTransform(new Vector2(beside, -CutOff * Dot));
         DrawStage(fight.Stage);
         var things = fight.Soldiers.Where(s => s.OnStage && _playing.ContainsKey(s)).Select(s => (s.Z, (Action)(() => DrawSoldier(s))))
             .Concat(fight.Effects.Where(e => e.Drawn).Select(e => (e.Z, (Action)(() => DrawEffect(e)))));
@@ -194,7 +217,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         DrawSetTransform(Vector2.Zero);
         DrawRect(new Rect2(0, 0, beside, Size.Y), Colors.Black);
         DrawRect(new Rect2(Size.X - beside, 0, beside, Size.Y), Colors.Black);
-        DrawRect(new Rect2(0, StageHeight * Dot, Size.X, Size.Y), new Color(.01f, .01f, .06f));
+        DrawRect(PanelBox, new Color(.01f, .01f, .06f));
     }
 
     void DrawStage(Stage stage)
@@ -347,11 +370,9 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     {
         foreach (var child in _panel.GetChildren())
             child.QueueFree();
-        float top = StageHeight * Dot;
         var box = Skin.Panel(WindowColour.Player);
         _panel.AddChild(box);
-        box.Position = new Vector2(0, top);
-        box.Size = new Vector2(Size.X, Size.Y - top);
+        (box.Position, box.Size) = (PanelBox.Position, PanelBox.Size);
         return box;
     }
 

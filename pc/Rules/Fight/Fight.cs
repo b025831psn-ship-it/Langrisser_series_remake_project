@@ -32,6 +32,8 @@ public sealed partial class Fight
 {
     public const int EffectSlots = 80, DefaultStepLimit = 20000;
     const int SoldiersPerSide = 10;
+    /// <summary>Place of the defending commander among the <see cref="Soldiers"/>.</summary>
+    public const int FirstOfDefender = SoldiersPerSide;
 
     readonly Effect?[] _effects = new Effect?[EffectSlots];
     readonly Rng _rng;

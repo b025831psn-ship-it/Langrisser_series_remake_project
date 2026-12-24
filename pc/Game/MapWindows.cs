@@ -27,6 +27,12 @@ public abstract partial class MapWindows : Control
         return sheet;
     }
 
+    protected void CloseAll()
+    {
+        foreach (var window in _page.GetChildren())
+            window.QueueFree();
+    }
+
     protected async Task Button()
     {
         var reader = new Reader { AlsoCancel = true };
