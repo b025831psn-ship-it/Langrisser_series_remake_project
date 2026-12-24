@@ -46,7 +46,7 @@ public partial class Director(Theatre stage) : Node
 
     Battle Battle => stage.Scene.Battle;
     MapScene Scene => stage.Scene;
-    Texts Texts => stage.Texts;
+    internal Texts Texts => stage.Texts;
 
     public async Task Play(IEnumerable<Show> shows)
     {

@@ -268,16 +268,13 @@ public partial class StageView : Node3D, IMapView
     // ------------------------------------------------------------ trees
 
     readonly Dictionary<Vector2I, MeshInstance3D> _trees = [];
-    ShaderMaterial _tree = null!, _seeThrough = null!;
+    ShaderMaterial _tree = null!;
 
-    /// <summary>Each tree is a shape of its own (four corners in the stage's list), so that it can fade in front of a figure.</summary>
+    /// <summary>Each tree is a shape of its own (four corners in the stage's list), so that it can go when its cell changes.</summary>
     void AddTrees(float[] corners, float[] pictures)
     {
         _tree = Surface("tree");
         _tree.SetShaderParameter("sway", .05f);
-        _seeThrough = (ShaderMaterial)_tree.Duplicate();
-        _seeThrough.Shader = Look("surface_faded");
-        _surfaces.Add(_seeThrough);
         var picture = Image.LoadFromFile(Assets.File($"{Folder}/tree.webp"));
         var shapes = new Dictionary<Rect2, ArrayMesh>();
         foreach (var (t, u) in corners.Chunk(4 * 3).Zip(pictures.Chunk(4 * 2)))
@@ -296,14 +293,6 @@ public partial class StageView : Node3D, IMapView
             _trees[new Vector2I(Mathf.FloorToInt(tree.Position.X), Mathf.FloorToInt(z - Mathf.Max(bottom, 0)))] = tree;
             _ground.AddChild(tree);
         }
-    }
-
-    /// <summary>A tree covers its own cell and most of the one behind it.</summary>
-    void FadeTrees()
-    {
-        var taken = _scene.Visible.Select(m => (Vector2I)_scene.PlaceOf(m).Round()).Concat(_scene.Flags.Select(c => new Vector2I(c.X, c.Y))).ToHashSet();
-        foreach (var (cell, tree) in _trees)
-            tree.MaterialOverride = taken.Contains(cell) || taken.Contains(cell + Vector2I.Up) ? _seeThrough : _tree;
     }
 
     /// <summary>A picture of the stage and how high its paint stands, which the light then catches.</summary>
@@ -421,7 +410,6 @@ public partial class StageView : Node3D, IMapView
         const float cellsPerDot = FigureSize / 24;
         (_camera.HOffset, _camera.VOffset) = (_scene.Shake.X * cellsPerDot, -_scene.Shake.Y * cellsPerDot);
         PaintFlags();
-        FadeTrees();
         PaintLayers();
     }
 

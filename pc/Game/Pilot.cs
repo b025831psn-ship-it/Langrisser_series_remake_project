@@ -11,6 +11,12 @@ public sealed class Pilot(TurnFlow flow, Random random, bool explores)
     const int Hostile = 12, Friendly = 3, LastTurnOfExploring = 14;
 
     readonly Battle _battle = flow.Battle;
+
+    /// <summary>Every enemy falls at the first blow and nobody of the own side stays hurt: for scenarios with little time.</summary>
+    public bool Overwhelms { get; init; }
+    /// <summary>The enemy who must not fall (his number), or 0. Nobody casts spells then, for they hit whoever stands there.</summary>
+    public int Spares { get; init; }
+
     readonly Dictionary<Unit, Cell?> _places = [];
     readonly HashSet<int> _visited = [];
 
@@ -55,10 +61,13 @@ public sealed class Pilot(TurnFlow flow, Random random, bool explores)
     public void Strengthen()
     {
         foreach (var u in _battle.Units.Where(u => u[0].Exists))
-            if ((u.Side & Friendly) != 0)
-                (u.At, u.Df) = (99, 99);
-            else
-                (u.At, u.Df) = (u.At / 2, u.Df / 2);
+        {
+            bool ours = (u.Side & Friendly) != 0;
+            (u.At, u.Df) = ours ? (99, 99) : (u.At / 2, u.Df / 2);
+            if (Overwhelms && u.Id != Spares)
+                foreach (var m in u.All.Where(m => m.Exists))
+                    m.Hp = ours ? 10 : 1;
+        }
     }
 
     static Cell Of(Member m) => new(m.X, m.Y);
@@ -91,11 +100,13 @@ public sealed class Pilot(TurnFlow flow, Random random, bool explores)
             await director.Play(flow.Summon(m.Unit, monsters[random.Next(monsters.Count)]));
             return;
         }
-        if ((m.IsCommander || m.Index == Unit.Monster) && random.Next(2) == 0 && await Magic(director, m))
+        if (Spares == 0 && (m.IsCommander || m.Index == Unit.Monster) && random.Next(2) == 0 && await Magic(director, m))
             return;
         var cells = Movement.Range(_battle, m).Cells.ToList();
-        var hits = cells.SelectMany(c => Combat.Targets(_battle, m, c).Select(t => (Cell: c, Target: t))).DistinctBy(h => h.Target).ToList();
+        var hits = cells.SelectMany(c => Combat.Targets(_battle, m, c).Select(t => (Cell: c, Target: t))).DistinctBy(h => h.Target).Where(h => Spares == 0 || h.Target.Unit.Id != Spares).ToList();
         var goal = Goal(m);
+        if (Spares > 0 && m.IsCommander && _battle.Units.FirstOrDefault(u => u.Id == Spares && u.OnMap) is { } met)
+            (goal, hits) = (Of(met[0]), []);        // to meet somebody may be what the scenario asks for
         bool wanders = _places.GetValueOrDefault(m.Unit) != null && m.IsCommander;
         if (hits.Count > 0 && !wanders)
         {
@@ -104,7 +115,16 @@ public sealed class Pilot(TurnFlow flow, Random random, bool explores)
             await director.Play(flow.Attack(m, hit.Target));
             return;
         }
-        if (goal is { } to)
+        if (goal is { } aim && Overwhelms && m.IsCommander)
+        {
+            // not in the rules: at once to the nearest place where he can stand, for ways can be long and full
+            int type = _battle.TroopType(m);
+            var free = AllCells.Where(c => Movement.Playable(_battle, c) && _battle.Tables.MoveCost(type, _battle.Ground.TerrainAt(c)) > 0
+                && !_battle.Units.SelectMany(u => u.All).Any(o => o != m && o.Exists && o.Unit.OnMap && Of(o) == c)).ToList();
+            if (free.Count > 0)
+                TurnFlow.Put(m, free.MinBy(c => c.Distance(aim)));
+        }
+        else if (goal is { } to)
         {
             var far = Distances(m, to);
             await Go(director, m, cells.MinBy(c => far.GetValueOrDefault(c, 9999) * 100 + c.Distance(to)));
@@ -150,7 +170,10 @@ public sealed class Pilot(TurnFlow flow, Random random, bool explores)
     /// <summary>A place where something happens, or the next enemy.</summary>
     Cell? Goal(Member m)
     {
-        if (explores && m.IsCommander && _battle.Save.Turn <= LastTurnOfExploring)
+        var others = _battle.Units.Where(e => e.OnMap && (e.Side & Hostile) != 0 && (e.Id != Spares || Spares == 0) && _battle.Ground.Inside(Of(e[0]))).Select(e => Of(e[0])).ToList();
+        if (others.Count == 0)
+            _visited.Clear();           // something is still to be done somewhere, perhaps by somebody else than before
+        if (m.IsCommander && (explores && _battle.Save.Turn <= LastTurnOfExploring || others.Count == 0))
         {
             if (!_places.TryGetValue(m.Unit, out var place) || place == Of(m))
                 _places[m.Unit] = place = SomePlace(m);
@@ -159,7 +182,6 @@ public sealed class Pilot(TurnFlow flow, Random random, bool explores)
         }
         else
             _places[m.Unit] = null;
-        var others = _battle.Units.Where(e => e.OnMap && (e.Side & Hostile) != 0 && _battle.Ground.Inside(Of(e[0]))).Select(e => Of(e[0])).ToList();
         return others.Count == 0 ? null : others.MinBy(c => c.Distance(Of(m)));
     }
 
@@ -167,7 +189,8 @@ public sealed class Pilot(TurnFlow flow, Random random, bool explores)
     Cell? SomePlace(Member m)
     {
         var areas = flow.Events.Scenario.Events.Conditions.Select((c, i) => (c, i)).Where(x => x.c.Table == ConditionTable.Place && !_visited.Contains(x.i))
-            .Select(x => (x.i, V: x.c.Values)).Where(x => x.V[6] >= x.V[4] && x.V[7] >= x.V[5]).OrderBy(x => (x.V[6] - x.V[4] + 1) * (x.V[7] - x.V[5] + 1));
+            .Select(x => (x.i, V: x.c.Values)).Where(x => x.V[6] >= x.V[4] && x.V[7] >= x.V[5])
+            .OrderBy(x => (x.V[6] - x.V[4] + 1) * (x.V[7] - x.V[5] + 1) * (_visited.Count == 0 ? random.NextDouble() : 1));
         foreach (var (i, v) in areas)           // flag, who, partner, distance, x1, y1, x2, y2
         {
             var c = new Cell(random.Next(v[4], v[6] + 1), random.Next(v[5], v[7] + 1));

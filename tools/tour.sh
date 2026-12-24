@@ -2,6 +2,8 @@
 # Plays scenarios on the screen without a person and takes pictures (pc/Game/Tour.cs):
 #   tools/tour.sh OUTPUT "SCENARIOS" ["SEEDS"] [PARALLEL]      e.g. tools/tour.sh ~/tour "$(seq 2 31)" "1 2" 4
 # Needs `dotnet build pc/Game`, pc/data, xvfb-run, Python with Pillow; GODOT names the engine's program (4.8 with .NET).
+# TOUR_MORE=--strong lets every enemy fall at the first blow: for scenarios that are lost when time runs out;
+# with --spare NAME nobody attacks that enemy (리아나 in 44 and 59).
 # For each game: OUTPUT/sNN_S/log.txt, the single pictures, and sheets of nine with their labels (sheet*.jpg).
 # Afterwards one line for each game; "!" means an exception, a hang or a game without an end.
 set -u
