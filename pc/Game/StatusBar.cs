@@ -5,13 +5,14 @@ namespace Langrisser.Game;
 
 /// <summary>
 /// The bar along the bottom of the map: the ground under the cursor and who stands there, else scenario and turn
-/// (0x0601D840, 0x0601DED0). The original's 40 x 5 tiles, each dot as large as those of the window frames.
+/// (0x0601D840, 0x0601DED0). Five tiles high, as large a part of the screen as in the original; 10 more tiles than its 40 make
+/// it as wide as the wide screen.
 /// </summary>
 public partial class StatusBar(MapScene scene, Texts texts) : Control
 {
     public StatusBar() : this(null!, null!) { }
 
-    const int Dot = 5, Tile = Letters.Dots * Dot, TextSize = 32, Across = 40, Down = 5;
+    const int Dot = 4, Tile = Letters.Dots * Dot, TextSize = 32, Across = 50, Down = 5;
     public const int Height = Down * Tile;
     /// <summary>Letters stand one tile inside the frame.</summary>
     const int Inside = 1;
@@ -59,7 +60,7 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
     {
         const float dark = .3f;             // measured: the map shows through with seven tenths
         DrawRect(new Rect2(Tile / 2, Tile / 2, Size.X - Tile, Size.Y - Tile), new Color(0, 0, 0, dark));
-        DrawTextureRect(_frame, new Rect2(Vector2.Zero, Size), false);
+        DrawFrame();
         var here = scene.PlacingOn.Contains(_cell) ? null : scene.SeenAt(_cell);
         // the signs of spells stand above the ground's picture and need the room
         _rise = here != null && Signs(here).Any(s => s.Shown) ? 0 : Middle;
@@ -76,6 +77,18 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
         _rise = 0;                          // a single line is in the middle as it is
         Number(ground, 4, 1, percent: true);
         ShowScenario();
+    }
+
+    /// <summary>The original's frame, in tiles; plain ones are repeated on both sides of the ornaments.</summary>
+    void DrawFrame()
+    {
+        const int plainLeft = 4, plainRight = 35;
+        (int From, int Count, int Times)[] parts = [(0, plainLeft, 1), (plainLeft, 1, 4), (plainLeft + 1, 6, 1), (11, 1, 3), (12, 16, 1), (28, 1, 3), (29, 6, 1), (plainRight, 1, 4), (plainRight + 1, 4, 1)];
+        int x = 0;
+        foreach (var (from, count, times) in parts)
+            for (int i = 0; i < times; i++, x += count)
+                DrawTextureRectRegion(_frame, new Rect2(x * Tile, 0, count * Tile, Height),
+                    new Rect2(from * Letters.Dots, 0, count * Letters.Dots, Down * Letters.Dots));
     }
 
     /// <summary>What spells do to somebody, and where the sign for it stands.</summary>
@@ -118,7 +131,7 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
         var u = m.Unit;
         Number(scene.Battle.Tables.TerrainDefence(scene.Battle.TroopType(m), terrain) - ground, 3, 2, percent: true, sign: true);
         _rise = Middle;
-        DrawTextureRect(scene.Figures.Icon(m, Facing.Right), new Rect2(9 * Tile, Tile, 3 * Tile, 3 * Tile), false);
+        DrawTextureRect(scene.Figures.Icon(m, Facing.Right), new Rect2(new Vector2(At(8, 0).X - Tile, Tile), Vector2.One * 3 * Tile), false);
         // the bar of experience is on the line of the names here: a long name begins further to the left instead of under it
         float gauge = 0x1F - scene.Battle.Tables.ExpNeeded(m.Class);
         float Length(string t) => (Skin.Font.GetStringSize(t, fontSize: TextSize).X + Dot) / Tile;
@@ -163,7 +176,9 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
         }
     }
 
-    Vector2 At(float x, int y) => new((x + Inside) * Tile, (y + Inside) * Tile - _rise);
+    /// <summary>The additional tiles lie between ground, figure with its values, and things.</summary>
+    static int Moved(float x) => x < 8 ? 1 : 5;
+    Vector2 At(float x, int y) => new((x + Inside + Moved(x)) * Tile, (y + Inside) * Tile - _rise);
 
     void Sign(int tile, int x, int y, Letters.Ink ink = Letters.Ink.Green) => Letters.Draw(this, tile, At(x, y), Tile, ink);
 
@@ -192,7 +207,7 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
     void Item(int item, int x)
     {
         if (item != 0)
-            DrawTextureRect(Picture(Sheet.PictureOf(item)), new Rect2(At(x, 1), 2 * Tile, 2 * Tile), false);
+            DrawTextureRect(Picture(Sheet.PictureOf(item)), new Rect2(At(x + 4, 1), 2 * Tile, 2 * Tile), false);
     }
 
     Texture2D Picture(string file) => _pictures.TryGetValue(file, out var p) ? p : _pictures[file] = Assets.Texture(file);
