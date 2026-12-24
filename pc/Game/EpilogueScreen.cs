@@ -8,16 +8,23 @@ public static class LastPages
 {
     /// <summary>Returns when somebody presses a button at the very last picture; the original stays there for ever.</summary>
     /// <param name="ending">The "next scenario" of the last one, 80 to 94.</param>
-    public static async Task Show(Control over, GameTables tables, SaveData save, int ending)
+    /// <param name="skipped">For checks: so many of the three parts are left out.</param>
+    public static async Task Show(Control over, GameTables tables, SaveData save, int ending, int skipped = 0)
     {
-        var told = new EpilogueScreen(tables, save, ending);
-        over.AddChild(told);
-        await told.Run();
-        told.QueueFree();
-        var staff = new StaffRoll();
-        over.AddChild(staff);
-        await staff.Run();
-        staff.QueueFree();
+        if (skipped < 1)
+        {
+            var told = new EpilogueScreen(tables, save, ending);
+            over.AddChild(told);
+            await told.Run();
+            told.QueueFree();
+        }
+        if (skipped < 2)
+        {
+            var staff = new StaffRoll();
+            over.AddChild(staff);
+            await staff.Run();
+            staff.QueueFree();
+        }
         var end = new TheEnd(ending);
         over.AddChild(end);
         await end.Run();
@@ -34,7 +41,7 @@ public partial class EpilogueScreen(GameTables tables, SaveData save, int ending
     const int TextsOf = 102;
     const int Music = 27, Kills = 10, Defeats = 11, Dot = Side / Letters.Dots;
     const int BeforePose = 0x16, AfterPage = 0x78 + 2, PicturesPerLetter = 4;
-    const float FaceColumn = 4, FaceFoot = 16;
+    const float FaceColumn = 8, FaceFoot = 16;
 
     readonly Texts _texts = new(tables, TextsOf);
     readonly FightScreen _scene = new(tables, new Figures(tables), new Texts(tables, TextsOf)) { CutOff = OrderWindows.RowsAbove * Letters.Dots };
@@ -42,16 +49,8 @@ public partial class EpilogueScreen(GameTables tables, SaveData save, int ending
     readonly Label _told = Skin.Label("", null, OrderWindows.LargeText);
     readonly ColorRect _dark = new() { Color = Colors.Black, MouseFilter = MouseFilterEnum.Ignore };
 
-    /// <summary>0x06072FD4: the scene that was shown before; its people's faces are the ones to be seen.</summary>
-    int LastScene
-    {
-        get
-        {
-            const int scenes = 0x06072FD4, first = 100, without = 107, instead = 102;
-            int scene = first + tables.U8(scenes + ending);
-            return scene == without ? instead : scene;
-        }
-    }
+    /// <summary>The faces are those of the scene that was shown before; an ending without one takes them from the texts' scenario.</summary>
+    int LastScene => ScenarioEnd.EndingScene(tables, ending) ?? TextsOf;
 
     public override void _Ready()
     {

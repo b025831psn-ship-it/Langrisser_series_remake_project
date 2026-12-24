@@ -20,20 +20,21 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
     /// <summary>False: back to the title.</summary>
     public async Task<bool> Run()
     {
-        // 0x0603A47C: a hero may stand nowhere yet if the player is to place them
-        _party = [.. Battle.Units.Where(u => u.Side == 1 && SaveData.IsHero(u.Id) && u[0].Exists)];
+        // 0x0603A47C: a hero may stand nowhere yet if the player is to place them; others of the scenario's own have their places
+        _party = [.. Battle.Units.Take(file.Party.Count).Where(u => u.Side == 1 && SaveData.IsHero(u.Id) && u[0].Exists)];
         if (!file.CellsAreFixed)
             _party.ForEach(u => ScenarioStart.TakeAway(Battle, u));
         if (Windows.Automatic != null)
         {
             foreach (var u in _party)
             {
-                while (Trade.Hire(Battle, u, Trade.Hirable(Battle, u)[0])) { }
+                while (Trade.Hirable(Battle, u) is [var kind, ..] && Trade.Hire(Battle, u, kind)) { }
                 ScenarioStart.PlaceAt(Battle, u, file.StartCells[file.Party.ToList().IndexOf(u.Id)]);
                 Deploy(u);
             }
             return true;
         }
+        stage.Scene.PlacingOn = file.CellsAreFixed ? [] : file.StartCells;
         Bag.ReturnFromAbsent(Battle.Save, [.. _party.Select(u => u.Id)]);
         stage.Scene.MenuOpen = true;
         stage.View().Focus(new Vector2(file.StartCells[0].X + .5f, file.StartCells[0].Y + .5f));
@@ -66,6 +67,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             {
                 Shut();
                 await Leave();
+                stage.Scene.PlacingOn = [];
                 return true;
             }
             await SwingOver(work);

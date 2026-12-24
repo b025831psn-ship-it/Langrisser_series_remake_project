@@ -10,6 +10,7 @@ namespace Langrisser.Game;
 /// open (the same up to the opening scene), story (up to the world map before the scenario), prepare (up to the preparation; with `--scenario N` that of another scenario), cell x,y (as if that cell were clicked), over x,y (mouse over that cell), line n (of the open menu),
 /// units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot),
 /// spell n,a,b (only the pictures of spell n, cast by member a at where member b stands; with a fourth number every picture is kept), strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
+/// movie n (as the story shows it), finale n (what follows the last chapter with ending n, 80 to 94; with a second number the story flag 3E, 3F or 56 to set, in decimal),
 /// play NAME (one of the records of <see cref="RecordsOf"/>, while the script goes on), event HEX (commands of the original's event language, docs/FORMATS.md), ending (settlement and what follows),
 /// auto SEED FOLDER [strong] [quick] (plays the scenario to its end and takes pictures; strong: with heroes who win; quick: without fight scenes), wait seconds, shot file, quit.
 /// </summary>
@@ -37,7 +38,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" or "last" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" or "movie" or "finale" or "last" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -97,7 +98,9 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "play": PlayRecords(rest); break;
                 case "event": PlayCommands(rest); break;
                 case "ending": ShowEnding(); break;
-                case "last": ShowLastPages((int)n[0]); break;
+                case "last": ShowLastPages((int)n[0], n.Length > 1 ? (int)n[1] : 0); break;
+                case "movie": ShowMovie((int)n[0]); break;
+                case "finale": ShowFinale((int)n[0], [.. n.Skip(1).Select(f => (int)f)]); break;
                 case "magic": await Magic(rest); break;
                 case "view": game.SwitchView(); break;
                 case "clock": GD.Print($"clock {rest}: picture {Engine.GetProcessFrames()}, {_watch.Elapsed.TotalSeconds:0.0} s"); break;
@@ -206,11 +209,11 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         };
     }
 
-    async void ShowLastPages(int ending)
+    /// <summary>Over whatever is there, the title too: the way through a battle would take long.</summary>
+    async void ShowLastPages(int ending, int skipped)
     {
-        await Settle();
-        var battle = game.Flow!.Battle;
-        await LastPages.Show(game.Theatre!.Windows, battle.Tables, battle.Save, ending);
+        var tables = GameTables.Load(Assets.Original);
+        await LastPages.Show(game.Screen, tables, ScenarioStart.NewGame(tables), ending, skipped);
         GD.Print("last pages over");
     }
 
@@ -235,6 +238,26 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         foreach (var m in flow.Battle.Units[10].All.Where(m => m.Alive))
             (m.Hp, m.State) = (0, m.State | MemberState.Fallen);
         await game.ShowEnding();
+    }
+
+    async void ShowMovie(int number)
+    {
+        double from = _watch.Elapsed.TotalSeconds;
+        bool broken = await Movies.Play(game, number);
+        GD.Print($"movie {number} {(broken ? "broken off" : "over")} after {_watch.Elapsed.TotalSeconds - from:0.0} s");
+    }
+
+    async void ShowFinale(int ending, int[] flags)
+    {
+        var save = ScenarioStart.NewGame(GameTables.Load(Assets.Original));
+        foreach (int flag in flags)
+        {
+            var story = save.Story;
+            story[flag] = true;
+        }
+        await Settle();
+        await game.Finale(save, ending);
+        GD.Print($"finale {ending} over; not shown: {string.Join(", ", Director.Missing)}");
     }
 
     async void ShowFight(int attacker, int defender)

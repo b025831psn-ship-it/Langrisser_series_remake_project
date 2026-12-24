@@ -60,7 +60,7 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
         const float dark = .3f;             // measured: the map shows through with seven tenths
         DrawRect(new Rect2(Tile / 2, Tile / 2, Size.X - Tile, Size.Y - Tile), new Color(0, 0, 0, dark));
         DrawTextureRect(_frame, new Rect2(Vector2.Zero, Size), false);
-        var here = scene.Battle.At(_cell);
+        var here = scene.PlacingOn.Contains(_cell) ? null : scene.SeenAt(_cell);
         // the signs of spells stand above the ground's picture and need the room
         _rise = here != null && Signs(here).Any(s => s.Shown) ? 0 : Middle;
         int terrain = scene.Battle.Ground.TerrainAt(_cell);

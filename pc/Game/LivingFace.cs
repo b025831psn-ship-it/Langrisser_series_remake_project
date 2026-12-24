@@ -25,7 +25,7 @@ public partial class LivingFace : TextureRect
         StretchMode = StretchModeEnum.Keep;
     }
 
-    /// <summary>`foot` is the left end of its lower edge.</summary>
+    /// <summary>`foot` is the middle of its lower edge.</summary>
     public void Show(string? picture, Vector2 foot)
     {
         (_picture, _stage, _time) = (picture, 0, 0);
@@ -34,7 +34,7 @@ public partial class LivingFace : TextureRect
             return;
         Paint();
         Size = Texture.GetSize();
-        Position = foot - new Vector2(0, Size.Y);
+        Position = (foot - new Vector2(Size.X / 2, Size.Y)).Round();
     }
 
     public override void _Process(double delta)

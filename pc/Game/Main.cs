@@ -25,6 +25,8 @@ public partial class Main : Node
     PlayerTurn? _turn;
     ScenarioEvents? _events;
     IMapView _view = null!, _stage = null!, _saturn = null!;
+    /// <summary>The view chosen last; it stays through loading and into the battle.</summary>
+    bool _likesSaturn;
     TaskCompletionSource<Act>? _input;
     double _time;
     Vector2? _drag;
@@ -187,7 +189,37 @@ public partial class Main : Node
         }
         var next = await new Ending(_screen, theatre, _texts).Show(events, Playable);
         TakeDown();
+        if (events.Outcome.Kind == EndKind.Cleared && _tables.Chapter(scenario) == GameTables.LastChapter)
+            await Finale(battle.Save, events.Outcome.Next);
         return next;
+    }
+
+    /// <summary>
+    /// 0x06020194 after the last chapter: the scene that belongs to the ending (80 to 94) with its movies, in which everything
+    /// goes on by itself (0x06010828), then what became of everybody. Ending 93 has no scene.
+    /// </summary>
+    internal async Task Finale(SaveData save, int ending)
+    {
+        const double after = 10 / 60.0;
+        TakeDown();
+        if (ScenarioEnd.EndingScene(_tables, ending) is { } scene)
+        {
+            int turn = save.Turn;
+            var file = ScenarioFile.Load(Assets.Original, scene);
+            _texts = new Texts(_tables, scene);
+            var battle = ScenarioStart.Create(_tables, save, file, new Rng(0), Fixes.Decided);
+            save.Turn = turn;                       // the status bar still shows the last one
+            var director = Build(battle, unattended: true);
+            director.FightScenes = true;
+            _theatre!.Scene.HideAll();
+            (_theatre.Curtain.Color, _theatre.Curtain.Visible) = (Colors.Black, true);
+            await director.Play(ScenarioStart.Begin(new ScenarioEvents(battle, file)));
+            await Pace.Seconds(this, after);
+            Sounds.Hush();
+            Sounds.Music(-1);
+            TakeDown();
+        }
+        await LastPages.Show(_screen, _tables, save, ending);
     }
 
     /// <summary>For checks: as if the scenario had just been won.</summary>
@@ -203,9 +235,11 @@ public partial class Main : Node
     internal Func<Director, TurnFlow, Task>? Autopilot { get; set; }
     internal TurnFlow? Flow { get; private set; }
     internal Theatre? Theatre => _theatre;
+    internal Control Screen => _screen;
 
     /// <param name="tiles">The map as it was before events changed it, if they have.</param>
-    Director Build(Battle battle, byte[]? tiles = null)
+    /// <param name="unattended">Nobody has to turn the pages.</param>
+    Director Build(Battle battle, byte[]? tiles = null, bool unattended = false)
     {
         var scene = new MapScene(battle, _figures);
         if (tiles != null)
@@ -217,12 +251,12 @@ public partial class Main : Node
         var saturn = new SaturnView(scene);
         nodes.AddChild(stage);
         nodes.AddChild(saturn);
-        (_stage, _saturn, _view) = (stage, saturn, stage);
-        _saturn.Shown = false;
+        (_stage, _saturn, _view) = (stage, saturn, _likesSaturn ? saturn : stage);
+        (_stage.Shown, _saturn.Shown) = (!_likesSaturn, _likesSaturn);
 
         var overlay = new Overlay(scene, () => _view);
         var hud = new Hud(scene, _texts, c => _view.PointOf(c));
-        var (talk, fights, windows) = (new TalkWindow(), new FightScreen(_tables, _figures, _texts), new Windows());
+        var (talk, fights, windows) = (new TalkWindow { Unattended = unattended }, new FightScreen(_tables, _figures, _texts), new Windows());
         var curtain = new ColorRect { MouseFilter = Control.MouseFilterEnum.Ignore };
         curtain.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         foreach (var part in new Control[] { overlay, hud, talk, fights, curtain, windows })
@@ -304,7 +338,7 @@ public partial class Main : Node
     void Point(Theatre t)
     {
         t.Hud.Visible = t.Overlay.Visible = !t.Fights.Visible;
-        GetViewport().Disable3D = t.Fights.Visible;         // the map is covered, so the graphics card may rest
+        GetViewport().Disable3D = t.Fights.Visible || Movies.Showing;         // the map is covered, so the graphics card may rest
         if (WaitsForInput && _mouseLeads && _mouse.Y < _screen.Size.Y - StatusBar.Height && _view.CellAt(_mouse, figures: false) is { } cell)
             PlayersCursor(t.Scene, cell);
         if (t.Scene.Cursor is not { } at)
@@ -412,7 +446,8 @@ public partial class Main : Node
             return;
         var center = _view.Center;
         _view.Shown = false;
-        _view = _view == _stage ? _saturn : _stage;
+        _likesSaturn = !_likesSaturn;
+        _view = _likesSaturn ? _saturn : _stage;
         _view.Shown = true;
         _view.Focus(center);
     }

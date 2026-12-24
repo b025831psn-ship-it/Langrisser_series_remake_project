@@ -72,6 +72,8 @@ public sealed class MapScene(Battle battle, Figures figures)
     public byte[] Untouched { get; set; } = [.. battle.Ground.Tile];
     /// <summary>0x0601AF20: start cells nobody has been given yet; a flag waves on each.</summary>
     public IReadOnlyList<Cell> Flags { get; set; } = [];
+    /// <summary>While the player places the commanders: the original does not count them as standing there yet (0x0601DED0).</summary>
+    public IReadOnlyList<Cell> PlacingOn { get; set; } = [];
     /// <summary>Pictures of data/screen/flags.png, one every 16 pictures.</summary>
     static readonly int[] Waving = [0, 1, 2, 1];
     public static int FlagPicture => Waving[Time.GetTicksMsec() * 60 / 1000 / 16 % 4];
@@ -101,7 +103,7 @@ public sealed class MapScene(Battle battle, Figures figures)
     /// <summary>A spell is seen: the original takes HP, sides, cursor and command range away.</summary>
     public bool Casting { get; set; }
     public bool ShowsCursor => Cursor != null && !MenuOpen && !CursorHidden && !Casting;
-    public bool ShowsRange => Led is { OnMap: true } && !Story && !CursorHidden && !MenuOpen && !Casting;
+    public bool ShowsRange => Led is { OnMap: true } && PlacingOn.Count == 0 && !Story && !CursorHidden && !MenuOpen && !Casting;
 
     /// <summary>Counts up when <see cref="Open"/> or <see cref="Struck"/> changes.</summary>
     public int LayerVersion { get; private set; }
@@ -132,6 +134,16 @@ public sealed class MapScene(Battle battle, Figures figures)
 
     public IEnumerable<Member> Visible => battle.Units.SelectMany(u => u.All).Where(m =>
         !PoseOf(m).Hidden && (PoseOf(m).StillThere || m.Unit.OnMap && m.Alive && m.X != 255));
+
+    /// <summary>In the scenes after the last chapter nobody is seen until the script brings him (0x06010828).</summary>
+    public void HideAll()
+    {
+        foreach (var m in battle.Units.SelectMany(u => u.All).Where(m => m.Exists))
+            Poses[m] = new Pose { Hidden = true };
+    }
+
+    /// <summary>Who is seen on a cell.</summary>
+    public Member? SeenAt(Cell c) => battle.At(c) is { } m && PoseOf(m).Hidden ? Visible.FirstOrDefault(v => v.X == c.X && v.Y == c.Y) : battle.At(c);
 
     public Pose PoseOf(Member m) => Poses.GetValueOrDefault(m, Still);
     public Vector2 PlaceOf(Member m) => PoseOf(m).Cell ?? new Vector2(m.X, m.Y);
