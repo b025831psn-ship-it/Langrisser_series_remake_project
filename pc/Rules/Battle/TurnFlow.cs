@@ -189,13 +189,17 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     }
 
     /// <summary>What happens between two actions: the defeated leave the map and levels rise.</summary>
-    IEnumerable<Show> Settle()
+    /// <param name="troopFought">a troop of the computer has fought: its next order (0x0602A17C) comes while
+    /// the main program waits for the first time, and sends the cursor back to where it is. Where nobody is left
+    /// to remove, that first wait is the cursor's way to whoever rises, which ends after one step.</param>
+    IEnumerable<Show> Settle(bool troopFought = false)
     {
         if (Over)
             yield break;
         foreach (var show in Aftermath.ClearFallen(battle).Concat(Growth.LevelUps(battle)))
         {
-            Cursor.SeeGrowth(show);
+            Cursor.SeeGrowth(show, stopped: troopFought);
+            troopFought = false;
             yield return show;
         }
     }
@@ -276,7 +280,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
             foreach (var order in Ai.Act(battle, unit, troopsOnly: side == 1))
             {
                 waits &= order is BeginOrder;
-                foreach (var show in CarryOut(order).Concat(Settle()))
+                foreach (var show in CarryOut(order).Concat(Settle(order is AttackOrder { Member.IsCommander: false })))
                     yield return show;
                 if (Over)
                     yield break;

@@ -269,12 +269,13 @@ public sealed partial class ScenarioEvents
                 Battle.Cells.Side[Battle.Cells.Index(target[0])] = 0;
             Battle.Cursor.MoveInside(target);
         }
-        else
+        else if (kind == TeleportKind.Move)
         {
             Battle.Cursor.MoveInside(caster);
             VanishFrom(Battle.Cells.Index(target[0]));
         }
-        AppearAt(target, c.Cell(4));
+        if (kind is TeleportKind.Move or TeleportKind.Appear)
+            AppearAt(target, c.Cell(4));
         if (caster.Id != bernhardt)
             PayForSpell(caster, teleport);
         return [new Teleport(caster, target, kind)];
