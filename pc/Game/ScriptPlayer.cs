@@ -142,6 +142,12 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "view": game.SwitchView(); break;
                 case "clock": GD.Print($"clock {rest}: picture {Engine.GetProcessFrames()}, {_watch.Elapsed.TotalSeconds:0.0} s"); break;
                 case "times": Timeline.Begin(rest); break;
+                case "patches":         // cells whose picture differs from the map's own
+                    await Settle();
+                    var land = game.Flow!.Battle.Ground;
+                    GD.Print($"patches {game.Flow.Battle.Save.Map}: " + string.Join(" ", Enumerable.Range(0, land.Tile.Length).Where(i => land.Tile[i] != land.Untouched[i])
+                        .Select(i => $"{i % land.Width},{i / land.Width}:{land.Tile[i]}")));
+                    break;
                 case "draw": RenderingServer.RenderLoopEnabled = n[0] != 0; break;      // without drawing the way to a scene is quick
                 case "turn": game.Give(new Act.EndTurn()); break;
                 case "hurry": Pace.Automatic = n[0] != 0; break;

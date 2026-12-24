@@ -111,7 +111,7 @@ public partial class StageView : Node3D, IMapView
         }
         _surfaces.Clear();
         _trees.Clear();
-        (_patches, _patchPicture, _tiles) = (null, null, null);
+        (_patches, _patchPicture, _tiles, _roof) = (null, null, null, null);
         BuildGround();
     }
 
@@ -166,6 +166,7 @@ public partial class StageView : Node3D, IMapView
         }
         if (!changed)
             return;
+        LayRoof();
         if (_patchPicture != null)
             _patchPicture.Update(_patches);
         else
@@ -174,6 +175,41 @@ public partial class StageView : Node3D, IMapView
             foreach (var m in _surfaces)
                 m.SetShaderParameter("patches", _patchPicture);
         }
+    }
+
+    /// <summary>
+    /// Scenarios 17, 31 and 33: the closed rooms of the temple are covered with this picture until somebody opens them. It is a
+    /// roof, so it lies on the walls instead of being painted over the walls and the floor inside.
+    /// </summary>
+    const int TempleMap = 16, RoofTile = 255, RoofHeight = 3;
+    MeshInstance3D? _roof;
+    Material _walls = null!;
+
+    void LayRoof()
+    {
+        if (_scene.Battle.Save.Map != TempleMap)
+            return;
+        _roof?.QueueFree();
+        _roof = null;
+        var ground = _scene.Battle.Ground;
+        var covered = Enumerable.Range(0, ground.Tile.Length).Where(i => ground.Tile[i] == RoofTile && ground.Untouched[i] != RoofTile).ToList();
+        if (covered.Count == 0)
+            return;
+        var solid = new Vector2(12.5f / ground.Width, 1.5f / ground.Height);       // any solid dot of a wall: the changed picture lies over it
+        var mesh = new SurfaceTool();
+        mesh.Begin(Mesh.PrimitiveType.Triangles);
+        foreach (int i in covered)
+        {
+            var corner = new Vector3(i % ground.Width, RoofHeight, i / ground.Width + RoofHeight);     // the art is slanted
+            foreach (var (x, z) in new[] { (0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1) })
+            {
+                mesh.SetNormal(Vector3.Up);
+                mesh.SetUV(solid);
+                mesh.AddVertex(corner + new Vector3(x, 0, z));
+            }
+        }
+        _roof = new MeshInstance3D { Mesh = mesh.Commit(), MaterialOverride = _walls, CastShadow = GeometryInstance3D.ShadowCastingSetting.DoubleSided };
+        _ground.AddChild(_roof);
     }
 
     /// <summary>All 256 pictures of the map, those too that only a spell or an event shows.</summary>
@@ -226,6 +262,7 @@ public partial class StageView : Node3D, IMapView
             ["around"] = Surface("cut", new Color(.26f, .29f, .34f)),        // cliffs of the dim land
         };
         materials["mountain"].SetShaderParameter("low_cut", .06f);
+        _walls = materials["cut"];
         var pictureSizes = new[] { "cut", "rock", "around" }.ToDictionary(n => n, n => materials[n].GetShaderParameter("picture").As<Texture2D>().GetSize());
 
         using var json = JsonDocument.Parse(File.ReadAllBytes(Assets.File($"{Folder}/scene.json")));
