@@ -32,6 +32,36 @@ public static class LastPages
     }
 }
 
+/// <summary>0x06036F28: the frame along the bottom of fights and of the epilogue. Where there is less room than in the original its columns are shorter.</summary>
+public partial class OrnateFrame : Control
+{
+    public const int Edge = 8;
+    const int Width = 320, Height = 88;
+    readonly Texture2D _picture = Assets.Texture("screen/fight_panel.png");
+
+    public float Dot => Size.X / Width;
+
+    public override void _Ready()
+    {
+        TextureFilter = TextureFilterEnum.Nearest;
+        MouseFilter = MouseFilterEnum.Ignore;
+    }
+
+    public override void _Draw()
+    {
+        // rings and shafts of the columns from top to bottom; only the shafts give way
+        (int From, int To, bool Shaft)[] rows = [(0, 15, false), (15, 40, true), (40, 47, false), (47, 72, true), (72, Height, false)];
+        int shafts = rows.Where(r => r.Shaft).Sum(r => r.To - r.From);
+        float shorter = (Size.Y / Dot - (Height - shafts)) / shafts, y = 0;
+        foreach (var (from, to, shaft) in rows)
+        {
+            float high = (to - from) * (shaft ? shorter : 1) * Dot;
+            DrawTextureRectRegion(_picture, new Rect2(0, y, Size.X, high), new Rect2(0, from, Width, to - from));
+            y += high;
+        }
+    }
+}
+
 /// <summary>0x06043BC8: one after the other shows his way of fighting, then his record, and a text tells what became of him.</summary>
 public partial class EpilogueScreen(GameTables tables, SaveData save, int ending) : MapWindows
 {
@@ -55,12 +85,16 @@ public partial class EpilogueScreen(GameTables tables, SaveData save, int ending
     public override void _Ready()
     {
         AddChild(_scene);
+        var panel = new OrnateFrame();
+        AddChild(panel);
         base._Ready();
+        (panel.Position, panel.Size) = (_scene.PanelBox.Position, _scene.PanelBox.Size);
         AddChild(_face);
         AddChild(_told);
         AddChild(_dark);
         _dark.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        const float margin = 28, lines = 4;
+        const float lines = 4;
+        float margin = OrnateFrame.Edge * panel.Dot;
         float height = _scene.PanelBox.Size.Y - 2 * margin;
         _told.AddThemeConstantOverride("line_spacing", (int)(height / lines - Skin.Font.GetHeight(OrderWindows.LargeText)));
         _told.Position = new Vector2(5 * Side, _scene.PanelBox.Position.Y + margin);

@@ -64,7 +64,7 @@ public partial class Director(Theatre stage) : Node
     static bool? IsStory(Show show) => show switch
     {
         Say or AskYesNo or AskOfThree or Rules.Walk or EventFight or EventSpell or Camera or MoveCursor or Rules.Appear or Rules.Vanish or HideCursor or Rules.Fade => true,
-        PhaseBanner or Marched or FightScene or SpellCast or Recovered or Waited or Rules.LookAt or Summoned or PlacesFound => false,
+        PhaseBanner or Marched or FightScene or SpellCast or Recovered or Waited or Rules.LookAt or Summoned or Arrived or PlacesFound => false,
         _ => (bool?)null,
     };
 
@@ -85,7 +85,7 @@ public partial class Director(Theatre stage) : Node
 
             // figures
             case Appear a: await Enter(a.Unit, a.Members); break;
-            case Summoned s: await Flash([s.Monster]); break;
+            case Summoned s: await Call(s.Monster); break;
             case Vanish v: await Vanish([.. v.Unit.All.Where(m => m.Exists)]); break;
             case Fall f: await Explode(f.Members); break;
             case Walk w:
@@ -103,7 +103,12 @@ public partial class Director(Theatre stage) : Node
                 if (m.Follows)
                     await Pace.Seconds(this, FollowerRest);
                 break;
-            case Teleport { Kind: not TeleportKind.Vanish } t: await Flash([t.Target[0]]); break;
+            case Teleport t: await CarryAway(t); break;
+            case Arrived a:
+                await GoTo(new Cell(a.Unit[0].X, a.Unit[0].Y), Comfort, rest: 0);
+                await _spells.Arrive(a.Caster, a.Unit);
+                Sounds.Silence();
+                break;
             case RiseAsVampire r: await Message($"{NameOf(r.Unit)}{Particle(r.Unit, "이", "가")}\n뱀파이어로 되살아났다!", r.Unit); break;
             case Recovered { Rested: true, Members: [{ Unit.Side: not 1 } m] } r when !Settings.Now.FastWalk:
                 await stage.Hud.Notice(Texts.System(Resting), () => Recover(r));
@@ -145,7 +150,6 @@ public partial class Director(Theatre stage) : Node
                 Scene.CursorHidden = false;
                 break;
             case ChangeMap:
-                Scene.Untouched = [.. Battle.Ground.Tile];
                 stage.EachView(v => v.MapChanged());
                 break;
             case ChangeTiles t: stage.EachView(v => v.TilesChanged(t.Cells)); break;
@@ -161,7 +165,7 @@ public partial class Director(Theatre stage) : Node
             case WhiteScreen w: await White(w.On, w.Frames / 60.0); break;
             case DimLayer d: _dims = d.On; break;
             case StoryWindow w: OpenStory(w); break;
-            case ShakeScreen: Sounds.Effect(SpellPictures.SoundOf(Spells.Earthquake)); await Shake(); break;
+            case ShakeScreen: Sounds.Effect(Sounds.Quake); await Shake(); break;
             case Wait w: await Pace.Seconds(this, w.Frames / 60.0); break;
             case CursorFollow f: _follows = f.Follows; break;
             case RedrawUnits or Turn: break;
@@ -380,8 +384,8 @@ public partial class Director(Theatre stage) : Node
 
     async Task Shake()
     {
-        await Animate(Quake.Length / 60.0, t => stage.EachView(v => v.Sway(Quake[Math.Min((int)(t * Quake.Length), Quake.Length - 1)])));
-        stage.EachView(v => v.Sway(0));
+        await Animate(Quake.Length / 60.0, t => Scene.Shake = new Vector2(Quake[Math.Min((int)(t * Quake.Length), Quake.Length - 1)], 0));
+        Scene.Shake = Vector2.Zero;
     }
 
     // ------------------------------------------------------------ figures
@@ -595,10 +599,65 @@ public partial class Director(Theatre stage) : Node
         await Pace.Seconds(this, c.Caster.Unit.Side == 1 ? players : computers);
         _spells.Scenes = FightScenes;
         Sounds.Call(c.Spell, c.Caster);
-        await _spells.Play(c.Spell, c.Caster, c.At, [.. c.Hits.Select(h => h.Target)]);
+        await _spells.Play(c.Spell, c.Caster, c.At, [.. c.Hits.Select(h => h.Target)], SidesBefore(c));
+        stage.EachView(v => v.TilesChanged(c.Broken));         // 0x0601A328, when the effect is over
         Sounds.Silence();
         Scene.HpBefore.Clear();
     }
+
+    /// <summary>What the panel says about caster and target, with their values from before the spell.</summary>
+    (PanelSide, PanelSide?) SidesBefore(SpellCast c)
+    {
+        var now = c.Hits.Select(h => (h.Target.State, h.Target.Unit.Status)).ToList();
+        foreach (var h in c.Hits)
+            (h.Target.State, h.Target.Unit.Status) = (h.State, h.Status);
+        var target = Spells.IsAreaSpell(Battle, c.Spell) ? null : c.Hits.Select(h => h.Target).FirstOrDefault(m => new Cell(m.X, m.Y) == c.At);
+        var sides = (_spells.SideOf(c.Caster), target == null ? null : _spells.SideOf(target));
+        foreach (var (h, was) in c.Hits.Zip(now).Reverse())
+            (h.Target.State, h.Target.Unit.Status) = was;
+        return sides;
+    }
+
+    /// <summary>0x06022354: after the scene a monster rises beside whoever called it.</summary>
+    async Task Call(Member monster)
+    {
+        const double before = 12 / 60.0;
+        var at = new Cell(monster.X, monster.Y);
+        Scene.Poses[monster] = new Pose { Hidden = true };
+        await LookAt(at);
+        await Pace.Seconds(this, before);
+        _spells.Scenes = FightScenes;
+        await _spells.Play(SpellShow.Summon, monster.Unit[0], at, [monster]);
+        Sounds.Silence();
+    }
+
+    /// <summary>0x06025EB0.</summary>
+    async Task CarryAway(Teleport t)
+    {
+        const double before = 12 / 60.0;
+        bool comes = t.Kind == TeleportKind.Appear;
+        var (whom, who) = (SpellPictures.Those(t.Target), (comes ? t.Target : t.Caster)[0]);
+        foreach (var m in whom)
+            Scene.Poses[m] = new Pose { Hidden = comes, StillThere = true };
+        await GoTo(new Cell(who.X, who.Y), Comfort, rest: 0);
+        await Pace.Seconds(this, before);
+        _spells.Scenes = FightScenes;
+        if (!comes)
+            await _spells.Play(SpellShow.Vanish, t.Caster[0], new Cell(t.Target[0].X, t.Target[0].Y), whom);
+        if (t.Kind != TeleportKind.Vanish)
+            await _spells.Arrive(t.Caster[0], t.Target);
+        Sounds.Silence();
+    }
+
+    /// <summary>The player's Teleport: the unit is gone before it is asked where to.</summary>
+    public async Task Depart(Member caster, Unit sent)
+    {
+        _spells.Scenes = FightScenes;
+        Sounds.Call(Spells.Teleport, caster);
+        await _spells.Depart(caster, sent);
+    }
+
+    public void TakeBack(Unit sent) => _spells.TakeBack(sent);
 
     // ------------------------------------------------------------ gains
 

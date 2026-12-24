@@ -154,7 +154,7 @@ public partial class Main : Node
 
         SavedGame Now() => SavedGame.Of(battle, events, from.FromTheStart.Save, DateTime.Now);
         _events = events;
-        var director = Build(battle, file.Map(events.State.Layer).Tile);
+        var director = Build(battle);
         var theatre = _theatre!;
         var flow = Flow = new TurnFlow(battle, events) { FightScenes = director.FightScenes };
         _turn = new PlayerTurn(theatre, director, flow, NextInput, Now);
@@ -237,13 +237,10 @@ public partial class Main : Node
     internal Theatre? Theatre => _theatre;
     internal Control Screen => _screen;
 
-    /// <param name="tiles">The map as it was before events changed it, if they have.</param>
     /// <param name="unattended">Nobody has to turn the pages.</param>
-    Director Build(Battle battle, byte[]? tiles = null, bool unattended = false)
+    Director Build(Battle battle, bool unattended = false)
     {
         var scene = new MapScene(battle, _figures);
-        if (tiles != null)
-            scene.Untouched = tiles;
         var nodes = _battleNodes = new Node();
         AddChild(nodes);
         MoveChild(nodes, 0);

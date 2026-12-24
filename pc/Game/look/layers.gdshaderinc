@@ -3,6 +3,7 @@ uniform sampler2D layers : filter_nearest, repeat_disable, hint_default_black;  
 uniform vec2 layers_size = vec2(1.0);                       // in cells
 uniform vec4 threat_color : source_color = vec4(0.0);
 uniform vec4 range_color : source_color = vec4(0.0);        // alpha: how strong
+uniform vec3 ground_tint = vec3(0.0);                       // what a spell adds, as the Saturn's colour offset does
 uniform sampler2D patches : source_color, filter_nearest, repeat_disable, hint_default_transparent;    // cells whose picture an event has changed
 uniform float dim = 0.0;
 vec4 patch_at(vec3 world) {
@@ -11,6 +12,7 @@ vec4 patch_at(vec3 world) {
 	return any(lessThan(cell, vec2(0.0))) || any(greaterThan(cell, vec2(1.0))) ? vec4(0.0) : textureLod(patches, cell, 0.0);
 }
 vec3 laid_over(vec3 a, vec3 world) {
+	a = pow(clamp(pow(max(a, vec3(0.0)), vec3(1.0 / 2.2)) + ground_tint, 0.0, 1.0), vec3(2.2));
 	vec3 p = world / vec3(1.0, 1.41421, 1.41421);           // the stage is stretched like this
 	vec2 cell = vec2(p.x, p.z - p.y) / layers_size;         // the art is slanted: what is higher is drawn further up
 	if (any(lessThan(cell, vec2(0.0))) || any(greaterThan(cell, vec2(1.0)))) return pow(max(pow(max(a, vec3(0.0)), vec3(1.0 / 2.2)) - dim, vec3(0.0)), vec3(2.2));

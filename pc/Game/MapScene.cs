@@ -14,6 +14,8 @@ public sealed class Pose
     /// <summary>Which of the two walking pictures.</summary>
     public int? Foot { get; set; }
     public bool Hidden { get; set; }
+    /// <summary>Of its 24 rows of dots so many have come out of the ground.</summary>
+    public int Risen { get; set; } = 24;
     /// <summary>Drawn although it is not on the map any more.</summary>
     public bool StillThere { get; set; }
     /// <summary>0 to 1: turned white.</summary>
@@ -68,8 +70,6 @@ public sealed class MapScene(Battle battle, Figures figures)
     public static readonly Color ThreatColour = new(1, .42f, 0, .34f);
     /// <summary>Hidden places that a search has found; they glitter.</summary>
     public IReadOnlyList<Cell> Secrets { get; set; } = [];
-    /// <summary>The map's tiles before any event changed them; a cell with another tile now looks different (<see cref="IMapView.TilesChanged"/>).</summary>
-    public byte[] Untouched { get; set; } = [.. battle.Ground.Tile];
     /// <summary>0x0601AF20: start cells nobody has been given yet; a flag waves on each.</summary>
     public IReadOnlyList<Cell> Flags { get; set; } = [];
     /// <summary>While the player places the commanders: the original does not count them as standing there yet (0x0601DED0).</summary>
@@ -102,6 +102,10 @@ public sealed class MapScene(Battle battle, Figures figures)
     public bool CursorHidden { get; set; }
     /// <summary>A spell is seen: the original takes HP, sides, cursor and command range away.</summary>
     public bool Casting { get; set; }
+    /// <summary>A spell shakes the screen: by so many dots it has moved over the map.</summary>
+    public Vector2 Shake { get; set; }
+    /// <summary>What a spell adds to the colours of the ground, 1 being full brightness.</summary>
+    public Vector3 Tint { get; set; }
     public bool ShowsCursor => Cursor != null && !MenuOpen && !CursorHidden && !Casting;
     public bool ShowsRange => Led is { OnMap: true } && PlacingOn.Count == 0 && !Story && !CursorHidden && !MenuOpen && !Casting;
 
@@ -189,9 +193,8 @@ public interface IMapView
     void Paint(int step);
     /// <summary>Another map is in the battle's ground (command 47).</summary>
     void MapChanged();
+    /// <summary>These cells have other pictures now, by an event or a spell.</summary>
     void TilesChanged(IEnumerable<Cell> cells);
-    /// <summary>Everything is seen so many dots further to the side: the earth shakes.</summary>
-    void Sway(float dots);
     /// <summary>How much darker the map is than the figures on it (command 42), 0 to 1.</summary>
     void Dim(float amount);
 }

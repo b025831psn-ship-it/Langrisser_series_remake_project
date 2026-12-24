@@ -113,8 +113,6 @@ public partial class StageView : Node3D, IMapView
         BuildGround();
     }
 
-    public void Sway(float dots) => _camera.HOffset = dots / 24;
-
     public void Dim(float amount) => _surfaces.ForEach(m => m.SetShaderParameter("dim", amount));
 
     // ------------------------------------------------------------ cells that look different now
@@ -134,10 +132,10 @@ public partial class StageView : Node3D, IMapView
         foreach (var c in cells)
         {
             int at = c.Y * ground.Width + c.X;
-            if (at >= ground.Tile.Length || at >= _scene.Untouched.Length)
+            if (at >= ground.Tile.Length)
                 continue;
             var place = new Rect2I(c.X * CellDots, c.Y * CellDots, CellDots, CellDots);
-            if (ground.Tile[at] == _scene.Untouched[at])
+            if (ground.Tile[at] == ground.Untouched[at])
             {
                 if (_patches == null || _patches.GetPixel(place.Position.X, place.Position.Y).A == 0)
                     continue;
@@ -150,7 +148,7 @@ public partial class StageView : Node3D, IMapView
             }
             changed = true;
             if (_trees.TryGetValue(new Vector2I(c.X, c.Y), out var tree))
-                tree.Visible = ground.Tile[at] == _scene.Untouched[at];
+                tree.Visible = ground.Tile[at] == ground.Untouched[at];
         }
         if (!changed)
             return;
@@ -176,7 +174,7 @@ public partial class StageView : Node3D, IMapView
             picture.Convert(Image.Format.Rgba8);
             _patches!.BlitRect(picture, new Rect2I(Vector2I.Zero, place.Size), place.Position);
         }
-        else if (Array.IndexOf(_scene.Untouched, (byte)tile) is >= 0 and var same)
+        else if (Array.IndexOf(_scene.Battle.Ground.Untouched, (byte)tile) is >= 0 and var same)
         {
             _art ??= WholeArt();
             var at = new Vector2I(same % _info.Width, same / _info.Width) * CellDots;
@@ -441,8 +439,11 @@ public partial class StageView : Node3D, IMapView
             look.SetShaderParameter("mirror", facing == Facing.Left ? 1 : 0);
             look.SetShaderParameter("grey", _scene.IsDone(m) ? 1 : 0);
             look.SetShaderParameter("flash", _scene.PoseOf(m).Flash);
+            look.SetShaderParameter("rows", _scene.PoseOf(m).Risen);
             s.Position = Feet(_scene.PlaceOf(m)) + new Vector3(0, Lift, 0);
         }
+        const float cellsPerDot = FigureSize / 24;
+        (_camera.HOffset, _camera.VOffset) = (_scene.Shake.X * cellsPerDot, -_scene.Shake.Y * cellsPerDot);
         PaintFlags();
         FadeTrees();
         PaintLayers();
@@ -480,8 +481,8 @@ public partial class StageView : Node3D, IMapView
         float h = _info.HeightAt(cell);
         return new Vector3(cell.X, h, cell.Y + h);
     }
-    /// <summary>In the world, not in cells: figures are not stretched with the ground.</summary>
-    Vector3 Feet(Vector2 cell) => (Corner(cell) + new Vector3(.5f, 0, _info.Map == 1 ? .8f : .6f)) * new Vector3(1, Stretch, Stretch);
+    /// <summary>In the world, not in cells: figures are not stretched with the ground. They stand so near the lower edge that the cursor frames them.</summary>
+    Vector3 Feet(Vector2 cell) => (Corner(cell) + new Vector3(.5f, 0, .8f)) * new Vector3(1, Stretch, Stretch);
 
     void PaintLayers()
     {
@@ -498,7 +499,10 @@ public partial class StageView : Node3D, IMapView
         }
         var colour = _scene.Struck != null ? MapScene.StruckColour : led == null ? Colors.Transparent : RangeColours[(int)MapScene.SideOf(led)] with { A = _scene.RangeStrength };
         foreach (var m in _surfaces)
+        {
             m.SetShaderParameter("range_color", colour);
+            m.SetShaderParameter("ground_tint", _scene.Tint);
+        }
     }
 
     /// <summary>Like the original's, the view ends where the map ends; only somebody who talks at its lower edge is lifted higher.</summary>

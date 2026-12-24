@@ -264,16 +264,17 @@ public sealed partial class SpellShow
     }
 
     /// <summary>0x06049AC4. On the stage they run straight.</summary>
-    sealed class SpiralOut(Spot middle, int angle, int speed, int tile, int? sound, Cell? at = null, bool turns = false) : Particle
+    sealed class SpiralOut(Spot middle, int angle, int speed, int tile, int? sound, Cell? at = null, bool turns = false, bool changes = false) : Particle
     {
-        const int Near = 12, Far = 128, Flips = 0x060758E0;
+        const int Near = 12, Far = 128, Flips = 0x060758E0, Changes = 0x060758E8;
         int _angle = angle, _radius = Near, _rounds = speed, _sound = 1, _pause = 30;
 
         public override bool Step(SpellShow show)
         {
             var p = middle + show.Way(_angle, _radius);
             int flips = turns ? show._t.U16(Flips + (_sound + (_sound < 0 ? 1 : 0) & 6)) >> 14 : 0;
-            show._pieces.Add(new(p.X, p.Y, 16, 16, tile, (flips & 1) != 0, (flips & 2) != 0, 0, at));
+            int shown = changes ? show._t.U8(Changes + _sound % 6) : tile;      // below 0 the original reads what lies before its table
+            show._pieces.Add(new(p.X, p.Y, 16, 16, shown, (flips & 1) != 0, (flips & 2) != 0, 0, at));
             if (--_sound == 0 && _pause != 0)
             {
                 (_sound, _pause) = (_pause, _pause - 10);
