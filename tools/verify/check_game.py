@@ -84,7 +84,7 @@ class Game:
     def marks(s):
         """a unit of the computer begins: who is where by the tables, the command range that is shown, the marks of the last way"""
         w,h=r32(MAP_W),r32(MAP_H);o=rd(0x06097150,4*w*h);m=rd(0x06091DB0,4*w*h);at=lambda f:(f'{i%w},{i//w}' for i in range(w*h) if f(m[4*i]))
-        s.say('marks',(r32(CUR)-UNITS)//104,'cursor',f'{r32(CX)},{r32(CY)}')
+        s.say('marks',(r32(CUR)-UNITS)//104,'cursor',f'{r32(CX)},{r32(CY)}','view',f'{r32(0x060864A0)},{r32(0x06094318)}')
         s.say('sides',*(f'{i%w},{i//w}:{o[4*i]}.{o[4*i+1]}.{m[4*i]&15}' for i in range(w*h) if o[4*i]!=255 or m[4*i]&15))
         s.say('range',*at(lambda b:b&0x40));s.say('ways',*at(lambda b:b&0x20))
     def ground(s):
@@ -113,7 +113,7 @@ class Game:
     def play(s,at):
         """the main task waits at `at`: decide by the place in the program what the player does"""
         if at==0x06020466:                                              # nothing chosen yet
-            if not s.orders:raise Finished                               # the player of the record stopped here (turn 40)
+            if not s.orders:raise Finished                              # the player of the record stopped here (turn 40)
             s.ground();s.say('state',s.state())
             s.debug();s.order=s.orders.pop(0);s.say('>',*s.order);s.chosen=False
             if s.order[0]=='end':wr(PAD,b'\x08\0');return
@@ -183,7 +183,7 @@ class Game:
             if q==ASK:
                 l=s.lines.pop();w32(0x0609FEC8,s.answer());s.lines.append(l)
             return
-        if q==LEVEL:s.say('level',(arg(0)-UNITS)//104,r8(0x060A70F1),r8(0x060A70F2),r8(0x060A70F3),','.join(str(x) for x in rd(0x060A70F4,4) if x!=255));s.sub(HIDE_CURSOR);s.sub(SHOW_CURSOR);return
+        if q==LEVEL:s.say('level',(arg(0)-UNITS)//104,*(struct.unpack('b',rd(0x060A70F1+i,1))[0] for i in range(3)),','.join(str(x) for x in rd(0x060A70F4,4) if x!=255));s.sub(HIDE_CURSOR);s.sub(SHOW_CURSOR);return
         if q==ITEM:s.say('item',r32(0x0609FC40));s.sub(HIDE_CURSOR);return
         if q==CLASS:
             n=s.answer();a,b,c=rd(0x060A70F0,3);s.say('class',(arg(0)-UNITS)//104,*(x for x in(b,c) if x!=255));wr(0x060A70F0,bytes([n]));return
@@ -243,7 +243,7 @@ def parts(a,b):
 def main():
     a=sys.argv[1:];out=a.pop(a.index('-o')+1) if '-o' in a else None;verbose='-v' in a;names=sorted(x for x in a if x[0]!='-')
     keep={};ends={};bad=0
-    with multiprocessing.Pool() as pool:
+    with multiprocessing.Pool(maxtasksperchild=1) as pool:
         for name,lines,ours,at in pool.imap(compare,names):
             keep[os.path.basename(name)]=lines;ends[lines[-1]]=ends.get(lines[-1],0)+1
             if at is None:continue

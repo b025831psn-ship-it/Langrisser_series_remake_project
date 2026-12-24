@@ -14,10 +14,12 @@ import lgdata as lg
 
 EV,SC,PL,OWN,FLG,TIL,ATT=0x06007000,0x20299000,0x20292800,0x06097150,0x06091DB0,0x0609A950,0x06093F00
 FIGHT,YESNO,THREE,DISCARD,CLASS,WAIT,SCRIPT=0x060381D0,0x0603CFB0,0x0603CFF0,0x0603FC08,0x06042C64,0x0601E874,0x060280F4
-QUIET=(0x0601D90C,0x0601D794,0x0602070C,0x0601DED0,0x06012D58,0x06012D70,0x06014DDC,0x06014E10,0x0606F3B0,0x06011818,0x06046CB0,0x060125BC,
+QUIET=(0x0601D794,0x0602070C,0x0601DED0,0x06012D58,0x06012D70,0x06014DDC,0x06014E10,0x0606F3B0,0x06011818,0x060125BC,
     0x06014BC0,0x06014B9C,0x06017064,0x0601C420,0x0601C718,0x0601731C,0x06012F38,0x06017988,0x0603CFD0,0x060134EC,0x06013504,0x06013880,0x060236F8,
     0x06023758,0x0601FB30,0x0602BD54,0x0602BD88,0x0603E1F4,0x0603E7AC,0x0603E26C,0x0603E2E0,0x06015E6C,0x060277A0,0x06031A50,0x06031A14,0x06043F94,
-    0x06043E2C,0x0601E728,0x06017150,0x0601DA90,0x06017438,0x06020760,0x06016FF0,0x06042150,0x0601D840,0x06011840,0x0601518C,0x06016208,0x06017F9C)
+    0x06043E2C,0x0601E728,0x06017150,0x0601DA90,0x06017438,0x06020760,0x06016FF0,0x06042150,0x0601D840,0x06011840,0x0601518C,0x06016208,0x06017F9C,0x06046C10,0x06043EF4,0x06044278)
+# the scene of command 26 empties and fills the cells and moves the unit, so it runs; the cursor is where it is sent at once
+MOVE_CURSOR,SCENE=0x0601D90C,0x06046CB0;SCENES={0x1B:0x06046670,0x1C:0x0604669C,0x1D:0x060466F4}
 def patch():
     """the switched-off copy of high RAM"""
     b=bytearray(HB);code=lambda a,*w:struct.pack_into(f'>{len(w)}H',b,a&0xFFFFF,*w)
@@ -47,6 +49,12 @@ def handler(ask,depth=None,fired=None):
         if a==WAIT:
             if g_reg(4)==0:raise Stop
             w32(0x06099750,0);return 0
+        if a==MOVE_CURSOR:w32(0x06099A44,r32(0x0609987C));w32(0x06099A48,r32(0x06099868));return 0
+        if a==SCENE:
+            for p,n in zip((0x060A7110,0x060A74F0,0x060A7584,0x060A714C),range(4,8)):w32(p,g_reg(n))
+            if r32(0x060A7150)==0x1D:w32(0x060A715C,r32(0x0609CDA0))
+            if r32(0x060A7150) in SCENES:U.in_dll(L,'PC').value=SCENES[r32(0x060A7150)];return
+            return 0
         if a==SCRIPT:fired.append((g_reg(4)-EV,r32(0x0609FECC)));return 0
         if a==YESNO:w32(0x0609FEC8,ask.new(ask.rng.randrange(2)))
         elif a==THREE:w32(0x0609FEC8,ask.new(ask.rng.randrange(3)))
@@ -270,7 +278,7 @@ if __name__=='__main__':
             if not real:wr(EV,made_up(rng,[r8(UN+104*i+71) for i in range(20)],r32(0x06094310),r32(0x060880F0),r32(0x0609C968)))
             for a in(0x0609FC48,0x0609FBB0):w32(a,0)
             m=snapshot(ask);log=[];bits=rng.choice([1,2,4,8,0x10,0x20,0x40,0x7F,rng.randrange(1,128)])|(BITS[row[0]] if row else 0);wr(0x0609FC4C,bytes([bits]))
-            traps([SCRIPT,WAIT,DISCARD]);mine=[];m.run=lambda p:mine.append((p,0 if m.trigger is None else UN+104*m.trigger))
+            traps([SCRIPT,WAIT,DISCARD,MOVE_CURSOR,SCENE]);mine=[];m.run=lambda p:mine.append((p,0 if m.trigger is None else UN+104*m.trigger))
             d=both(m,(0x060244CC,),lambda:m.check(bits),ask,log)
             if log!=mine:d=[('scripts',log,mine)]+d
             T.add('tables of the scenarios' if real else 'made-up tables',d,(n,hex(bits)))
@@ -278,7 +286,7 @@ if __name__=='__main__':
                 for f in m.fired:hit.setdefault(n,set()).add(f)
             else:T.n['made-up conditions that came true']+=len(mine)
         # 3: one command
-        traps([WAIT,FIGHT,YESNO,THREE,DISCARD,CLASS])
+        traps([WAIT,FIGHT,YESNO,THREE,DISCARD,CLASS,MOVE_CURSOR,SCENE])
         for _ in range(4):
             ids=scatter(rng,s);op=OPS[c%len(OPS)];c+=1
             if op==0x2F and(r32(0x06094310)<33 or r32(0x060880F0)<22):op=0x2D
@@ -295,7 +303,7 @@ if __name__=='__main__':
         if turn[n,2]<3:
             turn[n,2]+=1;wr(0x06000000,s['hi']);wr(0x00200000,s['lo']);wr(M.SAVE+0x28,bytes(18));wr(M.SAVE+0x70,bytes(30));wr(0x06081158,rng.randbytes(2));traps([]);call(0x0601C8D8)
             if n<99:call(0x0601FD2C)
-            call(0x0601B5F8);traps([WAIT,FIGHT,YESNO,THREE,DISCARD,CLASS]);wr(0x0609FC4C,b'\x80');w32(0x0609C968,1);wr(0x0609F190,b'\1')
+            call(0x0601B5F8);traps([WAIT,FIGHT,YESNO,THREE,DISCARD,CLASS,MOVE_CURSOR,SCENE]);wr(0x0609FC4C,b'\x80');w32(0x0609C968,1);wr(0x0609F190,b'\1')
             for a in(0x0609FC60,0x0609FC44,0x0609FBB4,0x0609FECC,0x0609C970):w32(a,0)
             ask.log=[];m=snapshot(ask);d=both(m,(0x060244CC,),lambda:m.check(OPEN),ask);T.add('real openings',d,n);lineup[n]=sum(m.on_map(i) for i in range(20))
             for t in range(1,31):

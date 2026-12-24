@@ -101,11 +101,12 @@ public static class Combat
     /// <param name="meantFrom">
     /// The cell the computer wanted to strike from. Whether the other can answer goes by it, even if the attacker is elsewhere.
     /// </param>
-    public static Fight Begin(Battle battle, Member attacker, Member defender, bool animation, Cell? meantFrom = null, Rng? dice = null)
+    /// <param name="meantAt">In the same way, a cell that a scene of an event left as that of the attacked.</param>
+    public static Fight Begin(Battle battle, Member attacker, Member defender, bool animation, Cell? meantFrom = null, Rng? dice = null, Cell? meantAt = null)
     {
         var (from, to) = (Of(attacker), Of(defender));
         var a = OddsOf(battle, attacker, from, defender, to, true);
-        var d = OddsOf(battle, defender, to, attacker, from, CanAnswer(battle, defender, (meantFrom ?? from).Distance(to)));
+        var d = OddsOf(battle, defender, to, attacker, from, CanAnswer(battle, defender, (meantFrom ?? from).Distance(meantAt ?? to)));
         return new Fight(battle.Tables, Side(attacker, a), Side(defender, d), from.Distance(to),
             (battle.Ground.TerrainAt(from), battle.Ground.TerrainAt(to)), dice ?? battle.Rng, animation, battle.Fixes);
     }

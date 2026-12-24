@@ -150,7 +150,7 @@ public sealed partial class Ai
                 foreach (var order in Commander())
                 {
                     yield return order;
-                    if (!_unit.OnMap)
+                    if (!_battle.StillFights(_unit))
                         yield break;
                 }
         }
@@ -226,7 +226,7 @@ public sealed partial class Ai
         if (stays || to == Of(me))
             yield break;
         yield return new MoveOrder(me, to);
-        if (!_unit.OnMap)
+        if (!_battle.StillFights(_unit))
             yield break;
         if (!peaceful && FindTarget(me, null, []) is { } t)
             yield return new AttackOrder(me, t.Target);
@@ -256,9 +256,9 @@ public sealed partial class Ai
     IEnumerable<Order> Strike(Member m, Cell from, Member target, bool forgetsToWalk = false)
     {
         if (from != Of(m) && !forgetsToWalk)
-            yield return new MoveOrder(m, from);
+            yield return new MoveOrder(m, from, Follows: !m.IsCommander);
         m = _battle.GoesOn(m);
-        if (m.Unit.OnMap && m.Alive && target.Unit.OnMap && target.Alive)
+        if (_battle.StillFights(m.Unit) && m.Alive && _battle.StillFights(target.Unit) && target.Alive)
             yield return new AttackOrder(m, target, forgetsToWalk ? from : null);
         m.Set(MemberState.Acted);
     }
@@ -407,7 +407,7 @@ public sealed partial class Ai
             yield break;
         yield return new MoveOrder(m, to, Follows: !m.IsCommander);
         m = _battle.GoesOn(m);
-        if (!m.Unit.OnMap || !m.Alive)
+        if (!_battle.StillFights(m.Unit) || !m.Alive)
             yield break;
         var prey = (_unit.AiBits & Hunt) != 0 && _battle.Find(_unit.AiTarget) is { OnMap: true } p ? p : null;
         if (!_mayNotAttack && FindTarget(m, prey, []) is { } t)

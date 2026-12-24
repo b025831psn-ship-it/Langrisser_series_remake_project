@@ -10,10 +10,6 @@ namespace Langrisser.Rules.Tests;
 sealed class GameRecord
 {
     const int MostTurns = 40;
-    /// <summary>In games from this seed on the player's side can hardly lose, so that the late events are seen as well.</summary>
-    const int Unbeaten = 1000;
-    /// <summary>From here on most enemies fall at the first blow as well, and the player hunts them without rest.</summary>
-    const int Conquering = 2000;
 
     readonly Battle _battle;
     readonly ScenarioEvents _events;
@@ -59,7 +55,7 @@ sealed class GameRecord
             return;
         var g = _battle.Ground;
         var all = Enumerable.Range(0, g.Width * g.Height).Select(i => new Cell(i % g.Width, i / g.Width)).ToList();
-        Lines.Add($"marks {Array.IndexOf(_battle.Units, u)} cursor {_battle.Cursor.At.X},{_battle.Cursor.At.Y}");
+        Lines.Add($"marks {Array.IndexOf(_battle.Units, u)} cursor {_battle.Cursor.At.X},{_battle.Cursor.At.Y} view {_battle.Cursor.View.X},{_battle.Cursor.View.Y}");
         _battle.Cells.Follow();
         Lines.Add($"sides {string.Join(' ', all.Where(c => _battle.Cells.Side[_battle.Cells.Index(c.X, c.Y)] != 0 || _battle.Cells.Owner[_battle.Cells.Index(c.X, c.Y)] != 255).Select(c => $"{c.X},{c.Y}:{_battle.Cells.Owner[_battle.Cells.Index(c.X, c.Y)]}.{_battle.Cells.Slot[_battle.Cells.Index(c.X, c.Y)]}.{_battle.Cells.Side[_battle.Cells.Index(c.X, c.Y)]}"))}".TrimEnd());
         Lines.Add($"range {string.Join(' ', all.Where(_battle.Cursor.Range.Contains).Select(c => $"{c.X},{c.Y}"))}".TrimEnd());
@@ -93,23 +89,18 @@ sealed class GameRecord
             ScenarioStart.Deploy(battle, battle.Units[i], cells[i]);
         }
         // without this nobody would ever see how the scenario is won; the original gets the same units
-        int gift = seed >= Unbeaten ? 99 : (seed % 4) switch { 0 => 0, 1 => 12, 2 => 25, _ => 45 };
+        int gift = seed is >= Conquering and < Conquering + 1000 ? 99 : (seed % 4) switch { 0 => 0, 1 => 12, 2 => 25, _ => 45 };
         foreach (var u in battle.Units.Where(u => u[0].Exists && (u.Side == 1 || seed % 8 == 7 && u.Side == 3)))
             (u.At, u.Df) = (Math.Min(99, u.At + gift), Math.Min(99, u.Df + gift));
         MakeRareThingsLikely(battle, seed, random);
-        if (seed >= Unbeaten)
-            foreach (var u in battle.Units)
-                if (u.Side == 1)
-                    (u.At, u.Df, u.Resistance) = (99, 99, 100);
-                else
-                    (u.At, u.Df) = (0, seed % 2 == 0 ? 0 : u.Df);
-        if (seed >= Conquering)
-            foreach (var u in battle.Units.Where(u => (u.Side & 12) != 0 && random.Next(5) > 0))
-                foreach (var m in u.All.Where(m => m.Exists))
-                    (u.Df, m.Hp) = (0, Math.Min(m.Hp, 1));
+        bool champions = seed is >= Champions and < Conquering, conquering = seed is >= Conquering and < Conquering + 1000;
+        if (champions)
+            MakeChampions(battle, seed);
+        if (conquering)
+            MakeConquerors(battle, seed, random);
         var game = new GameRecord(battle, random.Next);
         game.Lines.AddRange([before, created, "start " + State(battle)]);
-        var plan = new GamePlan(game, random, seed >= Conquering);
+        var plan = new GamePlan(game, random, careful: champions, explorer: champions && seed % 8 is (1 or 5 or 6), hunts: conquering);
         game.Show(ScenarioStart.Begin(game._events).Concat(game._flow.BeginTurn()));
         while (!game._flow.Over && battle.Save.Turn < MostTurns)
             plan.Turn();
@@ -178,6 +169,41 @@ sealed class GameRecord
             if (u.Side != 1 && random.Next(100) < weak / 3)
                 u.AiBits &= ~0x80;
         }
+    }
+
+    /// <summary>From this seed on the player's side nearly always wins, so that the ends of the stories are seen.</summary>
+    const int Champions = 1000;
+    const int Conquering = 2000;
+
+    static void MakeChampions(Battle battle, int seed)
+    {
+        foreach (var u in battle.Units.Where(u => u[0].Exists))
+            if ((u.Side & 3) != 0)
+            {
+                (u.At, u.Df) = (99, 99);
+                if (u.Side == 1)
+                    u.Bytes[85] = (byte)(u.Bytes[85] + 2 * (seed % 5));       // walks farther
+            }
+            else if (seed % 8 == 5)
+                foreach (var m in u.All.Where(m => m.Exists))
+                    (u.At, u.Df, m.Hp) = (0, 0, 1);
+            else if (seed % 8 >= 4)
+                (u.At, u.Df, u.Order) = (0, 0, seed % 8 == 7 ? 2 : u.Order);       // his troops only defend
+            else if (seed % 3 != 0)
+                (u.At, u.Df) = (u.At / 2, u.Df / (1 + seed % 3));
+    }
+
+    /// <summary>The thousand from 2000 on: nobody can hurt the player's side and most enemies fall at the first blow.</summary>
+    static void MakeConquerors(Battle battle, int seed, Random random)
+    {
+        foreach (var u in battle.Units)
+            if (u.Side == 1)
+                (u.At, u.Df, u.Resistance) = (99, 99, 100);
+            else
+                (u.At, u.Df) = (0, seed % 2 == 0 ? 0 : u.Df);
+        foreach (var u in battle.Units.Where(u => (u.Side & 12) != 0 && random.Next(5) > 0))
+            foreach (var m in u.All.Where(m => m.Exists))
+                (u.Df, m.Hp) = (0, Math.Min(m.Hp, 1));
     }
 
     /// <summary>The same orders as in a record of the original.</summary>
@@ -370,7 +396,7 @@ sealed class GameRecord
 }
 
 /// <summary>Orders for the player's side. Every unit has an aim drawn at the start, so that many games see many events.</summary>
-sealed class GamePlan(GameRecord game, Random random, bool hunts)
+sealed class GamePlan(GameRecord game, Random random, bool careful, bool explorer, bool hunts)
 {
     readonly Battle _battle = game.Flow.Battle;
     readonly Dictionary<Unit, Cell?> _places = [];
@@ -396,6 +422,8 @@ sealed class GamePlan(GameRecord game, Random random, bool hunts)
     {
         if (random.Next(40) == 0)
             return ["none"];
+        if (careful && m.IsCommander && m.Hp < 9)
+            return ["rest"];
         if (!hunts && m.IsCommander && (m.Hp < random.Next(8) || m.Unit.Mp < m.Unit.MaxMp && random.Next(4) == 0))
             return ["rest"];
         if (m.IsCommander && random.Next(3) == 0 && Summon(m) is { } summon)
@@ -486,7 +514,9 @@ sealed class GamePlan(GameRecord game, Random random, bool hunts)
     {
         if (_areas.Count == 0)
             return null;
-        var v = _areas[random.Next(_areas.Count)].Values;       // flag, who, partner, distance, x1, y1, x2, y2
+        var single = _areas.Where(a => a.Values[4] == a.Values[6] && a.Values[5] == a.Values[7]).ToList();     // something is hidden
+        var from = explorer && m.IsCommander && single.Count > 0 ? single : _areas;
+        var v = from[random.Next(from.Count)].Values;           // flag, who, partner, distance, x1, y1, x2, y2
         if (v[6] < v[4] || v[7] < v[5])
             return null;
         var c = new Cell(random.Next(v[4], v[6] + 1), random.Next(v[5], v[7] + 1));
