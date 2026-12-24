@@ -68,6 +68,8 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "click": Click(new Vector2(n[0], n[1])); break;
                 case "point": Move(new Vector2(n[0], n[1])); break;
                 case "key": Press(Enum.Parse<Key>(rest)); break;
+                case "pad": Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = Enum.Parse<JoyButton>(rest), Pressed = true }); await Wait(.1);
+                    Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = Enum.Parse<JoyButton>(rest) }); break;
                 case "look": game.View.Focus(new Vector2(n[0], n[1])); break;
                 case "zoom": game.View.Zoom((int)n[0]); break;
                 case "over": Move(GetViewport().GetScreenTransform() * game.View.PointOf(new Vector2(n[0], n[1]))); break;
@@ -88,6 +90,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "ending": ShowEnding(); break;
                 case "magic": await Magic(rest); break;
                 case "view": game.SwitchView(); break;
+                case "clock": GD.Print($"clock {rest}: picture {Engine.GetProcessFrames()}"); break;
                 case "turn": game.Give(new Act.EndTurn()); break;
                 case "hurry": Pace.Automatic = n[0] != 0; break;
                 case "wait": await Wait(n[0]); break;

@@ -148,6 +148,11 @@ public sealed record ClassChanged(Unit Unit, int Class) : Show;
 /// <param name="Rows">Places in the bag (0 to 39), or -1 for the new item.</param>
 public sealed record AskDiscard(int Item, IReadOnlyList<int> Rows) : Question;
 
+// --- not in the original
+
+/// <summary>A search has shown these hidden places.</summary>
+public sealed record PlacesFound(Member By, IReadOnlyList<Cell> Places) : Show;
+
 // --- the end
 
 /// <summary>"Scenario clear" (command 4F), before the experience for it.</summary>

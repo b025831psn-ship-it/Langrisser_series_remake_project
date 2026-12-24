@@ -33,8 +33,48 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
     /// <summary>Until the player ends the turn or the scenario is over.</summary>
     public async Task Run()
     {
+        try
+        {
+            await Orders();
+        }
+        finally
+        {
+            (_threat, Scene.Threat) = (null, null);
+        }
+    }
+
+    /// <summary>The enemies whose reach is shown; not in the original.</summary>
+    List<Unit>? _threat;
+
+    /// <summary>Shows how far the enemy under the cursor could strike, or all of them; once more takes it away.</summary>
+    public void SwitchThreat()
+    {
+        bool Hostile(Unit u) => u.OnMap && MapScene.SideOf(u) == WindowColour.Enemy;
+        if (_threat != null || !Settings.Now.ShowsThreat)
+            _threat = null;
+        else
+            _threat = Scene.Cursor is { } c && Battle.At(c) is { } m && Hostile(m.Unit) ? [m.Unit] : [.. Battle.Units.Where(Hostile)];
+        Sounds.Effect(Sounds.Choose);
+        ShowThreat();
+    }
+
+    void ShowThreat()
+    {
+        if (_threat != null || Scene.Threat != null)
+            Scene.Threat = _threat == null ? null : Combat.Threatened(Battle, _threat);
+    }
+
+    async Task<Act> NextOrder()
+    {
+        ShowThreat();
+        Scene.Secrets = flow.Events.State.Searched && Settings.Now.Searches ? [.. flow.Events.HiddenPlaces()] : [];
+        return await input();
+    }
+
+    async Task Orders()
+    {
         while (!flow.Over)
-            switch (await input())
+            switch (await NextOrder())
             {
                 case Act.Pick(var c):
                     Rest();
@@ -278,6 +318,19 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
     /// <summary>Lets the player pick somebody to attack and does it. The figure itself if its own cell is picked, null for taking back.</summary>
     async Task<Member?> Target(Member m, HashSet<Member> targets)
     {
+        Scene.Attack = (m, targets);
+        try
+        {
+            return await Pick(m, targets);
+        }
+        finally
+        {
+            Scene.Attack = null;
+        }
+    }
+
+    async Task<Member?> Pick(Member m, HashSet<Member> targets)
+    {
         while (true)
             switch (await input())
             {
@@ -286,6 +339,7 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
                 case Act.Pick(var c) when Battle.At(c) is { } t && targets.Contains(t):
                     Sounds.Effect(Sounds.Decide);
                     Rest();
+                    Scene.Attack = null;
                     await director.Play(flow.Attack(m, t));
                     return t;
                 case Act.Pick: Sounds.Effect(Sounds.Mistake); break;
@@ -320,9 +374,17 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
     async Task CastSpell(Member caster)
     {
         var known = Spells.Known(Battle, caster);
-        int line = await FromList([.. known.Select(s => new SpellList.Line(stage.Texts.Spell(s), Battle.Tables.Spell(s).Mp))], caster, Spells.Mp(caster));
+        List<SpellList.Line> lines = [.. known.Select(s => new SpellList.Line(stage.Texts.Spell(s), Battle.Tables.Spell(s).Mp))];
+        if (Settings.Now.Searches && caster.IsCommander)
+            lines.Add(new("탐색", TurnFlow.SearchMp));
+        int line = await FromList(lines, caster, Spells.Mp(caster));
         if (line < 0)
             return;
+        if (line == known.Count)
+        {
+            await Search(caster.Unit);
+            return;
+        }
         int spell = known[line];
         while (true)
         {
@@ -343,6 +405,21 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
                 return;
             }
         }
+    }
+
+    /// <summary>If there is nothing to find, or no longer, it costs nothing.</summary>
+    async Task Search(Unit by)
+    {
+        string? why = flow.Events.State.Searched && flow.Events.HiddenPlaces().Any() ? "이미 찾아 놓았습니다"
+            : flow.Events.HiddenPlaces().Any() ? null : "숨은 장소가 없습니다";
+        if (why == null)
+            await director.Play(flow.Search(by));
+        else
+            await InWindows(async () =>
+            {
+                await OrderWindows.Tell(stage.Windows, why, 9, 8, 22);
+                return true;
+            });
     }
 
     Task<int> FromList(IReadOnlyList<SpellList.Line> lines, Member caster, int mp) => InWindows(async () =>

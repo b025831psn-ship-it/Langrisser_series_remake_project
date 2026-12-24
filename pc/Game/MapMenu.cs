@@ -176,9 +176,9 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
     /// <summary>What the original does not have: loudness, picture, the recordings of two releases (the user's wish, 2026-12-24), and leaving.</summary>
     async Task ChangeOurs()
     {
-        const int value = 16, leave = 5;
-        const float step = 2.7f;
-        string[] names = ["소리 크기", "화질", "음악", "대화 음성", "마법 외치기", "게임 끝내기"];
+        const int value = 16, aids = 5, leave = 6;
+        const float step = 2.2f;
+        string[] names = ["소리 크기", "화질", "음악", "대화 음성", "마법 외치기", "편의 기능", "게임 끝내기"];
         static string Release(bool fx) => fx ? "PC-FX판" : "새턴판";
         string[] Values()
         {
@@ -190,7 +190,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
             var values = Values();
             for (int i = 0; i < names.Length; i++)
             {
-                bool pale = i is > 1 and < leave && !Sounds.HasFx;
+                bool pale = i is > 1 and < aids && !Sounds.HasFx;
                 s.Write(names[i], 2, 1 + step * i, pale: pale);
                 if (i < values.Length)
                     s.Write(values[i], value, 1 + step * i, pale: pale, colour: Skin.Yellow);
@@ -207,8 +207,42 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
                 case 2 when Sounds.HasFx: Settings.Change(s with { Sound = c with { FxMusic = !c.FxMusic } }); break;
                 case 3 when Sounds.HasFx: Settings.Change(s with { Sound = c with { FxVoices = !c.FxVoices } }); break;
                 case 4 when Sounds.HasFx: Settings.Change(s with { Sound = c with { SpellCalls = !c.SpellCalls } }); break;
+                case aids: await ChangeAids(); break;
                 case leave when await Asks("게임을 끝내시겠습니까?", 24): Main.Leave(GetTree()); break;
             }
+            box.Fresh();
+        }
+        box.QueueFree();
+    }
+
+    /// <summary>What makes the game easier to play than the original was (the user's choice, 2026-12-24).</summary>
+    async Task ChangeAids()
+    {
+        const int value = 21;
+        const float step = 2.6f;
+        string[] names = ["전투 결과 예측", "적 공격 범위 (T)", "탐색 마법", "진행 속도"];
+        static string Switched(bool on) => on ? "켬" : "끔";
+        var box = Open(6, 4, 28, 12, s =>
+        {
+            var now = Settings.Now;
+            string[] values = [Switched(now.Foresees), Switched(now.ShowsThreat), Switched(now.Searches), $"{now.Speed}배"];
+            for (int i = 0; i < names.Length; i++)
+            {
+                s.Write(names[i], 2, 1 + step * i);
+                s.Write(values[i], value, 1 + step * i, colour: Skin.Yellow);
+            }
+        });
+        int line = 0;
+        while ((line = await box.Choose(new(1, 1, names.Length, step), line)) != Sheet.Cancelled)
+        {
+            var now = Settings.Now;
+            Settings.Change(line switch
+            {
+                0 => now with { Foresees = !now.Foresees },
+                1 => now with { ShowsThreat = !now.ShowsThreat },
+                2 => now with { Searches = !now.Searches },
+                _ => now with { Speed = now.Speed >= 4 ? 1 : now.Speed * 2 },
+            });
             box.Fresh();
         }
         box.QueueFree();

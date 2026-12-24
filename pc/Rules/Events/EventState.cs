@@ -24,6 +24,8 @@ public sealed class EventState
     public IReadOnlyList<int> Voices { get; set; } = [];
     /// <summary>State of the first eight units before command 56 hid them for a closing scene.</summary>
     public List<(MemberState State, UnitStatus Status)>? Hidden { get; set; }
+    /// <summary>Somebody has searched the map: the hidden places are known. Not in the original.</summary>
+    public bool Searched { get; set; }
     /// <summary>The conditions that came true so far.</summary>
     public List<EventCondition> Fired { get; } = [];
 

@@ -44,6 +44,7 @@ public partial class Main : Node
         if (Script.FromCommandLine() is { } script)
             AddChild(new ScriptPlayer(this, script));
         AddChild(new Sounds());
+        AddChild(new Gamepad(() => _theatre != null && WaitsForInput));
         var settings = Settings.Now;
         (Sounds.Volume, StageView.Rich) = (settings.Volume, settings.Rich && StageView.Rich);
         Sounds.Choice = settings.Sound;
@@ -213,7 +214,7 @@ public partial class Main : Node
         _saturn.Shown = false;
 
         var overlay = new Overlay(scene, () => _view);
-        var hud = new Hud(scene, _texts);
+        var hud = new Hud(scene, _texts, c => _view.PointOf(c));
         var (talk, fights, windows) = (new TalkWindow(), new FightScreen(_tables, _figures, _texts), new Windows());
         var curtain = new ColorRect { MouseFilter = Control.MouseFilterEnum.Ignore };
         curtain.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
@@ -257,18 +258,34 @@ public partial class Main : Node
 
     public override void _Process(double delta)
     {
+        Hasten();
         if (_theatre is not { } t)
             return;
         _time += delta;
         if (WaitsForInput)
         {
-            var dir = new Vector2(Held(Key.D) - Held(Key.A), Held(Key.S) - Held(Key.W));
+            var dir = new Vector2(Held(Key.D) - Held(Key.A), Held(Key.S) - Held(Key.W)) + Gamepad.Look;
             if (dir != Vector2.Zero)
                 _view.Pan(dir.LimitLength() * PanSpeed * (float)delta);
             StepCursor(t.Scene, delta);
         }
         Point(t);
         _view.Paint((int)(_time * 60 / PicturesPerStep) % 2);
+    }
+
+    bool _hastened;
+
+    /// <summary>
+    /// The speed that was chosen holds while figures walk and fight, not for the story, the player's own cursor and windows.
+    /// </summary>
+    void Hasten()
+    {
+        bool runs = _theatre is { } t && _turn != null && Flow is { Over: false } && !WaitsForInput
+            && !t.Scene.Story && !t.Scene.MenuOpen && !t.Talk.Visible;
+        int speed = runs ? Settings.Now.Speed : 1;
+        if (speed == 1 && !_hastened)
+            return;                         // checks set a speed of their own
+        (Engine.TimeScale, _hastened) = (speed, speed != 1);
     }
 
     static float Held(params Key[] keys) => keys.Any(k => Input.IsPhysicalKeyPressed(k)) ? 1 : 0;
@@ -365,6 +382,7 @@ public partial class Main : Node
             case Key.C: Give(new Act.Range()); break;
             case Key.M: Give(new Act.Menu()); break;
             case Key.N: Give(new Act.Next()); break;
+            case Key.T when WaitsForInput: _turn?.SwitchThreat(); break;
         }
     }
 

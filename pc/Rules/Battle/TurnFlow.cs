@@ -152,6 +152,20 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
             yield return show;
     }
 
+    /// <summary>What the search costs; it is not one of the original's spells and never in the computer's hands.</summary>
+    public const int SearchMp = 6;
+
+    /// <summary>All places of the map that still hide something become known, for the rest of the scenario.</summary>
+    public IEnumerable<Show> Search(Unit by)
+    {
+        by.Mp = Math.Max(0, by.Mp - SearchMp);
+        by[0].Set(MemberState.Acted);
+        events.State.Searched = true;
+        yield return new PlacesFound(by[0], [.. events.HiddenPlaces()]);
+        foreach (var show in Settle())
+            yield return show;
+    }
+
     public IEnumerable<Show> Summon(Unit master, int monster)
     {
         var called = Summoning.Call(battle, master, monster);

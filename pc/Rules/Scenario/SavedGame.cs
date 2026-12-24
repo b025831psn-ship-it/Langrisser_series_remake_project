@@ -31,6 +31,7 @@ public sealed record SavedGame(SaveData Save, SavedBattle? Battle, DateTime Time
         var events = new ScenarioEvents(battle, scenario);
         events.State.Layer = b.Layer;
         events.State.Counter = b.Counter;
+        events.State.Searched = b.Searched;
         b.StartCells.CopyTo(events.State.StartCells, 0);
         events.State.KeptCells.AddRange(b.KeptCells);
         return (battle, events);
@@ -69,6 +70,7 @@ public sealed record SavedGame(SaveData Save, SavedBattle? Battle, DateTime Time
                 w.Write(x);
                 w.Write(y);
             }
+            w.Write(b.Searched);
         }
         w.Flush();
         uint sum = Sum(stream.ToArray());
@@ -95,7 +97,9 @@ public sealed record SavedGame(SaveData Save, SavedBattle? Battle, DateTime Time
         var (layer, counter) = (r.ReadInt32(), r.ReadInt32());
         Cell[] start = [.. Enumerable.Range(0, Rules.Battle.UnitCount).Select(_ => new Cell(r.ReadInt32(), r.ReadInt32()))];
         (int, int, int)[] kept = [.. Enumerable.Range(0, r.ReadInt32()).Select(_ => (r.ReadInt32(), r.ReadInt32(), r.ReadInt32()))];
-        return new(save, new SavedBattle(began, units, tile, terrain, layer, counter, start, kept), time);
+        const int sum = 4;
+        bool searched = r.BaseStream.Length - r.BaseStream.Position > sum && r.ReadBoolean();        // older files end here
+        return new(save, new SavedBattle(began, units, tile, terrain, layer, counter, start, kept, searched), time);
     }
 
     /// <summary>FNV-1a: finds files that were cut short or changed by accident.</summary>
@@ -109,9 +113,10 @@ public sealed record SavedGame(SaveData Save, SavedBattle? Battle, DateTime Time
 }
 
 /// <summary>The state of a battle in the player's phase, when nobody is in the middle of an action.</summary>
-public sealed record SavedBattle(byte[] Began, byte[][] Units, byte[] Tile, byte[] Terrain, int Layer, int Counter, Cell[] StartCells, (int Id, int X, int Y)[] KeptCells)
+public sealed record SavedBattle(byte[] Began, byte[][] Units, byte[] Tile, byte[] Terrain, int Layer, int Counter, Cell[] StartCells, (int Id, int X, int Y)[] KeptCells,
+    bool Searched = false)
 {
     internal static SavedBattle Of(Battle battle, EventState state, SaveData began) => new((byte[])began.Bytes.Clone(), [.. battle.Units.Select(u => (byte[])u.Bytes.Clone())],
         (byte[])battle.Ground.Tile.Clone(), (byte[])battle.Ground.Terrain.Clone(), state.Layer, state.Counter,
-        (Cell[])state.StartCells.Clone(), [.. state.KeptCells]);
+        (Cell[])state.StartCells.Clone(), [.. state.KeptCells], state.Searched);
 }

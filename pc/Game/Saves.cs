@@ -80,6 +80,16 @@ public sealed record Settings(bool FightScenes = true, int Volume = 100, bool Ri
 {
     public SoundChoice Sound { get; init; } = new();
 
+    // what the original does not have (the user's wish, 2026-12-24); with all of it off the game is as it was
+    /// <summary>How an attack is likely to end is shown before it is ordered.</summary>
+    public bool Foresees { get; init; } = true;
+    /// <summary>A key shows where enemies can strike.</summary>
+    public bool ShowsThreat { get; init; } = true;
+    /// <summary>Whoever knows spells can also search the map for hidden places.</summary>
+    public bool Searches { get; init; } = true;
+    /// <summary>How many times as fast walks, fights and the computer's phases go.</summary>
+    public int Speed { get; init; } = 1;
+
     static Settings? _now;
     public static Settings Now => _now ??= Load();
 

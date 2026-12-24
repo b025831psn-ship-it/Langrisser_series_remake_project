@@ -55,6 +55,21 @@ public sealed class MapScene(Battle battle, Figures figures)
         }
     }
     public static readonly Color StruckColour = new(.96f, 0, 0, .375f);
+    /// <summary>Not in the original: the cells that enemies can strike, if the player wants to see them.</summary>
+    public HashSet<Cell>? Threat
+    {
+        get;
+        set
+        {
+            field = value;
+            LayerVersion++;
+        }
+    }
+    public static readonly Color ThreatColour = new(1, .42f, 0, .34f);
+    /// <summary>Hidden places that a search has found; they glitter.</summary>
+    public IReadOnlyList<Cell> Secrets { get; set; } = [];
+    /// <summary>Who is about to attack, and whom he can reach.</summary>
+    public (Member Attacker, HashSet<Member> Targets)? Attack { get; set; }
     /// <summary>The unit whose command range blinks and whose figures look out of the picture; it stays until the cursor meets another.</summary>
     public Unit? Led
     {

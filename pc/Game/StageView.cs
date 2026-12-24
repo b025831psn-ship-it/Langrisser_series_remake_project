@@ -244,6 +244,7 @@ public partial class StageView : Node3D, IMapView
     ShaderMaterial WithLayers(ShaderMaterial m)
     {
         m.SetShaderParameter("layers", _layerPicture);
+        m.SetShaderParameter("threat_color", MapScene.ThreatColour);
         m.SetShaderParameter("layers_size", new Vector2(_layers.GetWidth(), _layers.GetHeight()));
         _surfaces.Add(m);
         return m;
@@ -362,7 +363,7 @@ public partial class StageView : Node3D, IMapView
             HashSet<Cell> range = _scene.Struck ?? (led == null ? [] : [.. _scene.CommandCells(led)]);
             for (int y = 0; y < _layers.GetHeight(); y++)
                 for (int x = 0; x < _layers.GetWidth(); x++)
-                    _layers.SetPixel(x, y, new Color(_scene.Open is { } open && !open.Contains(new Cell(x, y)) ? 1 : 0, range.Contains(new Cell(x, y)) ? 1 : 0, 0));
+                    _layers.SetPixel(x, y, new Color(_scene.Open is { } open && !open.Contains(new Cell(x, y)) ? 1 : 0, range.Contains(new Cell(x, y)) ? 1 : 0, _scene.Threat?.Contains(new Cell(x, y)) == true ? 1 : 0));
             _layerPicture.Update(_layers);
         }
         var colour = _scene.Struck != null ? MapScene.StruckColour : led == null ? Colors.Transparent : RangeColours[(int)MapScene.SideOf(led)] with { A = _scene.RangeStrength };

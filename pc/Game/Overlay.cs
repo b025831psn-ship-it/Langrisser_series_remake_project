@@ -39,6 +39,9 @@ public partial class Overlay(MapScene scene, Func<IMapView> view) : Control
             foreach (var m in scene.Visible)
                 if (scene.PoseOf(m).Cell == null && seen.HasPoint(map.PointOf(scene.PlaceOf(m))))
                     Signs(map, m);
+        if (!scene.Story)
+            foreach (var place in scene.Secrets)
+                Glitter(map, place);
         if (scene is { ShowsCursor: true, Cursor: { } c })
             DrawCursor(map, c);
         foreach (var s in Sprites)
@@ -46,6 +49,32 @@ public partial class Overlay(MapScene scene, Func<IMapView> view) : Control
             float dot = Math.Max(1, MathF.Round(map.DotSize));
             var at = (map.PointOf(s.Cell) + new Vector2(s.Corner.X - 12, s.Corner.Y - 24) * dot).Round();
             DrawTextureRect(s.Picture, new Rect2(at, s.Picture.GetSize() * dot), false);
+        }
+    }
+
+    /// <summary>A star of the map's dots that grows and shrinks, three on a cell one after the other. Not in the original.</summary>
+    void Glitter(IMapView map, Cell cell)
+    {
+        const double life = .6;
+        const int stars = 3, longest = 6;
+        (int X, int Y)[] places = [(12, 8), (6, 16), (18, 17)];
+        float glow = .28f + .16f * (float)Math.Sin(_time * Math.PI);
+        DrawRect(map.BoxOf(cell), new Color(1, .85f, .2f, glow));
+        float dot = Math.Max(1, MathF.Round(map.DotSize));
+        var corner = (map.PointOf(new Vector2(cell.X, cell.Y)) - new Vector2(12, 24) * dot).Round();
+        for (int i = 0; i < stars; i++)
+        {
+            double age = (_time / life + i) % stars;
+            if (age >= 1)
+                continue;
+            int size = 1 + (int)(longest * Math.Sin(age * Math.PI));
+            var center = corner + new Vector2(places[i].X, places[i].Y) * dot;
+            for (int d = -size; d <= size; d++)
+            {
+                var colour = Math.Abs(d) <= size / 2 ? Colors.White : new Color(1, .9f, .3f);
+                DrawRect(new Rect2(center + new Vector2(d, 0) * dot, dot, dot), colour);
+                DrawRect(new Rect2(center + new Vector2(0, d) * dot, dot, dot), colour);
+            }
         }
     }
 

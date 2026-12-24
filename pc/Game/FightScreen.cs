@@ -137,7 +137,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         while (_owed > 0)
         {
             await Pace.Frame(this);
-            _owed -= Math.Min(GetProcessDeltaTime(), .1);
+            _owed -= Math.Min(GetProcessDeltaTime(), .1 * Engine.TimeScale);
         }
     }
 

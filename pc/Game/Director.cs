@@ -61,7 +61,7 @@ public partial class Director(Theatre stage) : Node
     static bool? IsStory(Show show) => show switch
     {
         Say or AskYesNo or AskOfThree or Rules.Walk or EventFight or EventSpell or Camera or MoveCursor or Rules.Appear or Rules.Vanish or HideCursor or Rules.Fade => true,
-        PhaseBanner or Marched or FightScene or SpellCast or Recovered or Waited or Rules.LookAt or Summoned => false,
+        PhaseBanner or Marched or FightScene or SpellCast or Recovered or Waited or Rules.LookAt or Summoned or PlacesFound => false,
         _ => (bool?)null,
     };
 
@@ -155,6 +155,8 @@ public partial class Director(Theatre stage) : Node
             case CursorFollow f: _follows = f.Follows; break;
             case RedrawUnits or Turn: break;
 
+            case PlacesFound p: await Found(p); break;
+
             // what was gained
             case ItemGained i:
                 await Message(Texts.Fill(Texts.System(49), Texts.Item(i.Item)), null);
@@ -201,6 +203,20 @@ public partial class Director(Theatre stage) : Node
     static Texture2D Icon(int item) => Assets.Dots($"icons/{item - 1:D2}.png", 4);
 
     /// <summary>A message of the game in the window for talking, which waits for a button; the portrait does not speak (0x06042150).</summary>
+    /// <summary>One after the other the view goes to what was found, then back.</summary>
+    async Task Found(PlacesFound found)
+    {
+        const double look = .9;
+        Sounds.Effect(Sounds.Appearing);
+        Scene.Secrets = found.Places;
+        foreach (var place in found.Places)
+        {
+            await GoTo(place, Comfort);
+            await Pace.Seconds(this, look);
+        }
+        await CursorTo(new Cell(found.By.X, found.By.Y));
+    }
+
     async Task Message(string text, Unit? about)
     {
         const int linesPerPage = 4;
