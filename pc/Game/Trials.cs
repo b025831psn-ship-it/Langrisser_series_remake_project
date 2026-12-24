@@ -5,7 +5,7 @@ using Langrisser.Rules;
 namespace Langrisser.Game;
 
 /// <summary>
-/// For checks, the script's actions `trials`, `hiring` and `lines` beside --measure: opens every window with the longest names, classes, things and
+/// For checks, the script's actions `trials`, `hiring` and `opening` beside --measure: opens every window with the longest names, classes, things and
 /// spells of the whole game and the largest numbers, so that <see cref="Measure"/> can see what does not fit. Keeps a picture of each.
 /// </summary>
 public partial class Trials(Main game, string folder) : Node
@@ -443,5 +443,76 @@ public partial class Trials(Main game, string folder) : Node
         }
         Measure.Doing = "";
         GD.Print("hiring over");
+    }
+
+    /// <summary>What comes before the first scenario: the title's menu and the goddess, first every line she has, then her questions at their own pace.</summary>
+    public async Task Opening()
+    {
+        Traces.Longest.Clear();
+        game.SetProcessUnhandledInput(false);
+        Measure.Doing = "title";
+        var title = new Title(game.Screen, new Texts(_tables, 1)).Show(_tables);
+        await Wait(1);
+        await Keep("title");
+        await Keys("title", Key.Down);
+        await Keys("title", Key.Down);
+        await Keys("", Key.Enter);
+        await title;
+
+        Measure.Doing = "goddess";
+        var goddess = new Questions(_tables);
+        game.Screen.AddChild(goddess);
+        T Of<T>(string field) => (T)typeof(Questions).GetField(field, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(goddess)!;
+        var (talk, windows) = (Of<TalkWindow>("_talk"), Of<Windows>("_windows"));
+        var single = new List<string>();
+        foreach (int scenario in new[] { ScenarioFile.Questions, ScenarioFile.AfterQuestions })
+        {
+            var texts = new Texts(_tables, scenario);
+            int told = 0;
+            for (int line = 1; line <= 200; line++)
+                foreach (var page in texts.Pages("dialogue", line))
+                {
+                    if (!page.Contains('\n'))
+                        single.Add(page);
+                    talk.FirstRow = 2;
+                    _ = talk.Page(scenario, new Speaker(null, 0, 0, default, null), "", page);
+                    await Frames();
+                    typeof(TalkWindow).GetField("_letters", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(talk, (double)int.MaxValue);
+                    await Frames(4);
+                    if (told++ % 12 == 0 || page.Count(c => c == '\n') > 2)
+                        await Keep("goddess");
+                    talk.GoOn();
+                }
+            GD.Print($"goddess {scenario}: {told} pages");
+        }
+        talk.Close();
+        var answers = OrderWindows.AskOfThree(windows, [.. single.Where(t => Wide(t) < 16 * 18).OrderByDescending(Wide).Take(3)], talk.Corner);
+        await Wait(.3);
+        await Keep("answers");
+        await Keys("answers", Key.Down, Key.Down);
+        await Keys("", Key.Enter);
+        await answers;
+
+        Measure.Doing = "hero";
+        Stretch(own: true);
+        var hero = Battle.Units.First(u => u.Side == 1 && u[0].Exists);
+        Greatest(hero);
+        var likes = (Task<bool>)typeof(Questions).GetMethod("Likes", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(goddess, [Battle, hero])!;
+        await Wait(.5);
+        await Keep("hero");
+        await Keys("", Key.Enter);
+        await likes;
+        Traces.Longest.Clear();
+
+        Measure.Doing = "goddess at play";
+        var run = goddess.Run();
+        for (int step = 0; step < 90 && !run.IsCompleted; step++)
+        {
+            await Wait(.6);
+            await Keys(step % 6 == 0 || goddess.FindChildren("*", "PanelContainer", true, false).OfType<Menu>().Any() ? "play" : "", Key.Enter);
+        }
+        goddess.QueueFree();
+        Measure.Doing = "";
+        GD.Print("opening over");
     }
 }
