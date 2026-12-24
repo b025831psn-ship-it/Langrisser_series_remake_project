@@ -12,6 +12,8 @@ sealed class GameRecord
     const int MostTurns = 40;
     /// <summary>In games from this seed on the player's side can hardly lose, so that the late events are seen as well.</summary>
     const int Unbeaten = 1000;
+    /// <summary>From here on most enemies fall at the first blow as well, and the player hunts them without rest.</summary>
+    const int Conquering = 2000;
 
     readonly Battle _battle;
     readonly ScenarioEvents _events;
@@ -101,9 +103,13 @@ sealed class GameRecord
                     (u.At, u.Df, u.Resistance) = (99, 99, 100);
                 else
                     (u.At, u.Df) = (0, seed % 2 == 0 ? 0 : u.Df);
+        if (seed >= Conquering)
+            foreach (var u in battle.Units.Where(u => (u.Side & 12) != 0 && random.Next(5) > 0))
+                foreach (var m in u.All.Where(m => m.Exists))
+                    (u.Df, m.Hp) = (0, Math.Min(m.Hp, 1));
         var game = new GameRecord(battle, random.Next);
         game.Lines.AddRange([before, created, "start " + State(battle)]);
-        var plan = new GamePlan(game, random);
+        var plan = new GamePlan(game, random, seed >= Conquering);
         game.Show(ScenarioStart.Begin(game._events).Concat(game._flow.BeginTurn()));
         while (!game._flow.Over && battle.Save.Turn < MostTurns)
             plan.Turn();
@@ -361,14 +367,14 @@ sealed class GameRecord
 }
 
 /// <summary>Orders for the player's side. Every unit has an aim drawn at the start, so that many games see many events.</summary>
-sealed class GamePlan(GameRecord game, Random random)
+sealed class GamePlan(GameRecord game, Random random, bool hunts)
 {
     readonly Battle _battle = game.Flow.Battle;
     readonly Dictionary<Unit, Cell?> _places = [];
     readonly Dictionary<Unit, int> _aims = [];
     /// <summary>0: hardly anybody moves, 1: only the commanders fight, 2: everybody.</summary>
-    readonly int _spirit = random.Next(6) switch { 0 => 0, 1 => 1, _ => 2 };
-    readonly int _restless = random.Next(3) * 10;
+    readonly int _spirit = hunts ? 2 : random.Next(6) switch { 0 => 0, 1 => 1, _ => 2 };
+    readonly int _restless = hunts ? 0 : random.Next(3) * 10;
 
     /// <summary>The areas in which something happens when somebody steps into them.</summary>
     readonly IReadOnlyList<EventCondition> _areas = [.. game.Flow.Events.Scenario.Events.Conditions.Where(c => c.Table == ConditionTable.Place)];
@@ -387,7 +393,7 @@ sealed class GamePlan(GameRecord game, Random random)
     {
         if (random.Next(40) == 0)
             return ["none"];
-        if (m.IsCommander && (m.Hp < random.Next(8) || m.Unit.Mp < m.Unit.MaxMp && random.Next(4) == 0))
+        if (!hunts && m.IsCommander && (m.Hp < random.Next(8) || m.Unit.Mp < m.Unit.MaxMp && random.Next(4) == 0))
             return ["rest"];
         if (m.IsCommander && random.Next(3) == 0 && Summon(m) is { } summon)
             return summon;
