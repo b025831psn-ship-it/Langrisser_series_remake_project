@@ -90,6 +90,9 @@ public sealed record Settings(bool FightScenes = true, int Volume = 100, bool Ri
     /// <summary>How many times as fast walks, fights and the computer's phases go.</summary>
     public int Speed { get; init; } = 1;
 
+    /// <summary>Fights have air, light, shadows and dust.</summary>
+    public bool FightScenery { get; init; }
+
     static Settings? _now;
     public static Settings Now => _now ??= Load();
 

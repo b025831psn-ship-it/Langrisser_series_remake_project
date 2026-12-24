@@ -25,6 +25,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     readonly FightArt _art = new(tables);
     readonly Dictionary<Soldier, Playing> _playing = [];
     readonly FightPanel _panel = new(tables, texts);
+    readonly Scenery _scenery = new() { ShowBehindParent = true };
     readonly ColorRect _black = new() { Color = Colors.Black };
     Fight? _fight;
     Member[] _members = [];
@@ -35,6 +36,9 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         TextureFilter = TextureFilterEnum.Nearest;
+        AddChild(_scenery);
+        AddChild(_scenery.Front);
+        _scenery.DrawFigure = (on, s) => DrawSoldier(on, s, Colors.Black);
         AddChild(_panel);
         _black.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _black.MouseFilter = MouseFilterEnum.Ignore;
@@ -56,6 +60,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         _skip = false;
         var stage = _fight.Stage;
         (_left, _right) = (Background(stage.LeftBackground), Background(stage.RightBackground));
+        ShowScenery(_fight);
         if (caption != null)
             _panel.Tell(Size, caption);
         else
@@ -93,6 +98,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         Sounds.Silence();
         _panel.Visible = false;
         _fight = null;
+        _scenery.Hide();
         QueueRedraw();
         await Dark(false);
         Visible = false;
@@ -106,6 +112,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         _playing.Clear();
         _black.Color = Colors.Transparent;
         (_left, _right) = (Background(fight.Stage.LeftBackground), Background(fight.Stage.RightBackground));
+        ShowScenery(fight);
         Advance();
         QueueRedraw();
     }
@@ -114,6 +121,15 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     {
         _fight!.Step();
         return Step();
+    }
+
+    void ShowScenery(Fight fight)
+    {
+        _scenery.Hide();
+        if (!Settings.Now.FightScenery)
+            return;
+        _scenery.Show(fight, _left!, _right!, Size);
+        _scenery.Position = _scenery.Front.Position = new Vector2(0, -CutOff * Dot);
     }
 
     static Texture2D Background(int n) => Assets.Texture($"terrain/{n:D2}.png");
@@ -146,6 +162,8 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     async Task Step()
     {
         Advance();
+        if (_scenery.Visible)
+            _scenery.Follow();
         MakeNoise();
         ShowHp();
         QueueRedraw();
@@ -201,11 +219,14 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     {
         if (_fight is not { } fight)                         // only the map growing dark or light again
             return;
-        DrawRect(new Rect2(Vector2.Zero, Size), Colors.Black);
+        if (!_scenery.Visible)
+            DrawRect(new Rect2(Vector2.Zero, Size), Colors.Black);
         DrawSetTransform(new Vector2(0, -CutOff * Dot));
-        DrawStage(fight.Stage);
-        var things = fight.Soldiers.Where(s => s.OnStage && _playing.ContainsKey(s)).Select(s => (s.Z, (Action)(() => DrawSoldier(s))))
-            .Concat(fight.Effects.Where(e => e.Drawn).Select(e => (e.Z, (Action)(() => DrawEffect(e)))));
+        if (!_scenery.Visible)
+            DrawStage(fight.Stage);
+        var things = fight.Soldiers.Where(s => s.OnStage && _playing.ContainsKey(s)).Select(s => (s.Z, (Action)(() => DrawSoldier(this, s))))
+            .Concat(fight.Effects.Where(e => e.Drawn).Select(e => (e.Z, (Action)(() => DrawEffect(e)))))
+            .Concat(_scenery.Visible ? _scenery.Dust(this) : []);
         foreach (var (_, draw) in things.OrderByDescending(t => t.Item1))
             draw();
         if (fight.Stage.Split)
@@ -232,15 +253,16 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         DrawTextureRectRegion(picture, target, new Rect2(from * k, 0, width * k, picture.GetHeight()));
     }
 
-    void DrawSoldier(Soldier s)
+    void DrawSoldier(CanvasItem on, Soldier s, Color? tint = null)
     {
-        var p = _playing[s];
+        if (!_playing.TryGetValue(s, out var p))
+            return;
         var look = figures.Of(_members[s.Side].Unit.Id, s.Class, _members[s.Side].IsCommander);
         foreach (var piece in _art.Pieces(MovementsOf(s), p.Motion, p.Frame))
-            DrawPiece(piece, s.ScreenX, s.ScreenY, s.DrawnFacingLeft, look);
+            DrawPiece(piece, s.ScreenX, s.ScreenY, s.DrawnFacingLeft, look, tint, on);
     }
 
-    void DrawPiece(FightPiece piece, int x, int y, bool left, (int Entry, Colours Colours) look, Color? tint = null)
+    void DrawPiece(FightPiece piece, int x, int y, bool left, (int Entry, Colours Colours) look, Color? tint = null, CanvasItem? on = null)
     {
         if (piece.Width == 0 || piece.Height == 0)
             return;
@@ -254,7 +276,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
             box.Size = box.Size with { X = -box.Size.X };
         if (piece.FlipY)
             box.Size = box.Size with { Y = -box.Size.Y };
-        DrawTextureRect(t, box, false, tint);
+        (on ?? this).DrawTextureRect(t, box, false, tint);
     }
 
     void DrawEffect(Effect e)
