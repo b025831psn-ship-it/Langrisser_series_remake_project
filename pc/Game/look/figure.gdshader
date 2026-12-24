@@ -10,8 +10,9 @@ uniform float margin = 1.0;      // dots of 24 around the picture
 uniform float bright = 1.0;
 uniform vec3 tint = vec3(1.0);
 uniform float grey = 0.0;          // 1: has acted
+uniform float rows = 24.0;         // so many of 24 rows have come out of the ground
 uniform float flash = 0.0;         // 0 to 1: turned white
-vec4 dot_at(vec2 p) { p = floor(p); if (any(lessThan(p, vec2(0.0))) || any(greaterThanEqual(p, vec2(cell)))) return vec4(0.0);
+vec4 dot_at(vec2 p) { p = floor(p); if (any(lessThan(p, vec2(0.0))) || any(greaterThanEqual(p, vec2(cell, cell * rows / 24.0)))) return vec4(0.0);
 	return texelFetch(picture, ivec2(p + vec2(cell * frame, 0.0)), 0); }
 vec4 soft(vec2 p, vec2 w) {      // borders of the dots blended over one pixel
 	vec2 l = floor(p + 0.5), f = clamp((p - l) / w + 0.5, 0.0, 1.0);
@@ -22,6 +23,7 @@ vec4 soft(vec2 p, vec2 w) {      // borders of the dots blended over one pixel
 void fragment() {
 	float s = cell / 24.0;
 	vec2 p = (vec2(mix(UV.x, 1.0 - UV.x, mirror), UV.y) * (24.0 + 2.0 * margin) - margin) * s;
+	p.y -= cell * (1.0 - rows / 24.0);
 	vec2 w = max(fwidth(p), vec2(0.0001));
 	vec4 c = soft(p, w);
 	vec3 col = c.rgb / max(c.a, .001) * bright * tint;

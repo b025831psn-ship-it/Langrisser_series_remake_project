@@ -14,6 +14,8 @@ public sealed class Pose
     /// <summary>Which of the two walking pictures.</summary>
     public int? Foot { get; set; }
     public bool Hidden { get; set; }
+    /// <summary>Of its 24 rows of dots so many have come out of the ground.</summary>
+    public int Risen { get; set; } = 24;
     /// <summary>Drawn although it is not on the map any more.</summary>
     public bool StillThere { get; set; }
     /// <summary>0 to 1: turned white.</summary>
@@ -91,6 +93,10 @@ public sealed class MapScene(Battle battle, Figures figures)
     public bool CursorHidden { get; set; }
     /// <summary>A spell is seen: the original takes HP, sides, cursor and command range away.</summary>
     public bool Casting { get; set; }
+    /// <summary>A spell shakes the screen: by so many dots it has moved over the map.</summary>
+    public Vector2 Shake { get; set; }
+    /// <summary>What a spell adds to the colours of the ground, 1 being full brightness.</summary>
+    public Vector3 Tint { get; set; }
     public bool ShowsCursor => Cursor != null && !MenuOpen && !CursorHidden && !Casting;
     public bool ShowsRange => Led is { OnMap: true } && !Story && !CursorHidden && !MenuOpen && !Casting;
 

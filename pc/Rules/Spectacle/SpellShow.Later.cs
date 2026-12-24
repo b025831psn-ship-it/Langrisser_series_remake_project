@@ -344,17 +344,20 @@ public sealed partial class SpellShow
     sealed class Whirled(Spot place, int pause, Cell at) : Particle
     {
         const int Tile = 129, Frames = 6;
-        int _delay = pause, _frame;
+        readonly int _pause = pause;
+        int _delay = -1, _frame;
 
         public override bool Step(SpellShow show)
         {
+            if (_delay < 0)
+                _delay = _pause;
             if (_delay > 0)
                 _delay--;
             else
             {
                 show.Draw(place + show._sway, 8, 8, Tile + _frame, at);
                 if (++_frame == Frames)
-                    (_frame, _delay) = (0, pause);
+                    (_frame, _delay) = (0, _pause);
             }
             return !show._whirlOver;
         }

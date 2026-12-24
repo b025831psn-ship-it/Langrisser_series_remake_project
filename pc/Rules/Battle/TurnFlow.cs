@@ -14,6 +14,8 @@ public sealed record LookAt(Unit Unit) : Show;
 public sealed record Marched(Member Member, Cell From, IReadOnlyList<Cell> Way, bool Follows = false) : Show;
 /// <summary>A monster was called.</summary>
 public sealed record Summoned(Member Monster) : Show;
+/// <summary>A unit that was sent away with Teleport stands in its new place.</summary>
+public sealed record Arrived(Member Caster, Unit Unit) : Show;
 /// <summary>
 /// Two figures fight. The screen may step through <see cref="Fight"/>; whatever it leaves is worked out afterwards, so it
 /// can also ignore it. The HP in the units change after this record.
@@ -147,7 +149,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
         caster.Set(MemberState.Acted);
         Cursor.MoveTo(sent[0]);
         Cursor.HideAnew();
-        yield return new RedrawUnits();
+        yield return new Arrived(caster, sent);
         foreach (var show in events.AfterSpell().Concat(Settle()))
             yield return show;
     }

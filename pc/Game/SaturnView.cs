@@ -9,11 +9,16 @@ public partial class SaturnView : Node2D, IMapView
     const int Dots = 24;
 
     readonly MapScene _scene;
-    Texture2D _map = null!;
     Vector2 _center;
     int _scale = 3;
 
     int _step;
+    Vector2 _home;
+    /// <summary>The map lies behind the figures, with a colour of its own.</summary>
+    readonly Sprite2D _ground = new()
+    {
+        Centered = false, ShowBehindParent = true, Material = new ShaderMaterial { Shader = GD.Load<Shader>("res://look/tint.gdshader") },
+    };
 
     public SaturnView(MapScene scene) => _scene = scene;
     public SaturnView() : this(null!) { }
@@ -23,8 +28,9 @@ public partial class SaturnView : Node2D, IMapView
 
     public override void _Ready()
     {
-        _map = Assets.Texture($"maps/{_scene.Battle.Save.Scenario:D3}.png");
+        _ground.Texture = Assets.Texture($"maps/{_scene.Battle.Save.Scenario:D3}.png");
         TextureFilter = TextureFilterEnum.Nearest;
+        AddChild(_ground);
     }
 
     public Vector2 Inside(Vector2 cell, bool beyond) => cell;
@@ -37,8 +43,11 @@ public partial class SaturnView : Node2D, IMapView
         _center = new Vector2(half.X * 2 >= map.X ? map.X / 2 : Mathf.Clamp(cell.X, half.X, map.X - half.X),
             half.Y * 2 >= map.Y ? map.Y / 2 : Mathf.Clamp(cell.Y, half.Y, map.Y - half.Y));
         Scale = Vector2.One * _scale;
-        Position = ((view - new Vector2(0, StatusBar.Height)) / 2 - _center * Dots * _scale).Round();
+        _home = ((view - new Vector2(0, StatusBar.Height)) / 2 - _center * Dots * _scale).Round();
+        Shake();
     }
+
+    void Shake() => Position = _home - _scene.Shake * _scale;
 
     public void Pan(Vector2 pixels) => Focus(_center + pixels / (Dots * _scale));
 
@@ -61,6 +70,8 @@ public partial class SaturnView : Node2D, IMapView
     public void Paint(int step)
     {
         _step = step;
+        Shake();
+        ((ShaderMaterial)_ground.Material).SetShaderParameter("tint", _scene.Tint);
         QueueRedraw();
     }
 
@@ -69,7 +80,6 @@ public partial class SaturnView : Node2D, IMapView
 
     public override void _Draw()
     {
-        DrawTexture(_map, Vector2.Zero);
         var ground = _scene.Battle.Ground;
         if (_scene.Open is { } open)
             for (int y = 0; y < ground.Height; y++)
@@ -86,11 +96,11 @@ public partial class SaturnView : Node2D, IMapView
         foreach (var m in _scene.Visible.OrderBy(m => m.Y))
         {
             var facing = _scene.FacingOf(m);
-            var box = Box(_scene.PlaceOf(m));
-            if (facing == Facing.Left)
-                box.Size = new Vector2(-Dots, Dots);   // a negative width mirrors the picture in place
+            int rows = _scene.PoseOf(m).Risen;
+            var box = Box(_scene.PlaceOf(m) + new Vector2(0, 1 - rows / (float)Dots));
+            box.Size = new Vector2(facing == Facing.Left ? -Dots : Dots, rows);   // a negative width mirrors the picture in place
             DrawTextureRectRegion(_scene.Figures.Strip(m, fine: false), box,
-                new Rect2(Figures.Frame(facing, _scene.PoseOf(m).Foot ?? (_scene.LooksOut(m) ? _step : 0)) * Dots, 0, Dots, Dots),
+                new Rect2(Figures.Frame(facing, _scene.PoseOf(m).Foot ?? (_scene.LooksOut(m) ? _step : 0)) * Dots, 0, Dots, rows),
                 _scene.IsDone(m) ? new Color(.55f, .55f, .6f) : Colors.White + new Color(3, 3, 3, 0) * _scene.PoseOf(m).Flash);
         }
     }
