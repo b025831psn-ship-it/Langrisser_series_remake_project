@@ -208,7 +208,10 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         byte[] script = [.. noConditions, .. Convert.FromHexString(bytes.Replace(" ", "")), EventScript.End];
         var director = new Director(game.Theatre!);
         AddChild(director);
-        await director.Play(new ScenarioEvents(flow.Battle, flow.Events.Scenario, new EventScript(script)).Run(start));
+        var events = new ScenarioEvents(flow.Battle, flow.Events.Scenario, new EventScript(script));
+        events.State.Layer = flow.Events.State.Layer;
+        await director.Play(events.Run(start));
+        flow.Events.State.Layer = events.State.Layer;           // or a saved game would name the wrong map
         director.QueueFree();
         GD.Print("event over");
     }
