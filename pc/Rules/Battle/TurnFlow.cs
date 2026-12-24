@@ -124,16 +124,28 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
     /// </summary>
     public static void Put(Member m, Cell to) => (m.X, m.Y) = (to.X, to.Y);
 
-    /// <summary>A move without an attack is confirmed.</summary>
+    /// <summary>0x06020918, when the player begins to move somebody: the marks of the sides are made anew.</summary>
+    public void BeginMove() => battle.Cells.RenewSides();
+
+    /// <summary>A move without an attack is confirmed. After what it sets off, the cursor returns to where the figure went.</summary>
     public IEnumerable<Show> Stay(Member m)
     {
         battle.Cells.RenewSides();
         m.Set(MemberState.Acted);
         Cursor.MoveTo(m);
         Cursor.ShowRange(m.Unit);
-        return events.AfterMove().Concat(Settle());
+        return events.AfterMove().Concat(Return(Combat.Of(m))).Concat(Settle());
     }
 
+    IEnumerable<Show> Return(Cell to)
+    {
+        if (Over || Cursor.At == to)
+            yield break;
+        Cursor.MoveTo(to);
+        yield return new MoveCursor(to);
+    }
+
+    /// <summary>An attack, with or without a move before it (<see cref="BeginMove"/>).</summary>
     public IEnumerable<Show> Attack(Member attacker, Member defender) => Fight(attacker, defender, byPlayer: true).Concat(Settle());
 
     public IEnumerable<Show> Cast(Member caster, int spell, Cell at) => CastSpell(caster, spell, at, byPlayer: true).Concat(Settle());

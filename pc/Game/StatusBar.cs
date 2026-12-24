@@ -144,6 +144,8 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
         Sign(10, 0xB, 2);
         Sign(Letters.Digits + u.Level, 0xC, 2);
         var v = Combat.Values(scene.Battle, m, new Cell(m.X, m.Y));
+        if (m.IsCommander)
+            (v.At, v.Df) = Combat.Shown(scene.Battle, u);
         Sign(1, 0xE, 2, Letters.Ink.Yellow);
         Number(v.At, 0xF, 2);
         if (m.IsCommander)

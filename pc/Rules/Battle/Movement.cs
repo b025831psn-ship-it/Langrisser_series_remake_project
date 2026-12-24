@@ -62,7 +62,7 @@ public static class Movement
     public static int Points(Battle battle, Member m)
     {
         var u = m.Unit;
-        int points = m.IsCommander ? u.Move + battle.Tables.ItemEffect(u, 2)
+        int points = m.IsCommander ? battle.Tables.WithItems(u, 2, u.Move)
             : battle.Tables.ClassMove(m.Class) + (u.Item2 == SpeedBoots ? 2 : 0);
         return Combat.AsByte(battle, points + ((u.Status & UnitStatus.Quick) != 0 ? QuickBonus : 0));
     }

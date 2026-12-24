@@ -43,7 +43,7 @@ public static partial class Spells
     static int DamageItemBonus(Battle battle, Member caster, Member target)
     {
         var wearer = battle.Fixes[Fixes.SpellDamageItem] ? caster : target;
-        return wearer.IsCommander ? battle.Tables.ItemEffect(wearer.Unit, DamageItems) : 0;
+        return wearer.IsCommander ? battle.Tables.WithItems(wearer.Unit, DamageItems, 0) : 0;
     }
 
     /// <summary>It is always the commander's class that counts, also when his monster casts.</summary>
@@ -75,8 +75,8 @@ public static partial class Spells
     {
         var u = target.Unit;
         int r = (u.Status & UnitStatus.Resist) != 0 ? 50 : 0;
-        r += target.IsCommander ? battle.Tables.ItemEffect(u, ResistanceItems) + u.Resistance
-            : battle.Tables.Class(target.Class, 11) + (u.Item2 == SoldierGuard ? 15 : 0);
+        r = target.IsCommander ? battle.Tables.WithItems(u, ResistanceItems, r) + u.Resistance
+            : r + battle.Tables.Class(target.Class, 11) + (u.Item2 == SoldierGuard ? 15 : 0);
         if ((u.Status & UnitStatus.Decline) != 0)
             r = Math.Max(0, r - 15);
         return Math.Min(100, r);
@@ -195,7 +195,7 @@ public static partial class Spells
     public static int Range(Battle battle, int spell, Member caster)
     {
         int range = battle.Tables.Spell(spell).Range;
-        return range == 0 || !caster.IsCommander ? range : range + battle.Tables.ItemEffect(caster.Unit, RangeItems);
+        return range == 0 || !caster.IsCommander ? range : battle.Tables.WithItems(caster.Unit, RangeItems, range);
     }
 
     /// <summary>True for spells with an area that is laid anywhere, false for those that need a figure to aim at.</summary>
@@ -307,7 +307,7 @@ public static partial class Spells
     /// <summary>0x060193AC: cells to which a commander can send one of his side.</summary>
     public static IEnumerable<Cell> TeleportCells(Battle battle, Member caster, Unit sent)
     {
-        int range = battle.Tables.Spell(Teleport).Range + battle.Tables.ItemEffect(caster.Unit, RangeItems);
+        int range = battle.Tables.WithItems(caster.Unit, RangeItems, battle.Tables.Spell(Teleport).Range);
         int type = battle.TroopType(sent[0]);
         for (int y = 1; y < battle.Ground.Height - 1; y++)
             for (int x = 1; x < battle.Ground.Width - 1; x++)

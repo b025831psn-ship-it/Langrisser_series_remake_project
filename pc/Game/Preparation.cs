@@ -196,9 +196,9 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         s.Number(u.Level, 4, 5 + Under);
         s.Gauge(u, t.ExpNeeded(u[0].Class), 5, 5 + Under);
         s.Signs(1, 6 + Under, Letters.Ink.Yellow, 1, 2);
-        s.Number(u.At + t.ItemEffect(u, 0), 4, 6 + Under);
+        s.Number(t.WithItems(u, 0, u.At), 4, 6 + Under);
         s.Signs(6, 6 + Under, Letters.Ink.Yellow, 3, 4);
-        s.Number(u.Df + t.ItemEffect(u, 1), 9, 6 + Under);
+        s.Number(t.WithItems(u, 1, u.Df), 9, 6 + Under);
         s.Signs(1, 7 + Under, Letters.Ink.Green, 5, 6);
         s.Number(u.Mp, 4, 7 + Under);
         s.Thing(u.Item1, 10, 6 + Under);

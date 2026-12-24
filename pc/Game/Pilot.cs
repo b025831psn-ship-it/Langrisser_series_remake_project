@@ -112,6 +112,7 @@ public sealed class Pilot(TurnFlow flow, Random random, bool explores)
         if (hits.Count > 0 && !wanders)
         {
             var hit = hits.MaxBy(x => Combat.Forecast(_battle, m, x.Cell, x.Target) is var (a, d) ? a.Expected - d.Expected + (x.Target.IsCommander ? 2 : 0) : 0);
+            flow.BeginMove();
             await Go(director, m, hit.Cell);
             await director.Play(flow.Attack(m, hit.Target));
             return;

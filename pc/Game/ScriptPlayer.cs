@@ -604,6 +604,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 .OrderByDescending(x => Combat.Forecast(battle, m, x.Cell, x.Target) is var (a, d) ? a.Expected - d.Expected : 0).FirstOrDefault();
             if (hit.Target != null && m.Hp > 5)
             {
+                flow.BeginMove();
                 await Go(director, battle, m, hit.Cell);
                 await director.Play(flow.Attack(m, hit.Target));
             }

@@ -28,6 +28,43 @@ public class RuleFixTests
             u.Mp = u.MaxMp = battle.Save.Hero(id).MaxMp;
     }
 
+    /// <summary>0x0601CF98: equipment brings a value to 99 at most, resistance to 100; spells come on top of it only in a fight.</summary>
+    [GameDataFact]
+    public void EquipmentStopsAt99()
+    {
+        var battle = NewBattle(0, false);
+        var u = battle.Units[0];
+        var at = new Cell(u[0].X, u[0].Y);
+        (u.At, u.Df, u.Item1, u.Item2) = (95, 96, 25, 0);              // AT +10, DF +10
+        Assert.Equal((99, 99), Combat.Values(battle, u[0], at) is var v ? (v.At, v.Df) : default);
+        u.Status = UnitStatus.Attack2;
+        Assert.Equal(104, Combat.Values(battle, u[0], at).At);
+        Assert.Equal(99, Combat.Shown(battle, u).At);
+        (u.Status, u.At, u.Item1) = (0, 90, 5);                        // AT +6
+        Assert.Equal(96, Combat.Values(battle, u[0], at).At);
+        Assert.Equal(100, battle.Tables.WithItems(28, 13, 8, 95));      // resistance +20, +30
+    }
+
+    /// <summary>0x06020918: after the events of a move the cursor is back on whoever moved.</summary>
+    [GameDataFact]
+    public void CursorReturnsAfterMove()
+    {
+        // tables 0, 1, 2 and 4 are empty; table 3: whoever is commander of the player anywhere sets off the script behind it
+        byte[] script = [23, 0, 23, 0, 23, 0, 12, 0, 23, 0, 23, 0, 1, 0xF0, 0, 0, 0, 0, 19, 19, 24, 0, 0xFF, 0xFF, /* cursor to */ 0, 0xFF, 15, 12, 0xFF];
+        var battle = NewBattle(0, false);
+        var m = battle.Units[0][0];
+        var flow = new TurnFlow(battle, new ScenarioEvents(battle, GameData.Scenario(1), new EventScript(script)));
+        battle.Cells.Rebuild();
+        var ways = new List<Cell>();
+        flow.Stay(m).Run(show =>
+        {
+            if (show is MoveCursor c)
+                ways.Add(c.To);
+        });
+        Assert.Equal([new(15, 12), Combat.Of(m)], ways);
+        Assert.Equal(Combat.Of(m), battle.Cursor.At);
+    }
+
     /// <summary>Runs script commands with a trigger; the event section has no conditions.</summary>
     static ScenarioEvents RunScript(Battle battle, Unit trigger, params byte[] commands)
     {

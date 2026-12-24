@@ -31,7 +31,7 @@ public static class Combat
     /// <summary>Command range as the cells nearer than this; 0 in a Zone or without any range.</summary>
     public static int CommandRange(Battle battle, Unit u)
     {
-        int range = (u.CommandRange != 0 ? u.CommandRange + 1 : 0) + battle.Tables.ItemEffect(u, 3);
+        int range = battle.Tables.WithItems(u, 3, u.CommandRange != 0 ? u.CommandRange + 1 : 0);
         return (u.Status & UnitStatus.Zone) != 0 ? 0 : range;
     }
 
@@ -39,8 +39,8 @@ public static class Combat
     public static (int A, int D) Bonus(Battle battle, Unit u)
     {
         var (attack, defence) = SpellBonus(u);
-        return (AsByte(battle, u.ABonus + battle.Tables.ItemEffect(u, 4) + attack),
-            AsByte(battle, u.DBonus + battle.Tables.ItemEffect(u, 5) + defence));
+        return (AsByte(battle, battle.Tables.WithItems(u, 4, u.ABonus) + attack),
+            AsByte(battle, battle.Tables.WithItems(u, 5, u.DBonus) + defence));
     }
 
     static (int Attack, int Defence) SpellBonus(Unit u) => (
@@ -58,11 +58,21 @@ public static class Combat
         if (m.IsCommander)
         {
             var (attack, defence) = SpellBonus(u);
-            return (AsByte(battle, u.At + t.ItemEffect(u, 0) + attack), AsByte(battle, u.Df + t.ItemEffect(u, 1) + defence), 0, 0);
+            return (AsByte(battle, t.WithItems(u, 0, u.At) + attack), AsByte(battle, t.WithItems(u, 1, u.Df) + defence), 0, 0);
         }
         bool led = stands.Distance(new Cell(u[0].X, u[0].Y)) < CommandRange(battle, u);
         var (a, d) = led ? Bonus(battle, u) : (0, 0);
         return (t.ClassAt(m.Class), t.ClassDf(m.Class), a, d);
+    }
+
+    /// <summary>
+    /// AT and DF of a commander as the windows on the map show them (0x0601DED0, 0x06038D04). In a fight what spells add
+    /// comes on top of the 99 of the equipment, here it is below it.
+    /// </summary>
+    public static (int At, int Df) Shown(Battle battle, Unit u)
+    {
+        var (attack, defence) = SpellBonus(u);
+        return (AsByte(battle, battle.Tables.WithItems(u, 0, u.At + attack)), AsByte(battle, battle.Tables.WithItems(u, 1, u.Df + defence)));
     }
 
     /// <summary>What `own` standing on a cell does to `other` on another cell, if he may strike.</summary>

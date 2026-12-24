@@ -93,6 +93,7 @@ public class WholeScenarioTests
             .OrderByDescending(x => Combat.Forecast(battle, m, x.c, x.t) is var (a, d) ? a.Expected - d.Expected : 0).FirstOrDefault();
         if (hit.t != null && m.Hp > 5)
         {
+            flow.BeginMove();
             TurnFlow.Put(m, hit.c);
             flow.Attack(m, hit.t).Run(Answer);
             return;

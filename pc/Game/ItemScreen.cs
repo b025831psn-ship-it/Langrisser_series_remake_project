@@ -86,21 +86,19 @@ public partial class ItemScreen(Battle battle, IReadOnlyList<Unit> party, Figure
             s.Thing(u.Item1, 4, y + 1);
             s.Thing(u.Item2, 6, y + 1);
             s.Sign(1, 9, y + 1, Letters.Ink.Yellow);
-            s.Number(u.At + Effect(first, second, 0), 11, y + 1);
+            s.Number(battle.Tables.WithItems(first, second, 0, u.At), 11, y + 1);
             s.Sign(3, 9, y + 2, Letters.Ink.Yellow);
-            s.Number(u.Df + Effect(first, second, 1), 11, y + 2);
+            s.Number(battle.Tables.WithItems(first, second, 1, u.Df), 11, y + 2);
             if (!able)
                 s.Shade(10, y + 1, 2, 2);
         }
     }
 
-    int Effect(int first, int second, int kind) => battle.Tables.ItemEffect(first, kind) + battle.Tables.ItemEffect(second, kind);
-
     /// <summary>0x0603F9B4.</summary>
     void DrawOne(Sheet s)
     {
         var u = Who;
-        int With(int kind, int own) => own + battle.Tables.ItemEffect(u, kind);
+        int With(int kind, int own) => battle.Tables.WithItems(u, kind, own);
         s.Figure(figures.Icon(u[0], Facing.Right), 1, 1);
         s.Line(texts.Name(u.Id), .85f, from: 3);
         s.Line(texts.Class(u[0].Class), 2.7f, from: 3);          // clear of the values below
