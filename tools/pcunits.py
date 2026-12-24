@@ -21,7 +21,15 @@ WARM_HEROES = {3, 10, 13, 14, 15, 16, 20}
 GREEN, WARM = 7, 8                                      # palettes: green and silver, red and blue
 MOTIONS = 6
 GREEN_BUT_SILVER = {46, 48}
+# The great dragon's horns are yellow (9); the PC release has the white dragon's colour there, which is brown on this side.
+GREAT_DRAGON, HORNS_OF_THE_WHITE, HORNS = 140, 5, 9
+FEWEST_DOTS = 100                                       # of a colour that only the fights have; fewer are a slip of the original
 NEAR = 2                                                # found places are rounded to 8 if this close
+# Pieces that the PC release cut up differently: (x, y, width, height in the piece) <- (x, y in the sheet), in its dots.
+# The open mouth of the great dragons lies in two halves, the biting snake has only its head; the coils are those at rest.
+DRAGON_MOUTH = (118, 32, 24), [((0, 0, 32, 48), (192, 128)), ((32, 0, 32, 48), (192, 192))]
+PUT_TOGETHER = {140: DRAGON_MOUTH, 148: DRAGON_MOUTH,
+                136: ((90, 48, 48), [((0, 0, 32, 64), (0, 128)), ((32, 0, 64, 64), (128, 128)), ((0, 64, 96, 32), (0, 192))])}
 MOST_FRAMES, MOST_PIECES = 40, 12                       # more than this is not a movement (unused classes)
 
 
@@ -109,15 +117,31 @@ def place(small, piece):
     return [2 * v if min(2 * v % 8, -2 * v % 8) > NEAR else (2 * v + 4) // 8 * 8 for v in (int(x), int(y))]
 
 
-def colours_as_in_the_original(sheet, original, entry):
+def put_together(sheet, entry):
+    """The sheet with one more row for the piece that lies there in parts, and the place of that piece."""
+    if entry not in PUT_TOGETHER:
+        return sheet, {}
+    (tile, width, height), parts = PUT_TOGETHER[entry]
+    row = np.zeros((2 * height, sheet.shape[1]), sheet.dtype)
+    for (x, y, w, h), (from_x, from_y) in parts:
+        row[y:y + h, x:x + w] = sheet[from_y:from_y + h, from_x:from_x + w]
+    return np.vstack([sheet, row]), {f"{entry}:{tile}:{width}:{height}": [0, sheet.shape[0]]}
+
+
+def colours_as_in_the_original(sheet, original, entry, pieces=()):
     """
     The PC release numbers its 16 colours like the original. But it drew two silver archers in green, which would give
-    them the wrong side's colour, and used the two free colours for light dots here and there.
+    them the wrong side's colour, and used the two free colours for light dots here and there. In the fights a colour may be
+    needed that the six frames of the map do not have: `pieces` are the other parts of the figure.
     """
     if entry in GREEN_BUT_SILVER:
         for green, silver in ((7, 11), (8, 12), (9, 13)):
             sheet[sheet == green] = silver
-    used = np.unique(np.concatenate([original.dots(entry, 9 * k, 24, 24).ravel() for k in range(6)]))
+    if entry == GREAT_DRAGON:
+        sheet[sheet == HORNS_OF_THE_WHITE] = HORNS
+    def count(parts):
+        return sum(np.bincount(original.dots(entry, *p).ravel(), minlength=16) for p in parts)
+    used = np.flatnonzero((count([(9 * k, 24, 24) for k in range(6)]) > 0) | (count(pieces) >= FEWEST_DOTS))
     for free, light in ((4, 15), (5, 13)):
         if free not in used:
             sheet[sheet == free] = light
@@ -135,7 +159,9 @@ def main():
             pieces[entry] |= set(original.pieces(movements))
     places = {}
     for entry in pieces:
-        sheet = colours_as_in_the_original(np.array(Image.open(f"{units}/unit{entry:03d}.png")), original, entry)
+        real = [p for p in pieces[entry] if 0 < p[1] <= 64 and 0 < p[2] <= 64]
+        sheet = colours_as_in_the_original(np.array(Image.open(f"{units}/unit{entry:03d}.png")), original, entry, real)
+        sheet, together = put_together(sheet, entry)
         height, width = sheet.shape
         with open(f"{out}/{entry:03d}.bin", "wb") as f:
             f.write(width.to_bytes(2, "big") + height.to_bytes(2, "big") + sheet.astype(np.uint8).tobytes())
@@ -147,8 +173,10 @@ def main():
             if not width or not height or width > small.shape[1] or height > small.shape[0]:
                 continue
             dots = original.dots(entry, tile, width, height)
-            if dots.any():
-                places[f"{entry}:{tile}:{width}:{height}"] = place(small, coloured(dots, palette))
+            if (name := f"{entry}:{tile}:{width}:{height}") in together:
+                places[name] = together[name]
+            elif dots.any():
+                places[name] = place(small, coloured(dots, palette))
     with open(f"{out}/pieces.json", "w") as f:
         json.dump(places, f)
     print(f"{len(pieces)} units, {len(places)} pieces")

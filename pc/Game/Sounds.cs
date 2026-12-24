@@ -44,7 +44,7 @@ public partial class Sounds : Node
     readonly AudioStreamPlayer _music = new(), _voice = new();
     readonly AudioStreamPlayer[] _effects = [.. Enumerable.Range(0, MostEffects).Select(_ => new AudioStreamPlayer())];
     readonly Dictionary<string, AudioStream> _known = [];
-    int _playing = -1;
+    int _playing = -1, _speaks = NoVoice;
     /// <summary>0x0601660C: from the first voice of an event to its end, or to the next piece, the music is lower.</summary>
     bool _lower;
     /// <summary>The music is dying away.</summary>
@@ -203,6 +203,9 @@ public partial class Sounds : Node
             Play($"sfx/scream_{number:D2}.wav");
     }
 
+    /// <summary>0x06013504: these two do not sound to their end.</summary>
+    public static bool IsCut => _here is { _speaks: 740 or 742 };
+
     public static bool Speaking => _here?._voice.Playing ?? false;
 
     public static void Voice(int number)
@@ -210,6 +213,7 @@ public partial class Sounds : Node
         if (_here is not { } here)
             return;
         here._voice.Stop();
+        here._speaks = number;
         if (number == NoVoice || Pace.Skipping || !Settings.Now.Voices)
             return;
         string file = $"voice/v{number:D4}.ogg";

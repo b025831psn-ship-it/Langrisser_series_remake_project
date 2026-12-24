@@ -45,6 +45,8 @@ public sealed partial class Texts
     public string Title(int scenario) => _common.GetValueOrDefault(("scenario_titles", scenario - 1), "");
     /// <summary>Name of a unit by its number, 0 for the narrator.</summary>
     public string Name(int unit) => unit == 0 ? "" : _common.GetValueOrDefault(("names", ScenarioFile.NameLine(_tables, unit) - 1), "");
+    /// <summary>The hidden scenarios 71 to 73 have the numbers 22 to 24 and are called X1 to X3 (0x0603BF64, 0x0601DED0, 0x0601EB7C).</summary>
+    public static string Chapter(int number) => number > GameTables.LastChapter ? $"X{number - GameTables.LastChapter}" : $"{number}";
     public string Hero => Name(1);
 
     /// <summary>A line of the scenario, its pages separately. Lines count from 1.</summary>

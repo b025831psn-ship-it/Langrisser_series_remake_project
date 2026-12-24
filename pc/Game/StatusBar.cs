@@ -93,11 +93,16 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
         ];
     }
 
+    const int LetterX = 0x8E;
+
     void ShowScenario()
     {
         for (int i = 0; i < Scenario.Length; i++)
             Sign(Scenario[i], 0xE + i, 1, Letters.Ink.Orange);
-        Number(scene.Battle.Tables.Chapter(scene.Battle.Save.Scenario), 0x17, 1);
+        int chapter = scene.Battle.Tables.Chapter(scene.Battle.Save.Scenario), hidden = chapter - GameTables.LastChapter;
+        Number(hidden > 0 ? hidden : chapter, 0x17, 1);
+        if (hidden > 0)
+            Sign(LetterX, 0x17, 1, Letters.Ink.Green);
         if (!ShowsTurn)
             return;
         for (int i = 0; i < 4; i++)
@@ -187,7 +192,7 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
     void Item(int item, int x)
     {
         if (item != 0)
-            DrawTextureRect(Picture($"icons/{item - 1:D2}.png"), new Rect2(At(x, 1), 2 * Tile, 2 * Tile), false);
+            DrawTextureRect(Picture(Sheet.PictureOf(item)), new Rect2(At(x, 1), 2 * Tile, 2 * Tile), false);
     }
 
     Texture2D Picture(string file) => _pictures.TryGetValue(file, out var p) ? p : _pictures[file] = Assets.Texture(file);

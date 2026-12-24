@@ -172,13 +172,15 @@ public partial class Sheet(float column, float row, int across, int down, Action
 
     static readonly Dictionary<int, Texture2D> Things = [];
 
-    /// <summary>The original draws one picture for each pair of story treasures, except for the first (0x0603F61C).</summary>
+    /// <summary>0x0603F61C, 0x0601DD94: the two Holy Rods, items 13 and 14, share a picture, so all later ones are one lower.</summary>
+    public static string PictureOf(int item) => $"icons/{(item < 14 ? item - 1 : item - 2):D2}.png";
+
     public void Thing(int item, float x, float y)
     {
         if (item is < 1 or > Trade.LastItem)
             return;
         if (!Things.TryGetValue(item, out var picture))
-            Things[item] = picture = Assets.Texture($"icons/{(item < 14 ? item - 1 : item == 18 ? 16 : item - 2):D2}.png");
+            Things[item] = picture = Assets.Texture(PictureOf(item));
         _signs.DrawTextureRect(picture, new Rect2(new Vector2(x, y) * Side, new Vector2(2, 2) * Side), false);
     }
 

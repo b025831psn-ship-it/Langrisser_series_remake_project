@@ -180,7 +180,10 @@ public partial class Director(Theatre stage) : Node
             case DimLayer d: _dims = d.On; break;
             case StoryWindow w: OpenStory(w); break;
             case ShakeScreen: Sounds.Effect(Sounds.Quake); await Shake(); break;
-            case Wait w: await Pace.Seconds(this, w.Frames / 60.0); break;
+            case Wait w:
+                await Pace.Seconds(this, w.Frames / 60.0);
+                Sounds.Hush();                          // 0x0602767C
+                break;
             case CursorFollow f: _follows = f.Follows; break;
             case RedrawUnits or Turn: break;
 
@@ -217,7 +220,11 @@ public partial class Director(Theatre stage) : Node
                     Sounds.Music(m.Number);
                 break;
             case Sound s: Sounds.Effect(s.Number); break;
-            case Voice v: Sounds.Voice(v.Number); break;
+            case Voice v:
+                Sounds.Voice(v.Number);
+                if (v.WaitForEnd)
+                    await HearOut();
+                break;
             case Movie m: await Movies.Play(this, m.Number); break;
             default:                                    // scenes of later scenarios
                 Missing.Add(show.GetType().Name);
@@ -225,9 +232,30 @@ public partial class Director(Theatre stage) : Node
         }
     }
 
+    /// <summary>0x06013504: until the voice is over; the button that takes back breaks it off.</summary>
+    async Task HearOut()
+    {
+        double left = Sounds.IsCut ? TalkWindow.CutAfter : double.PositiveInfinity;
+        for (bool held = true; Sounds.Speaking && left > 0; held = Pace.Hurries)
+        {
+            if (!held && Pace.Hurries && !Sounds.IsCut)
+            {
+                Sounds.Hush();
+                return;
+            }
+            await Pace.Frame(this);
+            left -= GetProcessDeltaTime();
+        }
+        if (left <= 0)
+        {
+            Sounds.Hush();
+            return;
+        }
+        await Pace.Seconds(this, TalkWindow.AfterVoice);
+    }
+
     string NameOf(Unit u) => Texts.Name(u.Id);
     string Particle(Unit u, string closed, string open) => Texts.Particle(NameOf(u), closed, open);
-    static Texture2D Icon(int item) => Assets.Dots($"icons/{item - 1:D2}.png", 4);
 
     /// <summary>One after the other the view goes to what was found, then back.</summary>
     async Task Found(PlacesFound found)
