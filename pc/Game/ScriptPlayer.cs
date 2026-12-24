@@ -8,9 +8,10 @@ namespace Langrisser.Game;
 /// Plays a list of actions for checks without a person: `Game -- --script "start; cell 20,32; shot a.png"`.
 /// Actions: start (only as the first; on to the player's first turn, with all soldiers hired), settle (waits until the player can move), hurry 0/1 (nobody has to click texts away),
 /// open (the same up to the opening scene), story (up to the world map before the scenario), prepare (up to the preparation; with `--scenario N` that of another scenario), cell x,y (as if that cell were clicked), over x,y (mouse over that cell), line n (of the open menu),
-/// put member,x,y (stands somebody elsewhere), learn unit,spell, smash x,y,x,y... (as a meteor smashes these cells), units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot; then, if wanted, the terrain under each, their distance and the first random number), scenery 0/1 (light and dust in fights),
+/// put member,x,y (stands somebody elsewhere), learn unit,spell, smash x,y,x,y... (as a meteor smashes these cells), units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot; then, if wanted, the terrain under each, their distance and the first random number), scenery 0/1 (light and dust in fights), dive 0/1 (the camera's way into fights),
 /// spell n,a,b (only the pictures of spell n, cast by member a at where member b stands; with a fourth number every picture is kept), strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
 /// movie n (as the story shows it), finale n (what follows the last chapter with ending n, 80 to 94; with a second number the story flag 3E, 3F or 56 to set, in decimal),
+/// dives (whether walls are in the way of the camera that dives into fights, for the whole map),
 /// play NAME (one of the records of <see cref="RecordsOf"/>, while the script goes on), event HEX (commands of the original's event language, docs/FORMATS.md), ending (settlement and what follows),
 /// auto SEED FOLDER [strong] [quick] (plays the scenario to its end and takes pictures; strong: with heroes who win; quick: without fight scenes), wait seconds, shot file, quit.
 /// </summary>
@@ -38,7 +39,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" or "learn" or "movie" or "finale" or "smash" or "last" or "scenery" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "draw" or "framed" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" or "learn" or "movie" or "finale" or "smash" or "last" or "scenery" or "dive" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -107,6 +108,9 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "strike": await Strike(rest); break;
                 case "fight": ShowFight([.. n.Select(f => (int)f)]); break;
                 case "scenery": Settings.Change(Settings.Now with { FightScenery = n[0] != 0 }); break;
+                case "dive": Settings.Change(Settings.Now with { Dives = n[0] != 0 }); break;
+                case "dives": CountDives(); break;
+                case "framed": Entrance.Framed = n[0] != 0; break;
                 case "play": PlayRecords(rest); break;
                 case "event": PlayCommands(rest); break;
                 case "ending": ShowEnding(); break;
@@ -154,6 +158,22 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         await Settle();
         game.PickCell(from);
         await ClickCell(pair.t, file);
+    }
+
+    /// <summary>For all neighbouring cells of the map: whether walls hide a fight between them from the camera that dives.</summary>
+    void CountDives()
+    {
+        var (battle, stage) = (game.Flow!.Battle, (StageView)game.View);
+        var ground = battle.Ground;
+        int type = battle.TroopType(battle.Units[0][0]);
+        bool Walks(Cell c) => battle.Tables.MoveCost(type, ground.TerrainAt(c)) is >= 0 and < 20;
+        var found = (from y in Enumerable.Range(0, ground.Height) from x in Enumerable.Range(0, ground.Width) from right in new[] { true, false }
+                     let a = new Cell(x, y) let b = right ? new Cell(x + 1, y) : new Cell(x, y + 1)
+                     where ground.Inside(b) && Movement.Playable(battle, a) && Movement.Playable(battle, b)
+                         && Walks(a) && Walks(b)
+                     select (a, b, Bad: stage.DiveBlocked(new(a.X, a.Y), new(b.X, b.Y)))).ToList();
+        var worst = found.OrderByDescending(f => f.Bad).Take(3).Select(f => $"{f.a.X},{f.a.Y}-{f.b.X},{f.b.Y}: {f.Bad}");
+        GD.Print($"dives: map {battle.Save.Map}, {found.Count} places, free {found.Count(f => f.Bad == 0)}, up to 4: {found.Count(f => f.Bad is > 0 and <= 4)}, more: {found.Count(f => f.Bad > 4)}; {string.Join("; ", worst)}");
     }
 
     void ListUnits()
@@ -293,7 +313,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         for (int i = 0; i < 2 && n.Length > 3; i++)
             battle.Ground.Terrain[under[i]] = (byte)n[2 + i];
         var scene = new FightScene(a, d, Combat.Begin(battle, a, d, animation: true, dice: n.Length > 5 ? new Rng(n[5]) : null));
-        await game.Theatre!.Fights.Play(scene, battle);
+        await game.Theatre!.Fight(scene);
         GD.Print($"fight over at picture {Engine.GetProcessFrames()}: {scene.Fight.Attacker.Lost} and {scene.Fight.Defender.Lost} lost after {scene.Fight.Time} steps");
         for (int i = 0; i < 2; i++)
             battle.Ground.Terrain[under[i]] = ground[i];

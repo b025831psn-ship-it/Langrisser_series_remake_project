@@ -5,8 +5,15 @@ namespace Langrisser.Game;
 
 /// <summary>The parts of the screen that a battle plays on.</summary>
 public sealed record Theatre(MapScene Scene, Texts Texts, Overlay Overlay, Hud Hud, TalkWindow Talk, FightScreen Fights, Windows Windows,
-    ColorRect Curtain, Func<IMapView> View, params IMapView[] Views)
+    ColorRect Curtain, Func<IMapView> View, Entrance Entrance, params IMapView[] Views)
 {
+    /// <summary>A fight on its own screen, with what leads to it.</summary>
+    public async Task Fight(FightScene f, bool story = false)
+    {
+        bool dives = Settings.Now.Dives && !Pace.Skipping && await Entrance.Play(f.Attacker, f.Defender);
+        await Fights.Play(f, Scene.Battle, story, entrance: dives ? Entrance : null);
+    }
+
     public void EachView(Action<IMapView> tell) => Array.ForEach(Views, tell);
 }
 
@@ -129,7 +136,7 @@ public partial class Director(Theatre stage) : Node
                 var goal = new Cell(f.Defender.X, f.Defender.Y);
                 await GoTo(goal, Comfort);
                 if (FightScenes)
-                    await stage.Fights.Play(f, Battle);
+                    await stage.Fight(f);
                 else
                     await FightOnMap(f);
                 break;
@@ -583,7 +590,7 @@ public partial class Director(Theatre stage) : Node
     {
         var fight = Combat.Begin(Battle, f.Attacker, f.Defender, animation: true);
         if (FightScenes)
-            await stage.Fights.Play(new FightScene(f.Attacker, f.Defender, fight), Battle, story: true);
+            await stage.Fight(new FightScene(f.Attacker, f.Defender, fight), story: true);
         else
             await FightOnMap(new FightScene(f.Attacker, f.Defender, fight));
         var result = fight.Play();

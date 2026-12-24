@@ -38,7 +38,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         TextureFilter = TextureFilterEnum.Nearest;
         AddChild(_scenery);
         AddChild(_scenery.Front);
-        _scenery.DrawFigure = (on, s) => DrawSoldier(on, s, Colors.Black);
+        _scenery.Shades = Shades;
         AddChild(_panel);
         _black.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _black.MouseFilter = MouseFilterEnum.Ignore;
@@ -48,12 +48,16 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
 
     /// <param name="story">Fights of the story begin without a battle cry.</param>
     /// <param name="caption">For the title: what the fight shows, in the place of faces and values.</param>
-    public async Task Play(FightScene scene, Battle? battle, bool story = false, string? caption = null)
+    public async Task Play(FightScene scene, Battle? battle, bool story = false, string? caption = null, Entrance? entrance = null)
     {
         _demo = caption != null;
         _panel.Visible = false;
         Visible = true;
-        await Dark(true);
+        _sinceEntry = entrance == null ? Settled : 0;
+        if (entrance == null)
+            await Dark(true);
+        else
+            (SelfModulate, _black.Color) = (Colors.Transparent, Colors.Transparent);
         _fight = scene.Fight;
         _members = [scene.Attacker, scene.Defender];
         _playing.Clear();
@@ -73,8 +77,17 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         }
         if (!stage.Split)
             Cry(scene.Attacker);
-        await Pace.Seconds(this, DarkTime);
-        await Dark(false);
+        if (entrance != null)
+        {
+            _entrance = entrance;
+            for (Settle(0); _sinceEntry < MarchFrom && !_skip && !Pace.Skipping; Settle(GetProcessDeltaTime()))
+                await Pace.Frame(this);
+        }
+        else
+        {
+            await Pace.Seconds(this, DarkTime);
+            await Dark(false);
+        }
         Cry(scene.Defender);
         if (_demo)
             await Pace.Seconds(this, DemoBefore);
@@ -86,7 +99,10 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
             await Step();
         }
         if (_skip)
+        {
             _fight.Play();
+            Arrive();
+        }
         while (!_skip && _fight.WalkHome())
             await Step();
         ShowHp();
@@ -128,9 +144,50 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         _scenery.Hide();
         if (!Settings.Now.FightScenery)
             return;
-        _scenery.Show(fight, _left!, _right!, Size);
-        _scenery.Position = _scenery.Front.Position = new Vector2(0, -CutOff * Dot);
+        _scenery.Show(fight.Stage, _left!, _right!, Size, fight);
+        PlaceScenery();
     }
+
+    /// <summary>It comes nearer and appears together with the figures.</summary>
+    void PlaceScenery()
+    {
+        foreach (var part in new[] { _scenery, _scenery.Front })
+            (part.Position, part.Scale, part.Modulate) = (Origin, Vector2.One * Zoomed, SelfModulate);
+    }
+
+    /// <summary>
+    /// After an <see cref="Entrance"/> the camera is still on its way over the map: the panel comes up from below, the
+    /// fight's ground appears in front of it and moves on with it until both stand still; meanwhile the soldiers march in.
+    /// </summary>
+    public const float PanelTime = .28f;
+    const double Settled = .75, FadeFrom = .18, FadeTo = Entrance.Shared, MarchFrom = .32;
+    const float Farther = .1f;
+    double _sinceEntry = Settled;
+    Entrance? _entrance;
+
+    void Settle(double time)
+    {
+        if (_sinceEntry >= Settled)
+            return;
+        _sinceEntry = Math.Min(Settled, _sinceEntry + time);
+        float up = 1 - Mathf.Pow(1 - (float)Math.Min(1, _sinceEntry / PanelTime), 3);
+        _panel.Position = PanelBox.Position + new Vector2(0, PanelBox.Size.Y * (1 - up));
+        _panel.ShowsFaces = _sinceEntry >= PanelTime;
+        SelfModulate = Colors.White with { A = Mathf.SmoothStep(0, 1, (float)Math.Clamp((_sinceEntry - FadeFrom) / (FadeTo - FadeFrom), 0, 1)) };
+        PlaceScenery();
+        QueueRedraw();
+        if (_sinceEntry < FadeTo)
+            return;
+        _entrance?.Leave();
+        _entrance = null;
+    }
+
+    /// <summary>At once, whatever is still moving.</summary>
+    void Arrive() => Settle(Settled);
+
+    float Zoomed => 1 - Farther * Mathf.Pow(1 - (float)(_sinceEntry / Settled), 2);
+    /// <summary>Where the picture's upper left corner is; it grows from the middle of its lower edge.</summary>
+    Vector2 Origin => new Vector2(0, -CutOff * Dot) + new Vector2(Stage.Middle, StageHeight) * Dot * (1 - Zoomed);
 
     static Texture2D Background(int n) => Assets.Texture($"terrain/{n:D2}.png");
 
@@ -161,6 +218,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
 
     async Task Step()
     {
+        Settle(StepTime);
         Advance();
         if (_scenery.Visible)
             _scenery.Follow();
@@ -219,19 +277,41 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     {
         if (_fight is not { } fight)                         // only the map growing dark or light again
             return;
-        if (!_scenery.Visible)
+        bool coming = _sinceEntry < FadeTo, plain = !_scenery.Visible;
+        if (!coming && plain)                                // until then the map is seen through it
             DrawRect(new Rect2(Vector2.Zero, Size), Colors.Black);
-        DrawSetTransform(new Vector2(0, -CutOff * Dot));
-        if (!_scenery.Visible)
+        DrawSetTransform(Origin, 0, Vector2.One * Zoomed);
+        if (plain && Zoomed < 1)
+            DrawAround(fight.Stage);
+        if (plain)
             DrawStage(fight.Stage);
         var things = fight.Soldiers.Where(s => s.OnStage && _playing.ContainsKey(s)).Select(s => (s.Z, (Action)(() => DrawSoldier(this, s))))
             .Concat(fight.Effects.Where(e => e.Drawn).Select(e => (e.Z, (Action)(() => DrawEffect(e)))))
-            .Concat(_scenery.Visible ? _scenery.Dust(this) : []);
+            .Concat(plain ? [] : _scenery.Dust(this));
         foreach (var (_, draw) in things.OrderByDescending(t => t.Item1))
             draw();
         if (fight.Stage.Split)
             DrawRect(new Rect2(Stage.Middle * Dot - 4, 0, 8, StageHeight * Dot), Colors.Black);
         DrawSetTransform(Vector2.Zero);
+    }
+
+    /// <summary>Seen from farther away the picture is too small: it goes on mirrored at its sides and above.</summary>
+    void DrawAround(Stage stage)
+    {
+        const float rim = Stage.Width / 16f;
+        void Strip(Texture2D picture, bool mirrored, Rect2 to, Rect2 from, bool flipX, bool flipY)
+        {
+            float k = picture.GetWidth() / (float)Stage.Width;
+            if (mirrored)
+                from.Position = new Vector2(Stage.Width - from.End.X, from.Position.Y);
+            to = new Rect2(to.Position * Dot, to.Size * Dot * new Vector2(flipX != mirrored ? -1 : 1, flipY ? -1 : 1));
+            DrawTextureRectRegion(picture, to, new Rect2(from.Position * k, from.Size * k));
+        }
+        var right = stage.Split ? _right! : _left!;
+        bool rightMirrored = stage.Split ? stage.RightMirrored : stage.LeftMirrored;
+        Strip(_left!, stage.LeftMirrored, new Rect2(-rim, 0, rim, StageHeight), new Rect2(0, 0, rim, StageHeight), true, false);
+        Strip(right, rightMirrored, new Rect2(Stage.Width, 0, rim, StageHeight), new Rect2(Stage.Width - rim, 0, rim, StageHeight), true, false);
+        Strip(_left!, stage.LeftMirrored, new Rect2(-rim, -rim, Stage.Width + 2 * rim, rim + .1f), new Rect2(0, 0, Stage.Width, 1), false, false);
     }
 
     void DrawStage(Stage stage)
@@ -252,6 +332,10 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         var target = new Rect2(to * Dot, 0, (mirrored ? -width : width) * Dot, StageHeight * Dot);
         DrawTextureRectRegion(picture, target, new Rect2(from * k, 0, width * k, picture.GetHeight()));
     }
+
+    /// <summary>What throws a shadow, and the place on the ground below it.</summary>
+    IEnumerable<Shade> Shades() => (_fight?.Soldiers ?? []).Where(s => s.OnStage && _playing.ContainsKey(s))
+        .Select(s => new Shade(new(s.ScreenX, _fight!.Stage.GroundAt(s.X) - s.Z), on => DrawSoldier(on, s, Colors.Black)));
 
     void DrawSoldier(CanvasItem on, Soldier s, Color? tint = null)
     {

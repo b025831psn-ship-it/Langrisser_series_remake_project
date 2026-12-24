@@ -27,12 +27,14 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
     readonly FightPanel _panel = new(tables, texts);
     readonly Canvas _figures = new();
     readonly ColorRect _black = new() { Color = Colors.Black, MouseFilter = MouseFilterEnum.Ignore };
+    readonly Scenery _scenery = new();
     SpellLayer _spell = null!;
 
     Member? _caster, _other;
     (int X, int Y)? _otherAt;
     int _otherFrame, _otherLeft;
     ScenePicture? _now;
+    (int Caster, int Other) _grounds;
     int _motion, _frame, _left;
     bool _skip;
 
@@ -46,8 +48,9 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
         _figures.Draws = DrawFigures;
         _spell = new SpellLayer(tables, p => (new Vector2(p.X + p.Width / 2f, p.Y + p.Height / 2f) * Dot, Dot));
         AddChild(_stage);
-        foreach (var part in new Node[] { _back, _figures, _spell })
+        foreach (var part in new Node[] { _back, _scenery, _figures, _spell, _scenery.Front })
             _stage.AddChild(part);
+        _scenery.Shades = Shades;
         AddChild(_panel);
         AddChild(_black);
         _black.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -64,9 +67,14 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
         Visible = true;
         await Dark(true);
         _stage.Size = new Vector2(Size.X, (StageHeight - FightPanel.CutOff) * Dot);
-        _back.Position = _figures.Position = _spell.Position = new Vector2(0, -FightPanel.CutOff * Dot);
+        _back.Position = _figures.Position = _spell.Position = _scenery.Position = _scenery.Front.Position = new Vector2(0, -FightPanel.CutOff * Dot);
         _back.Texture = Assets.Texture($"terrain/{scene.Stage.LeftBackground:D2}.png");
         (_back.Size, _back.FlipH) = (new Vector2(Size.X, StageHeight * Dot), scene.Stage.LeftMirrored);
+        _scenery.Hide();
+        if (Settings.Now.FightScenery)
+            _scenery.Show(scene.Stage, _back.Texture, _back.Texture, Size);
+        _back.Visible = !_scenery.Visible;
+        _grounds = (scene.Ground, scene.OtherGround);
         _tint.SetShaderParameter("tint", Vector3.Zero);
         _tint.SetShaderParameter("shift", 0);
         _panel.Show(Size, battle.Save.Scenario, sides.Caster, sides.Target, spell);
@@ -89,6 +97,7 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
             var (r, g, b) = picture.Spell.Tint;
             _tint.SetShaderParameter("tint", new Vector3(r, g, b) / 255);
             _tint.SetShaderParameter("shift", picture.Spell.ShakeX / (float)Stage.Width * (_back.FlipH ? -1 : 1));
+            _scenery.Tint(new Vector3(r, g, b) / 255, picture.Spell.ShakeX);
             _spell.Show(spell, picture.Spell, onStage: true);
             _figures.QueueRedraw();
             while (time * PicturesPerSecond < shown)
@@ -100,6 +109,7 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
         _spell.Clear();
         await Dark(true);
         _stage.Visible = _panel.Visible = false;
+        _scenery.Hide();
         _now = null;
         await Dark(false);
         Visible = false;
@@ -148,21 +158,40 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
         _otherLeft = _art.FrameTime(movements, (int)Motion.Stand, _otherFrame);
     }
 
+    IEnumerable<Shade> Shades()
+    {
+        if (_now is not { } now)
+            yield break;
+        if (_otherAt is { } o)
+            yield return new(new(o.X, _grounds.Other), on => DrawOther(on, Colors.Black));
+        yield return new(new(now.X, _grounds.Caster), on => DrawCaster(on, now, Colors.Black));
+    }
+
+    void DrawOther(CanvasItem on, Color? colour = null)
+    {
+        if (_otherAt is { } o)
+            foreach (var piece in _art.Pieces(MovementsOf(_other!), (int)Motion.Stand, _otherFrame))
+                DrawPiece(on, piece, o.X, o.Y, figures.Of(_other!), left: true, colour);
+    }
+
+    void DrawCaster(CanvasItem on, ScenePicture now, Color? colour = null)
+    {
+        foreach (var piece in _art.Pieces(Movements, _motion, _frame))
+            DrawPiece(on, piece, now.X, now.Y, figures.Of(_caster!), colour: colour);
+    }
+
     void DrawFigures(Canvas canvas)
     {
         if (_now is not { } now || _caster is not { } caster)
             return;
-        if (_otherAt is { } o)
-            foreach (var piece in _art.Pieces(MovementsOf(_other!), (int)Motion.Stand, _otherFrame))
-                DrawPiece(canvas, piece, o.X, o.Y, figures.Of(_other!), left: true);
+        DrawOther(canvas);
+        DrawCaster(canvas, now);
         var look = figures.Of(caster);
-        foreach (var piece in _art.Pieces(Movements, _motion, _frame))
-            DrawPiece(canvas, piece, now.X, now.Y, look);
         foreach (var b in now.Bolts.Reverse())
             DrawPiece(canvas, _art.Bolt(b.Part), b.X, b.Y, look);
     }
 
-    void DrawPiece(Canvas canvas, FightPiece piece, int x, int y, (int Entry, Colours Colours) look, bool left = false)
+    void DrawPiece(CanvasItem canvas, FightPiece piece, int x, int y, (int Entry, Colours Colours) look, bool left = false, Color? colour = null)
     {
         if (piece.Width == 0 || piece.Height == 0)
             return;
@@ -174,6 +203,6 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
             box.Size = box.Size with { X = -box.Size.X };
         if (piece.FlipY)
             box.Size = box.Size with { Y = -box.Size.Y };
-        canvas.DrawTextureRect(t, box, false);
+        canvas.DrawTextureRect(t, box, false, colour);
     }
 }

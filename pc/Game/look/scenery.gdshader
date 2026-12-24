@@ -6,6 +6,9 @@ uniform float from = 0.0;            // the part of the picture shown here, and 
 uniform float width = 320.0;
 uniform float to = 0.0;
 uniform bool mirrored = false;
+uniform vec4 place = vec4(0.0, 0.0, 320.0, 136.0);   // what of the stage this rectangle covers; it may go beyond it
+uniform vec3 tint = vec3(0.0);       // from spells, like the shaking
+uniform float shake = 0.0;
 uniform float time = 0.0;
 uniform float sway = 0.0;            // the eye's way to the side: what is far away moves less than the ground at the front
 
@@ -45,13 +48,13 @@ vec3 dot_at(vec2 p) {
 }
 
 void fragment() {
-	vec2 s = vec2(to + UV.x * width, UV.y * STAGE.y);         // place on the stage
+	vec2 s = place.xy + UV * place.zw;       // place on the stage
 	float ground = clamp((s.y - horizon) / (STAGE.y - horizon), 0.0, 1.0);
 	float beyond = 1.0 - smoothstep(horizon - 1.5, horizon + 1.5, s.y);
 	float near = s.y < horizon ? -1.0 : (s.y - EYE_LEVEL) / (s.y < EYE_LEVEL ? EYE_LEVEL - horizon : 32.0);
 	if (s.y < horizon) near = -1.0 - .5 * far * smoothstep(horizon, horizon - 24.0, s.y);
 
-	float x = s.x - to + sway * near;                         // mirrored at its edges, so nothing is missing there
+	float x = s.x - to + sway * near + shake;                         // mirrored at its edges, so nothing is missing there
 	x = width - abs(width - abs(x));
 	vec2 p = vec2(from + (mirrored ? width - x : x), s.y);
 	vec3 c = dot_at(p);
@@ -113,5 +116,5 @@ void fragment() {
 		float band = exp(-pow((s.y - horizon - 4.0) / 16.0, 2.0));
 		c = mix(c, haze, mist * smoothstep(.3, .75, m) * band);
 	}
-	COLOR = vec4(c, 1.0);
+	COLOR = vec4(clamp(c + tint, 0.0, 1.0), COLOR.a);
 }

@@ -67,6 +67,9 @@ public sealed record Mood(float Horizon, float Far, Color Haze, float HazeStreng
     };
 }
 
+/// <summary>Something that throws a shadow: the place on the ground below it, in dots, and how to draw it in black.</summary>
+public sealed record Shade(Vector2 Ground, Action<CanvasItem> Draw);
+
 /// <summary>
 /// Depth and light for the stage of a fight (the user's wish, 2026-12-24; not in the original): the painted background with
 /// air, sun, lamps and passing clouds, the figures' shadows, dust under their feet, specks in the air. Only pictures: it
@@ -98,6 +101,7 @@ public partial class Scenery : Control
     readonly List<Puff> _puffs = [];
     readonly Dictionary<Soldier, (int X, int Y)> _before = [];
     Random _dice = new(1);
+    Stage? _stage;
     Fight? _fight;
     Mood[] _moods = [];
     float _time;
@@ -114,8 +118,7 @@ public partial class Scenery : Control
     float Dot => Size.X / Stage.Width;
     /// <summary>What goes over the figures; it has to be added after them.</summary>
     public Control Front => _front;
-    /// <summary>Draws a figure's silhouette in the given place of a painter.</summary>
-    public Action<CanvasItem, Soldier>? DrawFigure { get; set; }
+    public Func<IEnumerable<Shade>> Shades { get; set; } = () => [];
 
     public override void _Ready()
     {
@@ -133,10 +136,10 @@ public partial class Scenery : Control
         Visible = _front.Visible = false;
     }
 
-    public void Show(Fight fight, Texture2D left, Texture2D right, Vector2 screen)
+    /// <param name="fight">Without one nobody raises dust (the scenes of spells).</param>
+    public void Show(Stage stage, Texture2D left, Texture2D right, Vector2 screen, Fight? fight = null)
     {
-        var stage = fight.Stage;
-        (_fight, _time, _dice) = (fight, 0, new Random(fight.Stage.LeftBackground + 1));
+        (_stage, _fight, _time, _dice) = (stage, fight, 0, new Random(stage.LeftBackground + 1));
         _puffs.Clear();
         _before.Clear();
         Size = _front.Size = new Vector2(screen.X, StageHeight * screen.X / Stage.Width);
@@ -147,15 +150,32 @@ public partial class Scenery : Control
         _halves[1].Visible = _shafts[1].Visible = stage.Split;
         _dark.SelfModulate = Colors.White with { A = _moods.Min(m => m.ShadowStrength) };
         Visible = _front.Visible = true;
-        Follow();
+        Tint(Vector3.Zero, 0);
+        if (fight != null)
+            Follow();
     }
 
-    public new void Hide() => (_fight, Visible, _front.Visible) = (null, false, false);
+    public new void Hide() => (_stage, _fight, Visible, _front.Visible) = (null, null, false, false);
+
+    /// <summary>What a spell does to the picture: a colour more or less, and shaking, in dots.</summary>
+    public void Tint(Vector3 colour, float shake)
+    {
+        foreach (var half in _halves)
+        {
+            ((ShaderMaterial)half.Material).SetShaderParameter("tint", colour);
+            ((ShaderMaterial)half.Material).SetShaderParameter("shake", shake);
+        }
+    }
 
     void Set(int n, Texture2D picture, int from, int width, int to, bool mirrored)
     {
         var (mood, half, look) = (_moods[n], _halves[n], (ShaderMaterial)_halves[n].Material);
-        (half.Position, half.Size) = (new Vector2(to * Dot, 0), new Vector2(width * Dot, StageHeight * Dot));
+        // beyond the stage it goes on mirrored, for the way into the fight, when it is seen from farther away
+        const int rim = Stage.Width / 16;
+        int first = to == 0 ? -rim : to, last = to + width == Stage.Width ? Stage.Width + rim : to + width;
+        var place = new Rect2(first, -rim, last - first, StageHeight + rim);
+        (half.Position, half.Size) = (place.Position * Dot, place.Size * Dot);
+        look.SetShaderParameter("place", new Vector4(place.Position.X, place.Position.Y, place.Size.X, place.Size.Y));
         Vector2 OnStage(Vector2 p) => new(mirrored ? to + width - (p.X - from) : to + p.X - from, p.Y);
         static Vector3 Rgb(Color c) => new(c.R, c.G, c.B);
         var sun = OnStage(mood.Sun);
@@ -171,17 +191,17 @@ public partial class Scenery : Control
         })
             look.SetShaderParameter(name, value);
         var shaft = (ShaderMaterial)_shafts[n].Material;
-        (_shafts[n].Position, _shafts[n].Size) = (half.Position, half.Size);
+        (_shafts[n].Position, _shafts[n].Size) = (new Vector2(to * Dot, 0), new Vector2(width * Dot, StageHeight * Dot));
         shaft.SetShaderParameter("colour", Rgb(mood.Shafts));
         shaft.SetShaderParameter("sun", new Vector2((sun.X - to) * Stage.Width / width, sun.Y));
     }
 
-    Mood MoodAt(int x) => _moods[_fight!.Stage.Split && x >= Stage.Middle ? 1 : 0];
-    bool MirroredAt(int x) => _fight!.Stage.Split && x < Stage.Middle ? _fight.Stage.LeftMirrored : _fight.Stage.RightMirrored;
+    Mood MoodAt(float x) => _moods[_stage!.Split && x >= Stage.Middle ? 1 : 0];
+    bool MirroredAt(float x) => _stage!.Split && x < Stage.Middle ? _stage.LeftMirrored : _stage.RightMirrored;
 
     public override void _Process(double delta)
     {
-        if (_fight == null)
+        if (_stage == null)
             return;
         _time += (float)delta;
         foreach (var half in _halves)
@@ -193,6 +213,7 @@ public partial class Scenery : Control
         foreach (var shaft in _shafts)
             ((ShaderMaterial)shaft.Material).SetShaderParameter("time", _time);
         _specks.QueueRedraw();
+        _shadows.QueueRedraw();
     }
 
     // ------------------------------------------------------------ one step of the fight
@@ -200,7 +221,6 @@ public partial class Scenery : Control
     /// <summary>After every step: shadows go along, feet raise dust, explosions light up the ground.</summary>
     public void Follow()
     {
-        _shadows.QueueRedraw();
         LightUp();
         foreach (var p in _puffs)
         {
@@ -277,18 +297,18 @@ public partial class Scenery : Control
     /// <summary>The figure itself lies dark on the ground, away from the light; who flies has it further off.</summary>
     void PaintShadows()
     {
-        if (_fight == null || DrawFigure == null)
+        if (_stage == null)
             return;
-        foreach (var s in _fight.Soldiers.Where(s => s.OnStage))
+        foreach (var (ground, draw) in Shades())
         {
-            var lean = MoodAt(s.X).Shadow;
-            if (MirroredAt(s.X))
+            var lean = MoodAt(ground.X).Shadow;
+            if (MirroredAt(ground.X))
                 lean.X = -lean.X;
-            var foot = new Vector2(s.ScreenX, _fight.Stage.GroundAt(s.X) - s.Z + GroundShift) * Dot;
+            var foot = (ground + new Vector2(0, GroundShift)) * Dot;
             // (x, y) from the foot becomes (x - lean.X * y, -lean.Y * y)
             var fall = new Transform2D(new Vector2(1, 0), new Vector2(-lean.X, -lean.Y), Vector2.Zero);
             _shadows.DrawSetTransformMatrix(new Transform2D(0, foot) * fall * new Transform2D(0, -foot));
-            DrawFigure(_shadows, s);
+            draw(_shadows);
         }
         _shadows.DrawSetTransformMatrix(Transform2D.Identity);
     }
@@ -340,9 +360,9 @@ public partial class Scenery : Control
 
     void PaintSpecks()
     {
-        if (_fight == null)
+        if (_stage == null)
             return;
-        int sides = _fight.Stage.Split ? 2 : 1;
+        int sides = _stage.Split ? 2 : 1;
         for (int n = 0; n < sides; n++)
         {
             var (count, colour, way) = _moods[n].Specks;

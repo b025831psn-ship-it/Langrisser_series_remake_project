@@ -90,8 +90,10 @@ public sealed record Settings(bool FightScenes = true, int Volume = 100, bool Ri
     /// <summary>How many times as fast walks, fights and the computer's phases go.</summary>
     public int Speed { get; init; } = 1;
 
-    /// <summary>Fights have air, light, shadows and dust.</summary>
-    public bool FightScenery { get; init; }
+    /// <summary>Fights have air, light, shadows and dust (the user's choice, 2026-12-24); else the painted background as it is.</summary>
+    public bool FightScenery { get; init; } = true;
+    /// <summary>The camera dives from the map into the fight, after the third game (the user's choice, 2026-12-24); else it only grows dark.</summary>
+    public bool Dives { get; init; } = true;
 
     static Settings? _now;
     public static Settings Now => _now ??= Load();
