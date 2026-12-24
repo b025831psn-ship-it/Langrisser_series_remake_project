@@ -202,7 +202,6 @@ public partial class Director(Theatre stage) : Node
     string Particle(Unit u, string closed, string open) => Texts.Particle(NameOf(u), closed, open);
     static Texture2D Icon(int item) => Assets.Dots($"icons/{item - 1:D2}.png", 4);
 
-    /// <summary>A message of the game in the window for talking, which waits for a button; the portrait does not speak (0x06042150).</summary>
     /// <summary>One after the other the view goes to what was found, then back.</summary>
     async Task Found(PlacesFound found)
     {
@@ -217,6 +216,7 @@ public partial class Director(Theatre stage) : Node
         await CursorTo(new Cell(found.By.X, found.By.Y));
     }
 
+    /// <summary>A message of the game in the window for talking, which waits for a button; the portrait does not speak (0x06042150).</summary>
     async Task Message(string text, Unit? about)
     {
         const int linesPerPage = 4;
