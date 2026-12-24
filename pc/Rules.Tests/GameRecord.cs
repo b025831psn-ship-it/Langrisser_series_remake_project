@@ -297,6 +297,9 @@ sealed class GameRecord
             case SpellCast c:
                 Lines.Add($"spell {c.Spell} {Name(c.Caster)} {c.At.X} {c.At.Y}");
                 break;
+            case Summoned c:
+                Lines.Add($"spell 26 {c.Monster.Unit.Slot} 0 {c.Monster.X} {c.Monster.Y}");
+                break;
             case EventSpell c:
                 Lines.Add($"spell {c.Spell} {c.Caster.Slot} 0 {c.Target.X} {c.Target.Y}");
                 break;

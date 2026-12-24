@@ -172,6 +172,8 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
         Cursor.HideAnew();
         yield return new Summoned(called);
         Cursor.Show();
+        foreach (var show in events.AfterSpell())
+            yield return show;
         foreach (var show in Settle())
             yield return show;
     }
