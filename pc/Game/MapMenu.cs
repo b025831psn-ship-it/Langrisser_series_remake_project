@@ -192,12 +192,12 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
     {
         const int value = 21;
         const float step = 2.4f;
-        string[] names = ["전투 결과 예측", "적 공격 범위 (T)", "탐색 마법", "전투 돌입 연출", "진행 속도"];
+        string[] names = ["전투 결과 예측", "적 공격 범위 (T)", "탐색 마법", "전투 돌입 연출", "전투 배경 효과", "진행 속도"];
         static string Switched(bool on) => on ? "켬" : "끔";
-        var box = Open(6, 3, 28, 13, s =>
+        var box = Open(6, 2, 28, 16, s =>
         {
             var now = Settings.Now;
-            string[] values = [Switched(now.Foresees), Switched(now.ShowsThreat), Switched(now.Searches), Switched(now.Dives), $"{now.Speed}배"];
+            string[] values = [Switched(now.Foresees), Switched(now.ShowsThreat), Switched(now.Searches), Switched(now.Dives), Switched(now.FightScenery), $"{now.Speed}배"];
             for (int i = 0; i < names.Length; i++)
             {
                 s.Write(names[i], 2, 1 + step * i);
@@ -214,6 +214,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
                 1 => now with { ShowsThreat = !now.ShowsThreat },
                 2 => now with { Searches = !now.Searches },
                 3 => now with { Dives = !now.Dives },
+                4 => now with { FightScenery = !now.FightScenery },
                 _ => now with { Speed = now.Speed >= 4 ? 1 : now.Speed * 2 },
             });
             box.Fresh();
