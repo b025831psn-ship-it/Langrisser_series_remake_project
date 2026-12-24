@@ -161,7 +161,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     /// After an <see cref="Entrance"/> the fight opens in the point everything is drawn into, grows towards the viewer, and
     /// the panel comes up from below; meanwhile the soldiers march in.
     /// </summary>
-    const double Settled = .62, PanelFrom = .14, PanelTime = .3, Open = Entrance.Shared, MarchFrom = .3;
+    const double Settled = .5, PanelFrom = .1, PanelTime = .26, Open = Entrance.Shared, MarchFrom = .24;
     const float Farther = .55f, Widest = 1.9f;
     readonly ShaderMaterial _hole = new() { Shader = GD.Load<Shader>("res://look/opening.gdshader") };
     double _sinceEntry = Settled;
