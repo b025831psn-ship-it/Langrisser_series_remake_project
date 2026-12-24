@@ -186,6 +186,28 @@ def saturn_tiles(files, out):
     return f"pictures of {len(done)} maps"
 
 
+def portrait_names(files, folder):
+    """For every scenario the picture of each face number, counted from 1; the pictures are numbered as in extract.py.
+    And for every picture its own point x, y, which 0x06015358 puts at the place where a portrait is wanted."""
+    entries = lg.archive(lg.Game(files, 2).file("FACE.DAT"))
+    done = {name[:3]: name[:-4] for name in os.listdir(folder)}
+    seen, table, points = {}, {}, {}
+    for k in range(0, len(entries) - 1, 2):
+        offsets = lg.nested_offsets(entries[k]) or ()
+        pictures = {}
+        for q in sorted(set(offsets)):
+            try:
+                z = decompress(entries[k], q)[0]
+            except (ValueError, IndexError):
+                continue
+            if lg.portrait(z) is not None:
+                pictures[q] = done.get(f"{seen.setdefault(z, len(seen) + 1):03d}")
+                if pictures[q]:
+                    points[pictures[q]] = [z[516], z[517]]
+        table[k // 2 + 1] = [pictures.get(q) for q in offsets[::FACES_PER_SLOT]]
+    return table, points
+
+
 def art(files, out, source):
     def copy(folder, target):
         shutil.copytree(f"{source}/{folder}", f"{out}/{target}", dirs_exist_ok=True, copy_function=shutil.copyfile)
@@ -206,9 +228,10 @@ def art(files, out, source):
     # behind the saved games and the settlement, the last pages, "the end" and the portraits beside the staff
     for name in ("00", "01", "02", "03", "04", "05", "13", "worldmap", "06", "07", "08", "09", *map(str, range(36, 68))):
         shutil.copyfile(f"{source}/other-art/pictures/{name}.png", f"{out}/backdrops/{name}.png")
-    names = portrait_names(files, f"{source}/{dots}/png")
-    with open(f"{out}/portraits/scenarios.json", "w") as f:
-        json.dump(names, f)
+    names, points = portrait_names(files, f"{source}/{dots}/png")
+    for name, content in (("scenarios", names), ("points", points)):
+        with open(f"{out}/portraits/{name}.json", "w") as f:
+            json.dump(content, f)
     return f"art, faces of {len(names)} scenarios"
 
 

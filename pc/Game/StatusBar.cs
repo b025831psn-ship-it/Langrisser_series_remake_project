@@ -114,8 +114,12 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
         Number(scene.Battle.Tables.TerrainDefence(scene.Battle.TroopType(m), terrain) - ground, 3, 2, percent: true, sign: true);
         _rise = Middle;
         DrawTextureRect(scene.Figures.Icon(m, Facing.Right), new Rect2(9 * Tile, Tile, 3 * Tile, 3 * Tile), false);
-        Write(texts.Class(m.Class), 0xB, 1);
-        Write(texts.Name(u.Id), 0x15, 1);
+        // the bar of experience is on the line of the names here: a long name begins further to the left instead of under it
+        float gauge = 0x1F - scene.Battle.Tables.ExpNeeded(m.Class);
+        float Length(string t) => (Skin.Font.GetStringSize(t, fontSize: TextSize).X + Dot) / Tile;
+        var (cls, name) = (texts.Class(m.Class), texts.Name(u.Id));
+        Write(cls, 0xB, 1);
+        Write(name, m.IsCommander ? Math.Max(0xB + Length(cls) + .5f, Math.Min(0x15, gauge - Length(name) - .1f)) : 0x15, 1);
         Sign(10, 0xB, 2);
         Sign(Letters.Digits + u.Level, 0xC, 2);
         var v = Combat.Values(scene.Battle, m, new Cell(m.X, m.Y));
@@ -154,7 +158,7 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
         }
     }
 
-    Vector2 At(int x, int y) => new((x + Inside) * Tile, (y + Inside) * Tile - _rise);
+    Vector2 At(float x, int y) => new((x + Inside) * Tile, (y + Inside) * Tile - _rise);
 
     void Sign(int tile, int x, int y, Letters.Ink ink = Letters.Ink.Green) => Letters.Draw(this, tile, At(x, y), Tile, ink);
 
@@ -173,7 +177,7 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
             Sign(Letters.Percent, x + 2, y);
     }
 
-    void Write(string text, int x, int y)
+    void Write(string text, float x, int y)
     {
         var at = At(x, y) + new Vector2(0, Tile - 9 - Clear);
         DrawString(Skin.Font, at + new Vector2(2, 2), text, fontSize: TextSize, modulate: Colors.Black);

@@ -10,8 +10,14 @@ public partial class TalkWindow : Control
     const int TextSize = OrderWindows.LargeText, FaceScale = 2, BoxHeight = 340, Below = StatusBar.Height + 4, Rim = 10;
     /// <summary>So much of the screen's height lies behind the window.</summary>
     public const int Covered = BoxHeight + Below;
-    /// <summary>The window begins and ends as far from the edges as in the original, the portrait stands on its left end.</summary>
-    const float BoxLeft = .106f, BoxRight = .922f, FaceLeft = .15f;
+    /// <summary>The window begins and ends as far from the edges as in the original.</summary>
+    const float BoxLeft = .106f, BoxRight = .922f;
+    /// <summary>
+    /// 0x0603CCB0: every portrait has a point of its own, which comes to (0x6F, 0x6C) of the screen, just inside the window that
+    /// begins at dot 32. So all of them stand on the window, and the top of the tallest is above the screen.
+    /// </summary>
+    const int PointFromWindow = 0x6F - 32, UsualPoint = 63, FaceDot = 2 * FaceScale;
+    static readonly Dictionary<string, int[]> Points = File.Exists(Assets.File("portraits/points.json")) ? Json<Dictionary<string, int[]>>("portraits/points.json") : [];
     /// <summary>0x0603CCB0: a letter every five pictures of the screen; every four while a voice speaks (0x0602BCCC).</summary>
     const double SilentLetters = 60 / 5.0, SpokenLetters = 60 / 4.0;
     /// <summary>Eyes and mouth go on every third picture.</summary>
@@ -160,9 +166,9 @@ public partial class TalkWindow : Control
         {
             _face.Texture = Assets.Dots($"portraits/{_picture}.png", FaceScale);
             var size = _face.Texture.GetSize();
-            float room = screen.Y - Covered + Rim;          // a few portraits are taller: the window covers their lower end
-            _face.Size = new Vector2(size.X, Math.Min(size.Y, room));
-            _face.Position = new Vector2(MathF.Round(screen.X * FaceLeft), room - _face.Size.Y);
+            int point = Points.TryGetValue(_picture, out var p) ? p[0] : UsualPoint;
+            _face.Size = size;
+            _face.Position = new Vector2(MathF.Round(screen.X * BoxLeft) + (PointFromWindow - point) * FaceDot, screen.Y - Covered + Rim - size.Y);
         }
         _box.Size = new Vector2(screen.X * (BoxRight - BoxLeft), BoxHeight);
         _box.Position = new Vector2(screen.X * BoxLeft, screen.Y - Covered);
