@@ -87,6 +87,8 @@ public sealed record Settings(bool FightScenes = true, int Volume = 100, bool Ri
     public bool ShowsThreat { get; init; } = true;
     /// <summary>Whoever knows spells can also search the map for hidden places.</summary>
     public bool Searches { get; init; } = true;
+    /// <summary>The map moves while the mouse is held against an edge of the screen (the user's wish, 2026-12-25).</summary>
+    public bool EdgesMove { get; init; } = true;
     /// <summary>How many times as fast walks, fights and the computer's phases go.</summary>
     public int Speed { get; init; } = 1;
 

@@ -330,7 +330,15 @@ public partial class Main : Node
             if (dir != Vector2.Zero)
                 _view.Pan(dir.LimitLength() * PanSpeed * (float)delta);
             StepCursor(t.Scene, delta);
+            PushMap(delta);
         }
+        else
+        {
+            _pushed = 0;
+            if (_view.Center != _seenAt)
+                _mouseLeads = _pushes = false;      // the game has moved the view, the mouse that lies there says nothing about it
+        }
+        _seenAt = _view.Center;
         Point(t);
         _view.Paint((int)(_time * 60 / PicturesPerStep) % 2);
     }
@@ -369,6 +377,71 @@ public partial class Main : Node
             t.Scene.Led = m.Unit;
     }
 
+    // ------------------------------------------------------------ the mouse at the edge of the screen
+
+    /// <summary>So near an edge the mouse pushes the map, and after so long; whoever only passes there does not mean it.</summary>
+    const float EdgeWidth = 12;
+    const double BeforePush = .12;
+    /// <summary>Where the mouse is, over windows and bars as well.</summary>
+    Vector2 _pointer;
+    /// <summary>The mouse has moved since a key or the game moved the view.</summary>
+    bool _pushes;
+    bool _outside, _behind;
+    double _pushed;
+    Vector2 _seenAt;
+
+    public override void _Input(InputEvent e)
+    {
+        if (e is InputEventMouseMotion m)
+            (_pointer, _pushes, _outside) = (m.Position, true, false);
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMMouseExit)
+            _outside = true;
+        else if (what == NotificationWMMouseEnter)
+            _outside = false;
+        else if (what == NotificationWMWindowFocusOut || what == NotificationApplicationFocusOut)
+            _behind = true;
+        else if (what == NotificationWMWindowFocusIn || what == NotificationApplicationFocusIn)
+            _behind = false;
+    }
+
+    /// <summary>Above the picture lies the window's title bar: whoever goes up to the edge often ends there, and still means the edge.</summary>
+    bool OnTitleBar()
+    {
+        var at = DisplayServer.MouseGetPosition();
+        var inner = DisplayServer.WindowGetPosition();
+        var outer = new Rect2I(DisplayServer.WindowGetPositionWithDecorations(), DisplayServer.WindowGetSizeWithDecorations());
+        return at.Y < inner.Y && outer.HasPoint(at);
+    }
+
+    /// <summary>The map moves as with the keys, and the cursor stays under the mouse.</summary>
+    void PushMap(double delta)
+    {
+        var size = _screen.Size;
+        var at = _pointer;
+        bool there = Settings.Now.EdgesMove && _pushes && !_behind && _drag == null;
+        if (there && _outside)
+        {
+            there = OnTitleBar();
+            at.Y = 0;
+        }
+        var to = !there ? Vector2.Zero : new Vector2(
+            at.X < EdgeWidth ? -1 : at.X >= size.X - EdgeWidth ? 1 : 0, at.Y < EdgeWidth ? -1 : at.Y >= size.Y - EdgeWidth ? 1 : 0);
+        if (to == Vector2.Zero)
+        {
+            _pushed = 0;
+            return;
+        }
+        if ((_pushed += delta) < BeforePush)
+            return;
+        _view.Pan(to.Normalized() * PanSpeed * (float)delta);
+        // over the status bar there is no map; the cursor goes along above it
+        (_mouse, _mouseLeads) = (new Vector2(at.X, Math.Min(at.Y, size.Y - StatusBar.Height - 1)), true);
+    }
+
     double _untilStep;
     bool _stepping;
 
@@ -398,7 +471,7 @@ public partial class Main : Node
             return;
         _untilStep = _stepping ? step : first;
         _stepping = true;
-        _mouseLeads = false;
+        _mouseLeads = _pushes = false;
         var at = scene.Cursor ?? new Cell((int)_view.Center.X, (int)_view.Center.Y);
         var ground = scene.Battle.Ground;
         var to = new Cell(Math.Clamp(at.X + dir.X, 1, ground.Width - 2), Math.Clamp(at.Y + dir.Y, 1, ground.Height - 2));
@@ -443,7 +516,10 @@ public partial class Main : Node
             case Key.Enter or Key.KpEnter or Key.Space or Key.Z when WaitsForInput && _theatre!.Scene.Cursor is { } c: Give(new Act.Pick(c)); break;
             case Key.C: Give(new Act.Range()); break;
             case Key.M: Give(new Act.Menu()); break;
-            case Key.N: Give(new Act.Next()); break;
+            case Key.N:
+                _mouseLeads = _pushes = false;
+                Give(new Act.Next());
+                break;
             case Key.T when WaitsForInput: _turn?.SwitchThreat(); break;
         }
     }
