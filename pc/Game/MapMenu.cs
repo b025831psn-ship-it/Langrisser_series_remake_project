@@ -158,7 +158,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
                     s.Sign(upper, x, y);
                     s.Sign(lower, x, y + 1);
                 }
-                s.Write("소리와 화질, 게임 끝내기", 2, 1 + step * lines.Length);
+                s.Write("편의 기능, 소리, 화질, 끝내기", 2, 1 + step * lines.Length);
             });
             while ((line = await box.Choose(new(1, 1, lines.Length + 1, step), line)) >= 0 && line < lines.Length)
             {
