@@ -9,7 +9,7 @@ namespace Langrisser.Game;
 /// </summary>
 public static class OrderWindows
 {
-    public const int Across = 40, LargeText = 80;
+    public const int Across = 40, LargeText = 64;
     const int Dot = 5;
     public const int Tile = Letters.Dots * Dot;
     /// <summary>The rows of tiles that lie above the wide screen.</summary>
@@ -32,7 +32,7 @@ public static class OrderWindows
         var menu = new Menu([.. lines.Select(l => new Choice(l))], "", start: start, large: true);
         windows.AddChild(menu);
         Place(menu, column, row, across, 3 * lines.Count + 1);
-        menu.Indent();
+        menu.Center();
         Sounds.Effect(Sounds.Opened);
         int answer = await windows.AnswerOf(menu, lines[0]);
         menu.QueueFree();
@@ -183,7 +183,7 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
 
     void Write(string text, float x, int y, int size)
     {
-        var at = new Vector2(x, y) * Tile + new Vector2(0, size * .84f + 2);
+        var at = new Vector2(x, y) * Tile + new Vector2(0, size * .84f + 2 + (size == OrderWindows.LargeText ? Tile - size / 2 : 0));
         _signs.DrawString(Skin.Font, at + new Vector2(2, 2), text, fontSize: size, modulate: Colors.Black);
         _signs.DrawString(Skin.Font, at, text, fontSize: size);
     }

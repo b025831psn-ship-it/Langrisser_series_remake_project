@@ -82,8 +82,9 @@ public partial class Sheet(float column, float row, int across, int down, Action
 
     public void Write(string text, float x, float y, int size = 0, bool pale = false, bool right = false, Color? colour = null)
     {
-        size = size == 0 ? 2 * Side : size;
-        var at = new Vector2(x, y) * Side + new Vector2(0, size * .84f + 2);
+        float lower = size == 0 ? Side - Large / 2 : 0;         // in the middle of its two tiles
+        size = size == 0 ? Large : size;
+        var at = new Vector2(x, y) * Side + new Vector2(0, size * .84f + 2 + lower);
         if (right)
             at.X -= Skin.Font.GetStringSize(text, fontSize: size).X;
         _signs.DrawString(Skin.Font, at + new Vector2(2, 2), text, fontSize: size, modulate: pale ? Colors.Transparent : Colors.Black);
@@ -99,20 +100,20 @@ public partial class Sheet(float column, float row, int across, int down, Action
     /// <summary>A single line, a little away from the left edge or from the column that is given.</summary>
     public void Line(string text, float y, float from = 0)
     {
-        int size = Skin.Fitting(text, (across - from - 2) * Side, 2 * Side);
+        int size = Skin.Fitting(text, (across - from - 2) * Side, Large);
         float width = Skin.Font.GetStringSize(text, fontSize: size).X / Side;
-        Write(text, Mathf.Clamp((from + across - width) / 2, from + 1, from + Margin), y, size);
+        Write(text, Mathf.Clamp((from + across - width) / 2, from + 1, from + Margin), y, size == Large ? 0 : size);
     }
 
     /// <summary>The column where lines to choose from begin, with the pointer before them.</summary>
     public float ColumnFor(params IEnumerable<string> lines)
     {
-        float widest = lines.Max(l => Skin.Font.GetStringSize(l, fontSize: 2 * Side).X) / Side;
+        float widest = lines.Max(l => Skin.Font.GetStringSize(l, fontSize: Large).X) / Side;
         return Mathf.Clamp((across - widest + 1) / 2, 2, 1 + Margin);
     }
 
     /// <summary>In the original's own large letters.</summary>
-    public void Capitals(string text, float x, float y) => LargeLetters.Draw(_signs, text, new Vector2(x, y) * Side, Side);
+    public void Capitals(string text, float x, float y) => LargeLetters.Draw(_signs, text, new Vector2(x, y) * Side + new Vector2(0, Side - Large / 2), Large / 2);
 
     public void Sign(int tile, float x, float y, Letters.Ink ink = Letters.Ink.Green) =>
         Letters.Draw(_signs, tile, new Vector2(x, y) * Side, Side, ink);

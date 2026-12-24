@@ -81,23 +81,36 @@ public partial class Menu : PanelContainer
         MoveTo(Math.Clamp(_at, 0, Math.Max(0, _choices.Count - 1)));
     }
 
+    const int PointerWidth = 40;
+
+    float Widest => _choices.Max(c => Skin.Font.GetStringSize(c.Text, fontSize: OrderWindows.LargeText).X);
+    float Inner => Size.X - GetThemeStylebox("panel").GetMargin(Side.Left) - GetThemeStylebox("panel").GetMargin(Side.Right);
+
     /// <summary>The lines, with the pointer before them, stand a little away from the window's left edge.</summary>
     public void Indent()
     {
-        const int pointer = 40, most = 28;
-        var box = GetThemeStylebox("panel");
-        float inner = Size.X - box.GetMargin(Side.Left) - box.GetMargin(Side.Right);
-        float widest = _choices.Max(c => Skin.Font.GetStringSize(c.Text, fontSize: OrderWindows.LargeText).X);
-        float left = Mathf.Clamp(MathF.Round((inner - widest - pointer) / 2), 0, most);
+        const int most = 28;
+        float left = Mathf.Clamp(MathF.Round((Inner - Widest - PointerWidth) / 2), 0, most);
+        Arrange(left, left + PointerWidth, HorizontalAlignment.Left);
+    }
+
+    /// <summary>Every line stands in the middle of the window, the pointer before the longest one.</summary>
+    public void Center() => Arrange(MathF.Max(-6, MathF.Round((Inner - Widest) / 2) - PointerWidth), 0, HorizontalAlignment.Center);
+
+    void Arrange(float pointer, float text, HorizontalAlignment alignment)
+    {
         foreach (var b in _buttons)
+        {
+            b.Alignment = alignment;
             foreach (var state in new[] { "normal", "disabled", "focus", "hover", "pressed" })
             {
                 var style = (StyleBox)b.GetThemeStylebox(state).Duplicate();
-                (style.ContentMarginLeft, style.ContentMarginRight) = (left + pointer, 0);
+                (style.ContentMarginLeft, style.ContentMarginRight) = (text, 0);
                 b.AddThemeStyleboxOverride(state, style);
             }
-        _indent = left;
-        _pointer.Position = new Vector2(left, 0);
+        }
+        _indent = pointer;
+        _pointer.Position = new Vector2(pointer, 0);
     }
 
     float? _indent;

@@ -22,6 +22,13 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
     readonly Dictionary<string, Texture2D> _pictures = [];
     Cell _cell;
 
+    /// <summary>
+    /// The original's two lines stand below the middle of the bar; ours stand in it (the user's wish, 2026-12-24), so the bar of
+    /// experience, there above them, is on the line of the names.
+    /// </summary>
+    const float Middle = Tile / 2f;
+    float _rise;
+
     /// <summary>During the opening scene there is no turn yet.</summary>
     public bool ShowsTurn { get; set; }
 
@@ -51,15 +58,37 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
         const float dark = .3f;             // measured: the map shows through with seven tenths
         DrawRect(new Rect2(Tile / 2, Tile / 2, Size.X - Tile, Size.Y - Tile), new Color(0, 0, 0, dark));
         DrawTextureRect(_frame, new Rect2(Vector2.Zero, Size), false);
+        var here = scene.Battle.At(_cell);
+        // the signs of spells stand above the ground's picture and need the room
+        _rise = here != null && Signs(here).Any(s => s.Shown) ? 0 : Middle;
         int terrain = scene.Battle.Ground.TerrainAt(_cell);
         if (Assets.Exists($"screen/terrain/{terrain:D2}.png"))
-            DrawTextureRect(Picture($"screen/terrain/{terrain:D2}.png"), new Rect2(Tile, 2 * Tile, 3 * Tile, 2 * Tile), false);
+            DrawTextureRect(Picture($"screen/terrain/{terrain:D2}.png"), new Rect2(At(0, 1), 3 * Tile, 2 * Tile), false);
         int ground = scene.Battle.Tables.TerrainBase(terrain);
+        if (here != null)
+        {
+            Number(ground, 4, 1, percent: true);
+            ShowFigure(here, terrain, ground);
+            return;
+        }
+        _rise = 0;                          // a single line is in the middle as it is
         Number(ground, 4, 1, percent: true);
-        if (scene.Battle.At(_cell) is { } m)
-            ShowFigure(m, terrain, ground);
-        else
-            ShowScenario();
+        ShowScenario();
+    }
+
+    /// <summary>What spells do to somebody, and where the sign for it stands.</summary>
+    static (bool Shown, int Tile, int X, int Y, Letters.Ink Ink)[] Signs(Member m)
+    {
+        var u = m.Unit;
+        return
+        [
+            (u.Status.HasFlag(UnitStatus.Attack1), 0x25, 0, 0, Letters.Ink.Green), (u.Status.HasFlag(UnitStatus.Attack2), 0x26, 0, 0, Letters.Ink.Green),
+            (u.Status.HasFlag(UnitStatus.Protection1), 0x27, 1, 0, Letters.Ink.Green), (u.Status.HasFlag(UnitStatus.Protection2), 0x28, 1, 0, Letters.Ink.Green),
+            (u.Status.HasFlag(UnitStatus.Resist), 0x29, 2, 0, Letters.Ink.Green), (u.Status.HasFlag(UnitStatus.Quick), 0x2A, 3, 0, Letters.Ink.Green),
+            (u.Status.HasFlag(UnitStatus.Zone), 0x2C, 5, 0, Letters.Ink.Yellow), (u.Status.HasFlag(UnitStatus.Decline), 0x2F, 7, 0, Letters.Ink.Yellow),
+            (u.CharmedFrom != 0 && !u.Status.HasFlag(UnitStatus.Vampire), 0x2D, 7, 1, Letters.Ink.Yellow),
+            (m.Has(MemberState.Sleep), 0x2B, 4, 0, Letters.Ink.Yellow), (m.Has(MemberState.Mute), 0x2E, 6, 0, Letters.Ink.Yellow),
+        ];
     }
 
     void ShowScenario()
@@ -81,6 +110,7 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
     {
         var u = m.Unit;
         Number(scene.Battle.Tables.TerrainDefence(scene.Battle.TroopType(m), terrain) - ground, 3, 2, percent: true, sign: true);
+        _rise = Middle;
         DrawTextureRect(scene.Figures.Icon(m, Facing.Right), new Rect2(9 * Tile, Tile, 3 * Tile, 3 * Tile), false);
         Write(texts.Class(m.Class), 0xB, 1);
         Write(texts.Name(u.Id), 0x15, 1);
@@ -97,7 +127,7 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
             Sign(5, 0x1A, 2);
             Sign(6, 0x1B, 2);
             Number(u.Mp, 0x1C, 2);
-            DrawGauge(this, _cells, u, scene.Battle.Tables.ExpNeeded(m.Class), At(0x1D, 0), Tile);
+            DrawGauge(this, _cells, u, scene.Battle.Tables.ExpNeeded(m.Class), At(0x1F - scene.Battle.Tables.ExpNeeded(m.Class), 1), Tile);
             Item(u.Item1, 0x21);
             Item(u.Item2, 0x24);
         }
@@ -109,15 +139,8 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
             Number(v.D, 0x18, 2, sign: true, zeros: true);
             Hp(0x1C);
         }
-        foreach (var (shown, tile, x, y, ink) in new[]
-        {
-            (u.Status.HasFlag(UnitStatus.Attack1), 0x25, 0, 0, Letters.Ink.Green), (u.Status.HasFlag(UnitStatus.Attack2), 0x26, 0, 0, Letters.Ink.Green),
-            (u.Status.HasFlag(UnitStatus.Protection1), 0x27, 1, 0, Letters.Ink.Green), (u.Status.HasFlag(UnitStatus.Protection2), 0x28, 1, 0, Letters.Ink.Green),
-            (u.Status.HasFlag(UnitStatus.Resist), 0x29, 2, 0, Letters.Ink.Green), (u.Status.HasFlag(UnitStatus.Quick), 0x2A, 3, 0, Letters.Ink.Green),
-            (u.Status.HasFlag(UnitStatus.Zone), 0x2C, 5, 0, Letters.Ink.Yellow), (u.Status.HasFlag(UnitStatus.Decline), 0x2F, 7, 0, Letters.Ink.Yellow),
-            (u.CharmedFrom != 0 && !u.Status.HasFlag(UnitStatus.Vampire), 0x2D, 7, 1, Letters.Ink.Yellow),
-            (m.Has(MemberState.Sleep), 0x2B, 4, 0, Letters.Ink.Yellow), (m.Has(MemberState.Mute), 0x2E, 6, 0, Letters.Ink.Yellow),
-        })
+        _rise = 0;
+        foreach (var (shown, tile, x, y, ink) in Signs(m))
             if (shown)
                 Sign(tile, x, y, ink);
 
@@ -129,7 +152,7 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
         }
     }
 
-    static Vector2 At(int x, int y) => new((x + Inside) * Tile, (y + Inside) * Tile);
+    Vector2 At(int x, int y) => new((x + Inside) * Tile, (y + Inside) * Tile - _rise);
 
     void Sign(int tile, int x, int y, Letters.Ink ink = Letters.Ink.Green) => Letters.Draw(this, tile, At(x, y), Tile, ink);
 
