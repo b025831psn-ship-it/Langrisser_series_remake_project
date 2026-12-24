@@ -61,7 +61,7 @@ public sealed record Vanish(Unit Unit, bool Fell) : Show;
 /// </param>
 public sealed record Walk(Member Member, Cell From, Cell To, IReadOnlyList<Cell> Way) : Show;
 public sealed record Turn(Unit Unit, Facing Facing) : Show;
-/// <summary>Magic that carries somebody away, or only looks like it (command 26).</summary>
+/// <summary>Magic that carries somebody away, elsewhere or here (command 26); any other kind only looks like it.</summary>
 public sealed record Teleport(Unit Caster, Unit Target, TeleportKind Kind) : Show;
 public enum TeleportKind { Vanish = 0, Move = 1, Appear = 2 }
 /// <summary>Defeated figures are taken off the map.</summary>
