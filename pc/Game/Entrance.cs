@@ -4,19 +4,15 @@ using Langrisser.Rules;
 namespace Langrisser.Game;
 
 /// <summary>
-/// Not in the original: after the third game (Saturn), whose faces slide in before the camera dives onto the battlefield. Its times, taken from a film of it: faces about 1.3 s, view from above 1 s, dive 1 s, own troops 1 s; here all
-/// of it is shorter, because the second game has many more fights. There the map becomes the fight's ground; here the flight
-/// goes over into the fight's picture, and the faces into their places on the fight's panel.
+/// Not in the original, after the third game's way into fights and 태우's wishes: both portraits rush in and strike each
+/// other, everything is drawn into the point where they met while the camera dives there, and in it the fight opens.
 /// </summary>
 public partial class Entrance(MapScene scene, Func<IMapView> view) : Control
 {
     public Entrance() : this(null!, null!) { }
 
     readonly ColorRect _rush = new() { MouseFilter = MouseFilterEnum.Ignore };
-    /// <summary>They end on the fight's panel, so they lie in front of it.</summary>
-    readonly Control _faces = new() { MouseFilter = MouseFilterEnum.Ignore, ZIndex = 1 };
-    /// <summary>For comparison: the panel's framed faces from the start, already in their places.</summary>
-    public static bool Framed { get; set; }
+    readonly Control _faces = new() { MouseFilter = MouseFilterEnum.Ignore }, _sparks = new() { MouseFilter = MouseFilterEnum.Ignore };
     ShaderMaterial _blur = null!;
     bool _skip;
 
@@ -24,9 +20,12 @@ public partial class Entrance(MapScene scene, Func<IMapView> view) : Control
     {
         _blur = new ShaderMaterial { Shader = GD.Load<Shader>("res://look/rush.gdshader") };
         _rush.Material = _blur;
+        _rush.ZIndex = 1;                                   // it takes the fight with it as well
+        _blur.SetShaderParameter("middle", Point);
+        _sparks.Draw += DrawSparks;
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
-        foreach (var part in new Control[] { _rush, _faces })
+        foreach (var part in new Control[] { _faces, _sparks, _rush })
         {
             part.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
             AddChild(part);
@@ -34,9 +33,14 @@ public partial class Entrance(MapScene scene, Func<IMapView> view) : Control
         Visible = false;
     }
 
-    /// <summary>The last seconds of the flight are seen together with the fight, whose ground appears before the map's.</summary>
-    public const float Shared = .55f;
-    const float DiveFrom = .35f, DiveTime = 1.95f, WithoutDive = 1.4f;
+    /// <summary>Where all of it goes, in parts of the screen: the middle of the fight's ground.</summary>
+    public static readonly Vector2 Point = new(.5f, .44f);
+    /// <summary>The portraits meet; everything stands still for a moment; it begins to be drawn in.</summary>
+    public const float Impact = .26f, Stop = .07f, SuckFrom = .56f;
+    /// <summary>The last seconds of the flight are seen together with the fight.</summary>
+    public const float Shared = .5f;
+    const float DiveFrom = .3f, DiveTime = 1.25f, Length = DiveFrom + DiveTime;
+    float _now;
 
     /// <summary>
     /// Comes back when the fight has to appear; the flight goes on beneath it until <see cref="Leave"/>. False: a button
@@ -47,22 +51,35 @@ public partial class Entrance(MapScene scene, Func<IMapView> view) : Control
         _skip = _left = false;
         scene.Casting = true;                               // neither HP nor cursor nor command range
         Visible = true;
-        // the attacker ends on the left, where he stands in the fight as well
+        // the attacker comes from the left, where he stands in the fight as well
         foreach (var (who, side) in new[] { (attacker, 0), (defender, 1) })
-            _faces.AddChild(new EntranceFace(TalkWindow.PictureOf(scene.Battle.Save.Scenario, who.Unit.Face << 8 | who.Unit.SmallFace), side == 1, Framed) { Size = Size });
+            _faces.AddChild(new EntranceFace(TalkWindow.PictureOf(scene.Battle.Save.Scenario, who.Unit.Face << 8 | who.Unit.SmallFace), side == 1, Size));
         var flight = (view() as StageView)?.Dive(Place(attacker), Place(defender));     // the Saturn's flat picture has no camera to fly
-        float length = flight == null ? WithoutDive : DiveFrom + DiveTime;
+        bool met = false;
         bool Show(float t)
         {
+            _now = t;
+            if (!met && t >= Impact)
+            {
+                met = true;
+                Sounds.Effect((int)FightSound.Clash);
+            }
             foreach (var face in _faces.GetChildren().OfType<EntranceFace>())
-                face.Show(t, t - (length - Shared));
-            float force = flight?.Invoke(Mathf.Clamp((t - DiveFrom) / DiveTime, 0, 1)) ?? 0;
-            _rush.Visible = force > .005f;
-            _blur.SetShaderParameter("force", force);
-            return t < length;
+                face.Show(t, Point * Size);
+            _sparks.QueueRedraw();
+            flight?.Invoke(Mathf.Clamp((t - DiveFrom) / DiveTime, 0, 1));
+            float after = t - Impact, trembling = after < 0 ? 0 : .011f * Mathf.Exp(-after * 9);
+            _rush.Visible = after >= 0;
+            _blur.SetShaderParameter("shake", new Vector2(Mathf.Sin(after * 150), Mathf.Cos(after * 117)) * trembling);
+            _blur.SetShaderParameter("ring", after * 2.4f);
+            _blur.SetShaderParameter("blow", after < 0 ? 0 : .05f * Mathf.Exp(-after * 5));
+            _blur.SetShaderParameter("force", .27f * Hill(t, SuckFrom - .05f, Length));
+            _blur.SetShaderParameter("turn", .75f * Hill(t, SuckFrom - .05f, Length - .1f));
+            _blur.SetShaderParameter("pull", .7f * Hill(t, SuckFrom - .05f, Length - .3f));
+            return t < Length;
         }
         float now = 0;
-        for (; now < length - Shared; now += (float)GetProcessDeltaTime())
+        for (; now < Length - Shared; now += (float)GetProcessDeltaTime())
         {
             if (_skip || Pace.Skipping)
             {
@@ -82,6 +99,35 @@ public partial class Entrance(MapScene scene, Func<IMapView> view) : Control
             {
                 await Pace.Frame(this);
                 now += (float)GetProcessDeltaTime();
+            }
+        }
+    }
+
+    static float Hill(float t, float from, float to) => t <= from || t >= to ? 0 : Mathf.Pow(Mathf.Sin((t - from) / (to - from) * Mathf.Pi), 2);
+
+    /// <summary>Thick dots fly off where the portraits strike each other.</summary>
+    void DrawSparks()
+    {
+        const int number = 46, dot = 5;
+        const float time = .42f;
+        float after = (_now - Impact) / time;
+        if (after is < 0 or >= 1)
+            return;
+        var random = new Random(7);
+        for (int i = 0; i < number; i++)
+        {
+            float angle = random.NextSingle() * Mathf.Tau, speed = .3f + random.NextSingle(), height = random.NextSingle() - .5f;
+            var way = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle) * .8f) * speed * Size.Y * .75f;
+            var from = Point * Size + new Vector2(0, height * Size.Y * .5f);
+            for (int tail = 0; tail < 4; tail++)
+            {
+                float at = after - tail * .025f;
+                if (at < 0)
+                    break;
+                var p = from + way * (1 - Mathf.Pow(1 - at, 2.5f)) + new Vector2(0, 160 * at * at);
+                float size = dot * MathF.Ceiling((1 - after) * (tail == 0 ? 4 : 3 - tail * .5f));
+                _sparks.DrawRect(new Rect2((p / dot).Round() * dot - Vector2.One * size / 2, Vector2.One * size),
+                    tail == 0 ? new Color(1, 1, .8f) : new Color(1, .8f - .18f * tail, .15f));
             }
         }
     }
