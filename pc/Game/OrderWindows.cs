@@ -92,7 +92,7 @@ public static class OrderWindows
     {
         const int row = 17, down = 4;
         var box = Skin.Panel(colour);
-        var label = Skin.Label(text, null, 48);
+        var label = Skin.Label(text, null, Skin.Fitting(text, (across - 2) * Tile, LargeText));
         label.HorizontalAlignment = HorizontalAlignment.Center;
         label.VerticalAlignment = VerticalAlignment.Center;
         box.AddChild(label);

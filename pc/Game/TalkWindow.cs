@@ -7,13 +7,13 @@ namespace Langrisser.Game;
 /// <summary>The window in which people talk: portrait with moving eyes and mouth, name and text.</summary>
 public partial class TalkWindow : Control
 {
-    const int TextSize = 48, FaceScale = 2, BoxHeight = 288, Below = StatusBar.Height + 8, Rim = 10;
+    const int TextSize = OrderWindows.LargeText, FaceScale = 2, BoxHeight = 340, Below = StatusBar.Height + 4, Rim = 10;
     /// <summary>So much of the screen's height lies behind the window.</summary>
     public const int Covered = BoxHeight + Below;
     /// <summary>The window begins and ends as far from the edges as in the original, the portrait stands on its left end.</summary>
     const float BoxLeft = .106f, BoxRight = .922f, FaceLeft = .15f;
-    /// <summary>0x060247E4: a letter every five pictures of the screen.</summary>
-    const double LettersPerSecond = 60 / 5.0;
+    /// <summary>0x0603CCB0: a letter every five pictures of the screen; every four while a voice speaks (0x0602BCCC).</summary>
+    const double SilentLetters = 60 / 5.0, SpokenLetters = 60 / 4.0;
     /// <summary>Eyes and mouth go on every third picture.</summary>
     const double FaceTime = 3 / 60.0;
 
@@ -26,7 +26,10 @@ public partial class TalkWindow : Control
     static T Json<T>(string file) =>
         JsonSerializer.Deserialize<T>(File.ReadAllText(Assets.File(file)), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
 
-    readonly TextureRect _face = new() { MouseFilter = MouseFilterEnum.Ignore };
+    readonly TextureRect _face = new()
+    {
+        MouseFilter = MouseFilterEnum.Ignore, ClipContents = true, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Keep,
+    };
     readonly PanelContainer _box = new();
     readonly Label _name = Skin.Label("", Skin.Yellow, TextSize), _text = Skin.Label("", null, TextSize);
     readonly TextureRect _next = Skin.Picture(Skin.Mark(pointer: false), new Vector2(40, 20));
@@ -48,10 +51,10 @@ public partial class TalkWindow : Control
     /// <summary>0x06013504: so long after letters and voice.</summary>
     const double AfterVoice = 0x16 / 60.0;
 
-    /// <summary>The goddess's talk (0x0603CC90 for scenarios 99 and 100): along the bottom, without portrait, in large and slower letters.</summary>
+    /// <summary>The goddess's talk (0x0603CC90 for scenarios 99 and 100): along the bottom, without portrait, lower text and
+    /// wider lines. The original takes eight pictures for a letter of hers; the user wants her as quick as everybody (2026-12-24).</summary>
     public bool OfGoddess { get; init; }
-    const int LargeText = OrderWindows.LargeText, Tile = OrderWindows.Tile;
-    const double SlowLetters = 60 / 8.0;
+    const int Tile = OrderWindows.Tile;
     /// <summary>How high it is there, and how far down the text begins, in tiles.</summary>
     public float Down { get; set; } = 10;
     public int FirstRow { get; set; } = 2;
@@ -68,10 +71,10 @@ public partial class TalkWindow : Control
         rows.AddThemeConstantOverride("separation", 0);
         rows.AddChild(_above);
         rows.AddChild(_name);
+        _text.AddThemeConstantOverride("line_spacing", 4);
         if (OfGoddess)
         {
-            _text.AddThemeFontSizeOverride("font_size", LargeText);
-            _text.AddThemeConstantOverride("line_spacing", 2 * Tile - (int)Skin.Font.GetHeight(LargeText));
+            _text.AddThemeConstantOverride("line_spacing", 2 * Tile - (int)Skin.Font.GetHeight(TextSize));
         }
         rows.AddChild(_text);
         _box.AddChild(rows);
@@ -153,8 +156,9 @@ public partial class TalkWindow : Control
         {
             _face.Texture = Assets.Dots($"portraits/{_picture}.png", FaceScale);
             var size = _face.Texture.GetSize();
-            _face.Size = size;
-            _face.Position = new Vector2(MathF.Round(screen.X * FaceLeft), screen.Y - Covered + Rim - size.Y);
+            float room = screen.Y - Covered + Rim;          // a few portraits are taller: the window covers their lower end
+            _face.Size = new Vector2(size.X, Math.Min(size.Y, room));
+            _face.Position = new Vector2(MathF.Round(screen.X * FaceLeft), room - _face.Size.Y);
         }
         _box.Size = new Vector2(screen.X * (BoxRight - BoxLeft), BoxHeight);
         _box.Position = new Vector2(screen.X * BoxLeft, screen.Y - Covered);
@@ -170,7 +174,7 @@ public partial class TalkWindow : Control
             NextLine(delta);
         else
         {
-            _letters = Pace.Skipping ? int.MaxValue : _letters + delta * (OfGoddess ? SlowLetters : LettersPerSecond);
+            _letters = Pace.Skipping ? int.MaxValue : _letters + delta * (_voiced ? SpokenLetters : SilentLetters);
             if (Settings.Now.FastText)
                 _text.Text = _whole;
         }
@@ -183,7 +187,7 @@ public partial class TalkWindow : Control
         ShowFace();
         if (!speaking && _voiced && !Sounds.Speaking && (_silence += delta) >= AfterVoice)
             GoOn();
-        if (_read != null && !speaking && (Pace.Skipping || Pace.Shown && !Sounds.Speaking && _letters > all + LettersPerSecond * .9))
+        if (_read != null && !speaking && (Pace.Skipping || Pace.Shown && !Sounds.Speaking && _letters > all + SilentLetters * .9))
             GoOn();
     }
 

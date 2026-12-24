@@ -11,8 +11,8 @@ public partial class Foresight(MapScene scene, Texts texts, Func<Vector2, Vector
 {
     public Foresight() : this(null!, null!, null!) { }
 
-    const int Tile = OrderWindows.Tile, Across = 24, Down = 5, TextSize = 48, Row = 68, Top = 32;
-    const int NameAt = 50, HpAt = 440, FallsAt = 690;
+    const int Tile = OrderWindows.Tile, Across = 26, Down = 5, TextSize = OrderWindows.LargeText, Row = 68, Top = 30;
+    const int NameAt = 50, HpAt = 400, FallsAt = 712;
 
     readonly PanelContainer _box = Skin.Panel(WindowColour.Dark);
     readonly Control _lines = new() { MouseFilter = MouseFilterEnum.Ignore, TextureFilter = TextureFilterEnum.Nearest };

@@ -160,10 +160,7 @@ public sealed class MapCursor(Battle battle)
                 MoveTo(e.Target);
                 HideAnew();
                 break;
-            case Teleport t:
-                MoveInside(t.Kind == TeleportKind.Appear ? t.Target : t.Caster);
-                HideAnew();
-                break;
+            case Teleport: HideAnew(); break;       // the command has moved it
             case CursorFollow f: _follows = f.Follows; break;
             case Fade f: _dark = f.ToBlack; break;
             case WhiteScreen { On: true } or EventFight or StoryWindow or ItemGained or ClearBanner or GameOver or AskDiscard: Hide(); break;
@@ -191,7 +188,7 @@ public sealed class MapCursor(Battle battle)
         At = at;
     }
 
-    void MoveInside(Unit u)
+    internal void MoveInside(Unit u)
     {
         if (Movement.Playable(battle, Combat.Of(u[0])))
             MoveTo(u[0]);

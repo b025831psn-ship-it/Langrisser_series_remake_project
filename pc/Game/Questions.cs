@@ -106,7 +106,7 @@ public partial class Questions(GameTables tables) : Control
                 Sounds.Voice(voices[n]);
             _talk.FirstRow = scenario == ScenarioFile.Questions || n == 0 ? 2 : 1;
             n++;
-            await _talk.Page(scenario, who, texts.Name(who.Id), page);
+            await _talk.Page(scenario, who, texts.Name(who.Id), page, voiced: Sounds.Speaking);
             Sounds.Hush();
         }
     }

@@ -30,7 +30,21 @@ sealed class GameRecord
     static string State(Battle b) =>
         $"{Convert.ToHexString([.. b.Units.SelectMany(u => u.Bytes)])} {Convert.ToHexString(b.Save.Bytes)} {b.Rng.Value:X4}";
 
-    void WriteState() => Lines.Add("state " + State(_battle));
+    /// <summary>LANG_GROUND=1 writes down the map as well, here and in check_game.py: "ground" and a sum over tiles and terrain.</summary>
+    static readonly bool WithGround = Environment.GetEnvironmentVariable("LANG_GROUND") != null;
+
+    void WriteState()
+    {
+        if (WithGround)
+        {
+            var g = _battle.Ground;
+            Lines.Add($"ground {g.Width} {g.Height} {Enumerable.Range(0, g.Width * g.Height).Aggregate(0L, (sum, i) => (sum * 31 + g.Tile[i] * 256 + g.Terrain[i]) % 1000003)}");
+            var t = _battle.Cells;
+            t.Follow();
+            Lines.Add($"cells {string.Join(' ', Enumerable.Range(0, g.Width * g.Height).Where(i => t.Owner[i] != 255 || t.Side[i] != 0).Select(i => $"{i % g.Width},{i / g.Width}:{t.Owner[i]}.{t.Slot[i]}.{t.Side[i]}"))}");
+        }
+        Lines.Add("state " + State(_battle));
+    }
 
     // ------------------------------------------------------------ playing
 
