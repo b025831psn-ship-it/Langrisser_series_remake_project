@@ -249,6 +249,13 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
         Cursor.Look();
     }
 
+    /// <summary>0x0602857C: a cursor that is there already does not look again whose range to show.</summary>
+    void GoOver(Member m)
+    {
+        if (Cursor.At != Combat.Of(m))
+            Go(m);
+    }
+
     /// <summary>Events treat three spells like an attack on the figure at the chosen place.</summary>
     static bool CountsAsAttack(int spell) => spell is Spells.Thunder or Spells.Mute or Spells.Zone;
 
@@ -314,14 +321,14 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
                     yield return show;
                 break;
             case TroopsOrder troops:
-                Go(troops.Unit[0]);
+                GoOver(troops.Unit[0]);
                 break;
             case MoveOrder move:
                 var from = Combat.Of(move.Member);
                 var way = Movement.Path(battle, move.Member, move.To);
                 if (!move.Follows)
                 {
-                    Go(move.Member);
+                    GoOver(move.Member);
                     Cursor.MoveTo(move.To);
                     Cursor.Look();
                 }
@@ -333,17 +340,17 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
                     yield return show;
                 break;
             case AttackOrder attack:
-                Go(attack.Member);
+                GoOver(attack.Member);
                 foreach (var show in Fight(attack.Member, attack.Target, byPlayer: false, attack.MeantFrom))
                     yield return show;
                 break;
             case SpellOrder spell:
-                Go(spell.Unit[0]);
+                GoOver(spell.Unit[0]);
                 foreach (var show in CastSpell(spell.Unit[0], spell.Spell, spell.At, byPlayer: false))
                     yield return show;
                 break;
             case RestOrder rest:
-                Go(rest.Unit[0]);
+                GoOver(rest.Unit[0]);
                 foreach (var show in Rest(rest.Unit))
                     yield return show;
                 break;

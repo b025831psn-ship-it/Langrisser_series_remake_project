@@ -239,9 +239,9 @@ public static partial class Spells
     /// </summary>
     public static SpellCast Cast(Battle battle, int spell, Member caster, Cell at, bool byPlayer)
     {
-        var targets = Reached(battle, spell, caster, at);
         var broken = BreakGround(battle, spell, caster, at);
         battle.Cells.Renew();
+        var targets = Reached(battle, spell, caster, at);       // by the tables as they are now: of two on one cell only one is hit
         int exp = 0, kills = 0;
         var hits = new List<SpellHit>();
         foreach (var m in targets)
