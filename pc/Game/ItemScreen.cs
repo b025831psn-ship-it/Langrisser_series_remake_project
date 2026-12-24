@@ -102,8 +102,8 @@ public partial class ItemScreen(Battle battle, IReadOnlyList<Unit> party, Figure
         var u = Who;
         int With(int kind, int own) => own + battle.Tables.ItemEffect(u, kind);
         s.Figure(figures.Icon(u[0], Facing.Right), 1, 1);
-        s.Line(texts.Name(u.Id), 1, from: 3);
-        s.Line(texts.Class(u[0].Class), 3, from: 3);
+        s.Line(texts.Name(u.Id), .85f, from: 3);
+        s.Line(texts.Class(u[0].Class), 2.7f, from: 3);          // clear of the values below
         s.Shift(.8f);
         s.Signs(2, 5, Letters.Ink.Yellow, 1, 2);
         s.Number(With(0, u.At), 6, 5);

@@ -144,6 +144,11 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "draw": RenderingServer.RenderLoopEnabled = n[0] != 0; break;      // without drawing the way to a scene is quick
                 case "turn": game.Give(new Act.EndTurn()); break;
                 case "hurry": Pace.Automatic = n[0] != 0; break;
+                case "trials" or "hiring":      // every window with the longest words, for --measure; the second after "prepare"
+                    var trials = new Trials(game, rest);
+                    AddChild(trials);
+                    await (verb == "trials" ? trials.Run() : trials.Hiring());
+                    break;
                 case "wait": await Wait(n[0]); break;
                 case "shot": await Shot(rest); break;
                 case "auto" or "campaign": return;

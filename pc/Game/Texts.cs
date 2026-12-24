@@ -34,17 +34,18 @@ public sealed partial class Texts
     public string System(int n) => _common.GetValueOrDefault(("system", n), "");
     /// <summary>The letters at the end tell apart classes of the same name; the game does not show them (its own names are at 0x06072674).</summary>
     public string Class(int n) =>
-        _common.GetValueOrDefault(("sound_test_and_classes", FirstClass + n), $"병종 {n}").TrimEnd([.. "ABCDEFGHIJKLMNOPQRSTUVWXYZ"]);
-    public string Item(int n) => _common.GetValueOrDefault(("items", n - 1), $"물건 {n}");
+        Traces.Stretched("class", _common.GetValueOrDefault(("sound_test_and_classes", FirstClass + n), $"병종 {n}").TrimEnd([.. "ABCDEFGHIJKLMNOPQRSTUVWXYZ"]));
+    public string Item(int n) => n > Trade.LastItem ? Thing(n) : Traces.Stretched("item", Thing(n));
+    string Thing(int n) => _common.GetValueOrDefault(("items", n - 1), $"물건 {n}");
     /// <summary>Three lines: what a thing is and what it does.</summary>
     public string About(int item) =>
         string.Join("\n", Enumerable.Range(FirstAbout + 3 * (item - 1), 3).Select(n => _common.GetValueOrDefault(("items", n), "")).Where(l => l != ""));
-    public string Spell(int n) => System(FirstSpell + n);
-    public string Monster(int n) => System(FirstMonster + n);
-    public string Troop(int type) => System(FirstTroop + type);
-    public string Title(int scenario) => _common.GetValueOrDefault(("scenario_titles", scenario - 1), "");
+    public string Spell(int n) => Traces.Stretched("spell", System(FirstSpell + n));
+    public string Monster(int n) => Traces.Stretched("spell", System(FirstMonster + n));
+    public string Troop(int type) => Traces.Stretched("troop", System(FirstTroop + type));
+    public string Title(int scenario) => Traces.Stretched("title", _common.GetValueOrDefault(("scenario_titles", scenario - 1), ""));
     /// <summary>Name of a unit by its number, 0 for the narrator.</summary>
-    public string Name(int unit) => unit == 0 ? "" : _common.GetValueOrDefault(("names", ScenarioFile.NameLine(_tables, unit) - 1), "");
+    public string Name(int unit) => unit == 0 ? "" : Traces.Stretched("name", _common.GetValueOrDefault(("names", ScenarioFile.NameLine(_tables, unit) - 1), ""));
     /// <summary>The hidden scenarios 71 to 73 have the numbers 22 to 24 and are called X1 to X3 (0x0603BF64, 0x0601DED0, 0x0601EB7C).</summary>
     public static string Chapter(int number) => number > GameTables.LastChapter ? $"X{number - GameTables.LastChapter}" : $"{number}";
     public string Hero => Name(1);
