@@ -3,6 +3,19 @@ using Langrisser.Rules;
 
 namespace Langrisser.Game;
 
+/// <summary>What the panel below a scene says about one side.</summary>
+public sealed record PanelSide(Member Who, int Hp, string At, string Df, string Cover)
+{
+    /// <param name="place">Where it counts as standing, if not in its own cell.</param>
+    public static PanelSide Of(Battle battle, Member m, int hp, Cell? place = null)
+    {
+        var c = place ?? new Cell(m.X, m.Y);
+        var v = Combat.Values(battle, m, c);
+        int cover = battle.Tables.TerrainDefence(battle.TroopType(m), battle.Ground.TerrainAt(c));
+        return new(m, hp, $"{v.At,2}+{v.A,2}", $"{v.Df,2}+{v.D,2}", $"{cover,2}%");
+    }
+}
+
 /// <summary>
 /// The scene before a spell: the caster comes in alone and calls it, drawn on the stage of the fights.
 /// <see cref="SpellScene"/> says what happens; measures and times of growing dark are those of <see cref="FightScreen"/>.
@@ -28,7 +41,9 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
     readonly ColorRect _black = new() { Color = Colors.Black, MouseFilter = MouseFilterEnum.Ignore };
     SpellLayer _spell = null!;
 
-    Member? _caster;
+    Member? _caster, _other;
+    (int X, int Y)? _otherAt;
+    int _otherFrame, _otherLeft;
     ScenePicture? _now;
     int _motion, _frame, _left;
     bool _skip;
@@ -41,7 +56,7 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
         TextureFilter = TextureFilterEnum.Nearest;
         _back.Material = _tint;
         _figures.Draws = DrawFigures;
-        _spell = new SpellLayer(p => (new Vector2(p.X + p.Width / 2f, p.Y + p.Height / 2f) * Dot, Dot));
+        _spell = new SpellLayer(tables, p => (new Vector2(p.X + p.Width / 2f, p.Y + p.Height / 2f) * Dot, Dot));
         AddChild(_stage);
         foreach (var part in new Node[] { _back, _figures, _spell })
             _stage.AddChild(part);
@@ -53,11 +68,12 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
         Visible = false;
     }
 
-    public async Task Play(Battle battle, int spell, Member caster)
+    public async Task Play(Battle battle, int spell, Member caster, Member? target, (PanelSide Caster, PanelSide? Target) sides)
     {
-        var scene = new SpellScene(battle, spell, caster, new Rng(Random.Shared.Next(1 << 16)));
+        var scene = new SpellScene(battle, spell, caster, target, new Rng(Random.Shared.Next(1 << 16)));
         (_caster, _now, _motion, _frame, _skip) = (caster, null, (int)Motion.Stand, 0, false);
         _left = _art.FrameTime(Movements, _motion, 0);
+        (_other, _otherAt, _otherFrame, _otherLeft) = (target, scene.Other, 0, 0);
         _stage.Visible = _panel.Visible = false;
         Visible = true;
         await Dark(true);
@@ -65,7 +81,8 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
         _back.Texture = Assets.Texture($"terrain/{scene.Stage.LeftBackground:D2}.png");
         (_back.Size, _back.FlipH) = (_stage.Size, scene.Stage.LeftMirrored);
         _tint.SetShaderParameter("tint", Vector3.Zero);
-        MakePanel(battle, spell);
+        _tint.SetShaderParameter("shift", 0);
+        MakePanel(battle, spell, sides);
         _stage.Visible = _panel.Visible = true;
         await Pace.Seconds(this, DarkTime);
         await Dark(false);
@@ -77,13 +94,14 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
             if (_skip)
                 break;
             Advance(picture.Motion);
-            foreach (int s in picture.Spell.Sounds)
+            foreach (int s in picture.Spell.Sounds.Where(s => s != SpellPictures.StopSound))
                 Sounds.Effect(s);
             if (++shown <= time * PicturesPerSecond)        // a slow computer leaves out pictures, never sounds
                 continue;
             _now = picture;
             var (r, g, b) = picture.Spell.Tint;
             _tint.SetShaderParameter("tint", new Vector3(r, g, b) / 255);
+            _tint.SetShaderParameter("shift", picture.Spell.ShakeX / (float)Stage.Width * (_back.FlipH ? -1 : 1));
             _spell.Show(spell, picture.Spell, onStage: true);
             _figures.QueueRedraw();
             while (time * PicturesPerSecond < shown)
@@ -122,6 +140,8 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
 
     int Movements => _art.MovementsOf(_caster!.Unit.Id, _caster.Class, _caster.IsCommander);
 
+    int MovementsOf(Member m) => _art.MovementsOf(m.Unit.Id, m.Class, m.IsCommander);
+
     /// <summary>0x06035F70: every picture stays for its time; after the last one comes the motion that follows.</summary>
     void Advance(Motion? begins)
     {
@@ -133,12 +153,21 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
                 (_motion, _frame) = (_art.Next(Movements, _motion), 0);
             _left = _art.FrameTime(Movements, _motion, _frame);
         }
+        if (_otherAt == null || --_otherLeft > 0)
+            return;
+        int movements = MovementsOf(_other!);
+        if (_otherLeft == 0)
+            _otherFrame = (_otherFrame + 1) % _art.FrameCount(movements, (int)Motion.Stand);
+        _otherLeft = _art.FrameTime(movements, (int)Motion.Stand, _otherFrame);
     }
 
     void DrawFigures(Canvas canvas)
     {
         if (_now is not { } now || _caster is not { } caster)
             return;
+        if (_otherAt is { } o)
+            foreach (var piece in _art.Pieces(MovementsOf(_other!), (int)Motion.Stand, _otherFrame))
+                DrawPiece(canvas, piece, o.X, o.Y, figures.Of(_other!), left: true);
         var look = figures.Of(caster);
         foreach (var piece in _art.Pieces(Movements, _motion, _frame))
             DrawPiece(canvas, piece, now.X, now.Y, look);
@@ -146,15 +175,15 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
             DrawPiece(canvas, _art.Bolt(b.Part), b.X, b.Y, look);
     }
 
-    void DrawPiece(Canvas canvas, FightPiece piece, int x, int y, (int Entry, Colours Colours) look)
+    void DrawPiece(Canvas canvas, FightPiece piece, int x, int y, (int Entry, Colours Colours) look, bool left = false)
     {
         if (piece.Width == 0 || piece.Height == 0)
             return;
         const int perPicture = 64;                          // weapons lie in two entries one behind the other
         var t = piece.FromFigure ? figures.Piece(look.Entry, piece.Tile, piece.Width, piece.Height, look.Colours)
             : figures.Piece(Figures.Weapons + piece.Tile / perPicture, piece.Tile % perPicture * 4, piece.Width, piece.Height, Colours.OfFight(piece.Palette));
-        var box = new Rect2((x + piece.X) * Dot, (y + piece.Y + GroundShift) * Dot, piece.Width * Dot, piece.Height * Dot);
-        if (piece.FlipX)
+        var box = new Rect2((left ? x - piece.X - piece.Width : x + piece.X) * Dot, (y + piece.Y + GroundShift) * Dot, piece.Width * Dot, piece.Height * Dot);
+        if (piece.FlipX != left)
             box.Size = box.Size with { X = -box.Size.X };
         if (piece.FlipY)
             box.Size = box.Size with { Y = -box.Size.Y };
@@ -163,10 +192,13 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
 
     // ------------------------------------------------------------ the panel below
 
-    const float FaceSize = 200, FaceEdge = 14, NameAt = 240, ValuesAt = 540, LabelWidth = 200;
+    const float FaceSize = 200, FaceEdge = 14, NameAt = 240, NameWidth = 440, ValuesAt = 540, ValuesWidth = 140, LabelWidth = 200;
 
-    /// <summary>The left half as in a fight; where the enemy would be stands the name of the spell.</summary>
-    void MakePanel(Battle battle, int spell)
+    /// <summary>
+    /// The left half as in a fight, the sign of magic instead of VS. A spell for one unit shows that at the right, one for an
+    /// area its own name (0x060381D0, 0x06046CB0).
+    /// </summary>
+    void MakePanel(Battle battle, int spell, (PanelSide Caster, PanelSide? Target) sides)
     {
         foreach (var child in _panel.GetChildren())
             child.QueueFree();
@@ -175,26 +207,30 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
         var box = Skin.Panel(WindowColour.Player);
         _panel.AddChild(box);
         (box.Position, box.Size) = (new Vector2(0, top), new Vector2(Size.X, Size.Y - top));
-        var m = _caster!;
-        Face(m.Unit, battle.Save.Scenario, new Rect2(FaceEdge, top + (box.Size.Y - FaceSize) / 2, FaceSize, FaceSize));
-        Text(texts.Class(m.Class), NameAt, top + 28, 440);
-        Text(m.Hp.ToString(), NameAt, top + 76, 300, size: 96);
-        var v = Combat.Values(battle, m, new Cell(m.X, m.Y));
-        int cover = battle.Tables.TerrainDefence(battle.TroopType(m), battle.TerrainOf(m));
-        foreach (var (label, value, y) in new[] { ("AT", $"{v.At,2}+{v.A,2}", 82), ("DF", $"{v.Df,2}+{v.D,2}", 118), ("지형", $"{cover,2}%", 154) })
+        foreach (var (side, right) in new[] { (sides.Caster, false), (sides.Target, true) })
         {
-            Text(value, ValuesAt, top + y, 140);
-            Text(label, middle, top + y, LabelWidth, Skin.Yellow).HorizontalAlignment = HorizontalAlignment.Center;
+            if (side is not { } s)
+                continue;
+            float X(float x, float width) => right ? Size.X - x - width : x;
+            var align = right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            Face(s.Who.Unit, battle.Save.Scenario, new Rect2(X(FaceEdge, FaceSize), top + (box.Size.Y - FaceSize) / 2, FaceSize, FaceSize));
+            Text(texts.Class(s.Who.Class), X(NameAt, NameWidth), top + 28, NameWidth, align);
+            Text(s.Hp.ToString(), X(NameAt, NameWidth), top + 76, NameWidth, align, size: 96);
+            foreach (var (value, y) in new[] { (s.At, 82), (s.Df, 118), (s.Cover, 154) })
+                Text(value, X(ValuesAt, ValuesWidth), top + y, ValuesWidth, align);
         }
-        Text($"마법  {texts.Spell(spell)}", middle + LabelWidth, top + 82, Size.X - middle - LabelWidth, size: 64);
+        Text("마법", middle, top + 18, LabelWidth, HorizontalAlignment.Center, size: 64);
+        foreach (var (label, y) in new[] { ("AT", 82), ("DF", 118), ("지형", 154) })
+            Text(label, middle, top + y, LabelWidth, HorizontalAlignment.Center, Skin.Yellow);
+        if (sides.Target == null)
+            Text(texts.Spell(spell), middle + LabelWidth, top + 82, Size.X - middle - LabelWidth, HorizontalAlignment.Center, size: 64);
     }
 
-    Label Text(string text, float x, float y, float width, Color? colour = null, int size = Skin.TextSize)
+    void Text(string text, float x, float y, float width, HorizontalAlignment align, Color? colour = null, int size = Skin.TextSize)
     {
         var l = Skin.Label(text, colour, size);
-        (l.Position, l.Size) = (new Vector2(x, y), new Vector2(width, size));
+        (l.Position, l.Size, l.HorizontalAlignment) = (new Vector2(x, y), new Vector2(width, size), align);
         _panel.AddChild(l);
-        return l;
     }
 
     /// <summary>The middle of the portrait in a silver frame.</summary>

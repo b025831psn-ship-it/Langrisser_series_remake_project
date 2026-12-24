@@ -335,8 +335,11 @@ public partial class StageView : Node3D, IMapView
             look.SetShaderParameter("mirror", facing == Facing.Left ? 1 : 0);
             look.SetShaderParameter("grey", _scene.IsDone(m) ? 1 : 0);
             look.SetShaderParameter("flash", _scene.PoseOf(m).Flash);
+            look.SetShaderParameter("rows", _scene.PoseOf(m).Risen);
             s.Position = Feet(_scene.PlaceOf(m)) + new Vector3(0, Lift, 0);
         }
+        const float cellsPerDot = FigureSize / 24;
+        (_camera.HOffset, _camera.VOffset) = (_scene.Shake.X * cellsPerDot, -_scene.Shake.Y * cellsPerDot);
         FadeTrees();
         PaintLayers();
     }
@@ -368,7 +371,10 @@ public partial class StageView : Node3D, IMapView
         }
         var colour = _scene.Struck != null ? MapScene.StruckColour : led == null ? Colors.Transparent : RangeColours[(int)MapScene.SideOf(led)] with { A = _scene.RangeStrength };
         foreach (var m in _surfaces)
+        {
             m.SetShaderParameter("range_color", colour);
+            m.SetShaderParameter("ground_tint", _scene.Tint);
+        }
     }
 
     /// <summary>Like the original's, the view ends where the map ends; only somebody who talks at its lower edge is lifted higher.</summary>

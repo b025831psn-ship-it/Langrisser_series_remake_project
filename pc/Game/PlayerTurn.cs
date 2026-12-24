@@ -399,11 +399,15 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
                 return;
             }
             var sent = Battle.At(c)!.Unit;
+            await director.Depart(caster, sent);            // 0x060465E4: first it is gone, then it is asked where to
             if (await Destination(caster, sent) is { } to)
-            {
                 await director.Play(flow.Send(caster, sent, to));
-                return;
+            else
+            {
+                director.TakeBack(sent);
+                await BackTo(caster);
             }
+            return;
         }
     }
 
@@ -465,17 +469,35 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
         }
     }
 
+    /// <summary>0x06022488: a place, then the command range there; a second press confirms it.</summary>
     async Task<Cell?> Destination(Member caster, Unit sent)
     {
         HashSet<Cell> cells = [.. Spells.TeleportCells(Battle, caster, sent)];
-        (Scene.Open, Scene.Shape) = (cells, CursorSign.Staff);
+        int range = Combat.CommandRange(Battle, sent);
         while (true)
+        {
+            (Scene.Open, Scene.Shape) = (cells, CursorSign.Staff);
             switch (await input())
             {
-                case Act.Pick(var c) when cells.Contains(c): Rest(); return c;
+                case Act.Pick(var c) when cells.Contains(c):
+                    Sounds.Effect(Sounds.Decide);
+                    Scene.Open = [.. CellsAround(c, range - 1).Where(o => Movement.Playable(Battle, o))];
+                    Act act;
+                    do
+                        act = await input();
+                    while (act is not (Act.Pick or Act.Cancel));
+                    if (act is Act.Pick)
+                    {
+                        Sounds.Effect(Sounds.Decide);
+                        Rest();
+                        return c;
+                    }
+                    Sounds.Effect(Sounds.Cancel);
+                    break;
                 case Act.Pick: Sounds.Effect(Sounds.Mistake); break;
                 case Act.Cancel: Rest(); return null;
             }
+        }
     }
 
     async Task Summon(Member m)
