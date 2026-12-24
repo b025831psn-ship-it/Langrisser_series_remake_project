@@ -235,8 +235,8 @@ public sealed partial class ScenarioEvents
     }
 
     /// <summary>
-    /// 26, the look of the spell Teleport. Vanish hides the target and costs nothing; Appear sets the target down near a
-    /// cell but does not enter it into the tables, so command 28 has to follow. Neither empties the cell that was left.
+    /// 26, the spell Teleport in a story: the target vanishes, is carried to another place, or appears. Emptying and filling the
+    /// cells is done by the scenes (0x06046670, 0x0604669C, 0x060466F4) and not by the command itself (0x06025EB0).
     /// </summary>
     IEnumerable<Show> TeleportUnit(Command c)
     {
@@ -252,6 +252,8 @@ public sealed partial class ScenarioEvents
         {
             if (caster[0].Has(MemberState.Fallen))
                 return [];
+            Battle.Cursor.MoveInside(caster);
+            VanishFrom(Battle.Cells.Index(target[0]));
             if (target[0].Hp != 0 || State.Hidden != null)
                 target.Status |= UnitStatus.OffMap;
             else
@@ -265,10 +267,53 @@ public sealed partial class ScenarioEvents
             target[0].Set(MemberState.Fallen, false);
             if (Placement.SetDown(Battle, target[0], c[4], c[5]))
                 Battle.Cells.Side[Battle.Cells.Index(target[0])] = 0;
+            Battle.Cursor.MoveInside(target);
         }
+        else
+        {
+            Battle.Cursor.MoveInside(caster);
+            VanishFrom(Battle.Cells.Index(target[0]));
+        }
+        AppearAt(target, c.Cell(4));
         if (caster.Id != bernhardt)
             PayForSpell(caster, teleport);
         return [new Teleport(caster, target, kind)];
+    }
+
+    /// <summary>
+    /// 0x060463AC: whoever the tables have on the cell is taken out of them with all his troops, after command 56 the
+    /// commander alone. The original writes F0 as the mark, so the computer takes the cells for ones of its way.
+    /// </summary>
+    void VanishFrom(int cell)
+    {
+        var cells = Battle.Cells;
+        if (cells.Owner[cell] >= Battle.UnitCount)
+            return;                 // the original goes on with whatever lies behind the units
+        foreach (var m in Battle.Units[cells.Owner[cell]].All.Take(State.Hidden != null ? 1 : Unit.Members).Where(m => m.Alive))
+        {
+            int at = cells.Index(m);
+            if (cells.Owner[at] >= Battle.UnitCount)
+                continue;
+            Battle.Units[cells.Owner[at]][cells.Slot[at]].Set(MemberState.Shown, false);
+            cells.Empty(at);
+            cells.WayMarks.Add(new Cell(m.X, m.Y));
+        }
+    }
+
+    /// <summary>0x06027DEC, 0x060464E8: the commander comes to the nearest free cell and his living troops around the cursor.</summary>
+    void AppearAt(Unit unit, Cell to)
+    {
+        var cells = Battle.Cells;
+        if (Placement.SetDown(Battle, unit[0], to.X, to.Y))
+            cells.Side[cells.Index(unit[0])] = 0;
+        Battle.Cursor.MoveTo(unit[0]);
+        Placement.SetDownUnit(Battle, unit, Battle.Cursor.At.X, Battle.Cursor.At.Y);
+        cells.Refresh();
+        foreach (var m in unit.All.Where(m => m.Alive))
+        {
+            cells.Put(m);
+            m.Set(MemberState.Shown);
+        }
     }
 
     // --- values
