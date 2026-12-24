@@ -74,7 +74,7 @@ public partial class EpilogueScreen(GameTables tables, SaveData save, int ending
     const float FaceColumn = 8, FaceFoot = 16;
 
     readonly Texts _texts = new(tables, TextsOf);
-    readonly FightScreen _scene = new(tables, new Figures(tables), new Texts(tables, TextsOf)) { CutOff = OrderWindows.RowsAbove * Letters.Dots };
+    readonly FightScreen _scene = new(tables, new Figures(tables), new Texts(tables, TextsOf));
     readonly LivingFace _face = new() { Visible = false };
     readonly Label _told = Skin.Label("", null, OrderWindows.LargeText);
     readonly ColorRect _dark = new() { Color = Colors.Black, MouseFilter = MouseFilterEnum.Ignore };
@@ -136,23 +136,25 @@ public partial class EpilogueScreen(GameTables tables, SaveData save, int ending
     /// <summary>0x060437D4.</summary>
     void Record(Sheet s, int id)
     {
+        // the original's columns begin and end at the frame; the PC version leaves a tile, as in its other windows
+        const int Left = 2, Right = 15;
         const int A = 1, T = 2, D = 3, F = 4, M = 5, P = 6, V = 7, L = 10;
         var hero = save.Hero(id);
-        s.Write(_texts.Name(id), 1, 1);
-        s.Write(_texts.Class(hero.Class), 1, 3);
+        s.Write(_texts.Name(id), Left, 1);
+        s.Write(_texts.Class(hero.Class), Left, 3);
         foreach (var (column, row, first, second, ink, value) in new[]
         {
-            (1, 5, A, T, Letters.Ink.Yellow, hero.At), (8, 5, L, V, Letters.Ink.Green, hero.Level),
-            (1, 6, D, F, Letters.Ink.Yellow, hero.Df), (8, 6, M, P, Letters.Ink.Green, hero.MaxMp),
+            (Left, 5.2f, A, T, Letters.Ink.Yellow, hero.At), (Left + 7, 5.2f, L, V, Letters.Ink.Green, hero.Level),
+            (Left, 6.2f, D, F, Letters.Ink.Yellow, hero.Df), (Left + 7, 6.2f, M, P, Letters.Ink.Green, hero.MaxMp),
         })
         {
             s.Signs(column, row, ink, first, second);
             s.Number(value, column + 4, row);
         }
-        s.Write(_texts.System(Kills), 3, 8);
-        s.Write(_texts.System(Defeats), 3, 10);
-        s.Number(hero.Kills, 16, 9);
-        s.Number(hero.Defeats, 16, 11);
+        s.Write(_texts.System(Kills), Left + 1, 8);
+        s.Write(_texts.System(Defeats), Left + 1, 10);
+        s.Number(hero.Kills, Right, 9);
+        s.Number(hero.Defeats, Right, 11);
     }
 
     async Task Tell(string page)
