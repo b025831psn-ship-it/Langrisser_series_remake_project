@@ -77,7 +77,7 @@ public static class Movement
     static Steps Free(Battle battle, Member m, Steps steps)
     {
         foreach (var c in steps.Cells.ToList())
-            if (battle.At(c) is { } other && other != m)
+            if (c != Combat.Of(m) && battle.Cells.Taken(c))
                 steps[c] = 0;
         return steps;
     }
@@ -89,6 +89,8 @@ public static class Movement
     internal static Steps Spread(Battle battle, Member m, int points, bool ghost = false, (Cell Cell, int Distance)? goal = null,
         HashSet<Cell>? hostile = null)
     {
+        if (hostile == null)            // a walk of a script takes the tables as they are
+            battle.Cells.Follow();
         var steps = new Steps(battle.Ground.Width, battle.Ground.Height);
         int type = battle.TroopType(m);
         bool everybodyIsAFriend = ghost || Ai.Leader(battle, m.Unit) != null;
@@ -119,13 +121,9 @@ public static class Movement
 
     static HashSet<Cell> Blocked(Battle battle, Unit mover)
     {
-        var cells = new HashSet<Cell>();
-        foreach (var u in battle.Units)
-            if (u.OnMap && !Ai.TreatedAsFriend(battle, u, mover.Side))
-                foreach (var other in u.All)
-                    if (other.Alive)
-                        cells.Add(Combat.Of(other));
-        return cells;
+        var ground = battle.Ground;
+        return Enumerable.Range(0, Math.Min(Occupancy.Size, ground.Width * ground.Height))
+            .Select(i => new Cell(i % ground.Width, i / ground.Width)).Where(c => battle.Cells.Stops(c, mover.Side)).ToHashSet();
     }
 
     /// <summary>

@@ -32,7 +32,38 @@ sealed class GameRecord
     static string State(Battle b) =>
         $"{Convert.ToHexString([.. b.Units.SelectMany(u => u.Bytes)])} {Convert.ToHexString(b.Save.Bytes)} {b.Rng.Value:X4}";
 
-    void WriteState() => Lines.Add("state " + State(_battle));
+    /// <summary>LANG_GROUND=1 writes down the map as well, here and in check_game.py: "ground" and a sum over tiles and terrain.</summary>
+    static readonly bool WithGround = Environment.GetEnvironmentVariable("LANG_GROUND") != null;
+
+    static string Odds(FightSide side) => $"{side.Hit} {side.Base} {(side.CanStrike ? 1 : 0)}";
+
+    void WriteState()
+    {
+        if (WithGround)
+        {
+            var g = _battle.Ground;
+            Lines.Add($"ground {g.Width} {g.Height} {Enumerable.Range(0, g.Width * g.Height).Aggregate(0L, (sum, i) => (sum * 31 + g.Tile[i] * 256 + g.Terrain[i]) % 1000003)}");
+            var t = _battle.Cells;
+            t.Follow();
+            Lines.Add($"cells {string.Join(' ', Enumerable.Range(0, g.Width * g.Height).Where(i => t.Owner[i] != 255 || t.Side[i] != 0).Select(i => $"{i % g.Width},{i / g.Width}:{t.Owner[i]}.{t.Slot[i]}.{t.Side[i]}"))}");
+        }
+        Lines.Add("state " + State(_battle));
+    }
+
+    /// <summary>The marks of the command range and of the last way, which the computer looks at.</summary>
+    void WriteMarks(Unit u)
+    {
+        if (!WithMarks)
+            return;
+        var g = _battle.Ground;
+        var all = Enumerable.Range(0, g.Width * g.Height).Select(i => new Cell(i % g.Width, i / g.Width)).ToList();
+        Lines.Add($"marks {Array.IndexOf(_battle.Units, u)} cursor {_battle.Cursor.At.X},{_battle.Cursor.At.Y}");
+        _battle.Cells.Follow();
+        Lines.Add($"sides {string.Join(' ', all.Where(c => _battle.Cells.Side[_battle.Cells.Index(c.X, c.Y)] != 0 || _battle.Cells.Owner[_battle.Cells.Index(c.X, c.Y)] != 255).Select(c => $"{c.X},{c.Y}:{_battle.Cells.Owner[_battle.Cells.Index(c.X, c.Y)]}.{_battle.Cells.Slot[_battle.Cells.Index(c.X, c.Y)]}.{_battle.Cells.Side[_battle.Cells.Index(c.X, c.Y)]}"))}".TrimEnd());
+        Lines.Add($"range {string.Join(' ', all.Where(_battle.Cursor.Range.Contains).Select(c => $"{c.X},{c.Y}"))}".TrimEnd());
+        Lines.Add($"ways {string.Join(' ', all.Where(_battle.Cells.WayMarks.Contains).Select(c => $"{c.X},{c.Y}"))}".TrimEnd());
+    }
+    static readonly bool WithMarks = Environment.GetEnvironmentVariable("LANG_MARKS") != null;
 
     // ------------------------------------------------------------ playing
 
@@ -287,18 +318,26 @@ sealed class GameRecord
             case Walk w:
                 Walked(w.Member, w.From, w.Way);
                 break;
+            case LookAt l when l.Unit.Side != 1:        // a unit of the computer begins
+                WriteMarks(l.Unit);
+                break;
             case Marched w:
                 Walked(w.Member, w.From, w.Way);
                 break;
             case FightScene f:
                 Lines.Add($"fight {Name(f.Attacker)} {Name(f.Defender)} hp {f.Attacker.Hp} {f.Defender.Hp} rng {_battle.Rng.Value:X4}");
+                if (WithGround)
+                    Lines.Add($"odds {Odds(f.Fight.Attacker.Side)} {Odds(f.Fight.Defender.Side)}");
                 break;
             case FightResultShown f:
                 Lines.Add($"result hp {f.Attacker.Hp} {f.Defender.Hp} rng {_battle.Rng.Value:X4}");
                 break;
             case EventFight f:
                 Lines.Add($"fight {Name(f.Attacker)} {Name(f.Defender)} hp {f.Attacker.Hp} {f.Defender.Hp} rng {_battle.Rng.Value:X4}");
-                var result = Combat.Begin(_battle, f.Attacker, f.Defender, animation: true).Play();
+                var fight = Combat.Begin(_battle, f.Attacker, f.Defender, animation: true);
+                if (WithGround)
+                    Lines.Add($"odds {Odds(fight.Attacker.Side)} {Odds(fight.Defender.Side)}");
+                var result = fight.Play();
                 f.HpAfter = (Math.Max(0, f.Attacker.Hp - result.AttackerLost), Math.Max(0, f.Defender.Hp - result.DefenderLost));
                 Lines.Add($"result hp {f.HpAfter.Attacker} {f.HpAfter.Defender} rng {_battle.Rng.Value:X4}");
                 break;

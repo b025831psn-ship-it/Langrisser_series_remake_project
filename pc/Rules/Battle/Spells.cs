@@ -230,7 +230,7 @@ public static partial class Spells
     {
         var targets = Reached(battle, spell, caster, at);
         var broken = BreakGround(battle, spell, caster, at);
-        battle.Cells.UnmarkEscorted();
+        battle.Cells.Renew();
         int exp = 0, kills = 0;
         var hits = new List<SpellHit>();
         foreach (var m in targets)
@@ -238,13 +238,20 @@ public static partial class Spells
             int before = m.Hp;
             var states = (m.State, m.Unit.Status, m.Unit.Side);
             int worth = Apply(battle, spell, caster, m, out bool fell);
+            if (spell == TurnUndead && fell)
+                battle.Cells.Leave(m);                      // 0x060185CC writes the same mark as a teleport
             exp = fell ? Math.Min(255, exp + worth) : exp + worth & 255;
             kills += fell ? 1 : 0;
             hits.Add(new SpellHit(m, before, m.Hp, before != m.Hp || states != (m.State, m.Unit.Status, m.Unit.Side)));
         }
         if (spell == TurnUndead && !byPlayer)
+        {
             foreach (var m in battle.Units.SelectMany(u => u.All).Where(m => m.Hp == 0))
                 m.Set(MemberState.Fallen);
+            battle.Cells.Rebuild();
+            battle.Cursor.ClearRange();
+        }
+        battle.Cells.Renew();
         Pay(caster, battle.Tables.Spell(spell).Mp);
         caster.Set(MemberState.Acted);
         if (byPlayer || battle.Fixes[Fixes.FriendSpellReward] && (caster.Unit.HomeSide & 1) != 0)

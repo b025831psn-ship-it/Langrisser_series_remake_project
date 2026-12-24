@@ -11,18 +11,20 @@ public static class Turns
     public static List<Member> Start(Battle battle, int sides)
     {
         var healed = new List<Member>();
+        battle.Cells.Follow();
         foreach (var u in battle.Units)
         {
             if (!u.OnMap || (u.HomeSide & sides) == 0)
                 continue;
-            foreach (var m in u.All.Skip(1))
-                if (m.Alive && Combat.Of(m).Distance(Combat.Of(u[0])) == 1 && m.Hp != FullHp)
+            foreach (var cell in new[] { (-1, 0), (1, 0), (0, -1), (0, 1) })
+                if (battle.Cells.Found(new Cell(u[0].X + cell.Item1, u[0].Y + cell.Item2)) is { } m && m.Unit == u && m.Hp != FullHp)
                 {
                     Heal(m);
                     healed.Add(m);
                 }
             WearOff(battle, u);
         }
+        battle.Cells.Renew();
         return healed;
     }
 

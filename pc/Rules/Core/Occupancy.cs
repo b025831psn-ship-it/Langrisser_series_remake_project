@@ -26,6 +26,12 @@ public sealed class Occupancy
     /// <summary>Cells the computer marked in its last search (bit 0x20 of the same table); see <see cref="Ai"/>.</summary>
     internal HashSet<Cell> WayMarks { get; set; } = [];
 
+    /// <summary>
+    /// Cells somebody was teleported away from. The original writes F0 there, and nothing takes the bit 0x10 away again until
+    /// somebody appears on the cell. The computer's choice of a cell notices it; see <see cref="Ai"/>.
+    /// </summary>
+    internal HashSet<Cell> LeftMarks { get; } = [];
+
     readonly Battle _battle;
     readonly int[] _knownCell = new int[Battle.UnitCount * Unit.Members];
     readonly int[] _knownSide = new int[Battle.UnitCount];
@@ -47,6 +53,21 @@ public sealed class Occupancy
     public bool IsAt(Member m, int cell) => Owner[cell] == IndexOf(m.Unit) && Slot[cell] == m.Index;
     int IndexOf(Unit u) => Array.IndexOf(_battle.Units, u);
 
+    /// <summary>
+    /// Is the cell taken for whoever moves or thinks? The original asks the tables, so a mark a script left behind stands in
+    /// the way like a figure; <see cref="Fixes.LostWalkers"/> asks the units instead. Call <see cref="Follow"/> first.
+    /// </summary>
+    internal bool Taken(Cell c) => _battle.Fixes[Fixes.LostWalkers] ? _battle.At(c) != null : Side[Index(c.X, c.Y)] != 0;
+
+    /// <summary>Does the cell stop somebody of this side? The mark 15 stops nobody.</summary>
+    internal bool Stops(Cell c, int side) => _battle.Fixes[Fixes.LostWalkers]
+        ? _battle.At(c) is { } m && !Ai.TreatedAsFriend(_battle, m.Unit, side)
+        : Side[Index(c.X, c.Y)] is var s && s != 0 && (s & side) == 0;
+
+    /// <summary>Whom the computer finds on the cell. See <see cref="Taken"/>.</summary>
+    internal Member? Found(Cell c) => _battle.Fixes[Fixes.LostWalkers] ? _battle.At(c)
+        : Index(c.X, c.Y) is var i && Owner[i] < _battle.Units.Length ? _battle.Units[Owner[i]][Slot[i]] : null;
+
     /// <summary>Empties the three tables (command 39).</summary>
     public void Clear()
     {
@@ -54,9 +75,34 @@ public sealed class Occupancy
         Array.Fill(Slot, Nobody, 0, Size);
         Array.Clear(Side, 0, Size);
         WayMarks.Clear();
+        LeftMarks.Clear();
     }
 
     public void Empty(int cell) => (Owner[cell], Slot[cell], Side[cell]) = (Nobody, Nobody, 0);
+
+    /// <summary>
+    /// 0x0604448C: a teleport takes the unit out of the tables. The original writes F0 as the mark, so the computer takes the
+    /// cells for ones of its way.
+    /// </summary>
+    internal void Vanish(Unit unit, int members = Unit.Members)
+    {
+        foreach (var m in unit.All.Take(members).Where(m => m.Alive))
+        {
+            int at = Index(m);
+            if (Owner[at] >= Battle.UnitCount)
+                continue;
+            _battle.Units[Owner[at]][Slot[at]].Set(MemberState.Shown, false);
+            Leave(m);
+        }
+    }
+
+    /// <summary>The cell of a figure becomes empty and gets the mark F0.</summary>
+    internal void Leave(Member m)
+    {
+        Empty(Index(m));
+        WayMarks.Add(new Cell(m.X, m.Y));
+        LeftMarks.Add(new Cell(m.X, m.Y));
+    }
 
     public void Put(Member m) => Put(m, IndexOf(m.Unit));
     void Put(Member m, int unit)
@@ -146,6 +192,19 @@ public sealed class Occupancy
         Follow();
         RefreshSides();
     }
+
+    /// <summary>
+    /// The original writes both tables anew when a side begins (end of 0x06022C24) and around every spell: whoever was
+    /// overwritten by somebody passing in an event is entered again, and the mark 15 of a walk gives way to the side.
+    /// </summary>
+    internal void Renew()
+    {
+        Follow();
+        Refresh();
+    }
+
+    /// <summary>0x06020918: the sides alone, when the player begins to move somebody.</summary>
+    internal void RenewSides() => UnmarkEscorted();
 
     /// <summary>The present places count as entered in the tables.</summary>
     public void Remember()

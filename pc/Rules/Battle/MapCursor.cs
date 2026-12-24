@@ -43,6 +43,8 @@ public sealed class MapCursor(Battle battle)
         _range.Clear();
         _range.UnionWith(c._range);
         battle.Cells.WayMarks = [.. other.Cells.WayMarks];
+        battle.Cells.LeftMarks.Clear();
+        battle.Cells.LeftMarks.UnionWith(other.Cells.LeftMarks);
     }
 
     int Owner()
@@ -120,6 +122,9 @@ public sealed class MapCursor(Battle battle)
     /// <summary>The player chooses a unit, or (null) opens the menu of the map.</summary>
     internal void Choose(Unit? unit) => _chosen = unit != null ? Array.IndexOf(battle.Units, unit) : _focus;
 
+    /// <summary>0x06017A1C, when a commander falls, until the next range is shown.</summary>
+    internal void ClearRange() => _range.Clear();
+
     internal void ShowRange(Unit u) => ShowRange(Array.IndexOf(battle.Units, u));
     /// <summary>0x060381D0, after a fight.</summary>
     internal void ShowRangeHere() => ShowRange(Owner());
@@ -160,10 +165,7 @@ public sealed class MapCursor(Battle battle)
                 MoveTo(e.Target);
                 HideAnew();
                 break;
-            case Teleport t:
-                MoveInside(t.Kind == TeleportKind.Appear ? t.Target : t.Caster);
-                HideAnew();
-                break;
+            case Teleport: HideAnew(); break;       // the command has moved it
             case CursorFollow f: _follows = f.Follows; break;
             case Fade f: _dark = f.ToBlack; break;
             case WhiteScreen { On: true } or EventFight or StoryWindow or ItemGained or ClearBanner or GameOver or AskDiscard: Hide(); break;
@@ -191,7 +193,7 @@ public sealed class MapCursor(Battle battle)
         At = at;
     }
 
-    void MoveInside(Unit u)
+    internal void MoveInside(Unit u)
     {
         if (Movement.Playable(battle, Combat.Of(u[0])))
             MoveTo(u[0]);
