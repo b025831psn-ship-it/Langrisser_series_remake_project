@@ -58,7 +58,7 @@ public partial class Overlay(MapScene scene, Func<IMapView> view) : Control
         const double life = .6;
         const int stars = 3, longest = 6;
         (int X, int Y)[] places = [(12, 8), (6, 16), (18, 17)];
-        float glow = .28f + .16f * (float)Math.Sin(_time * Math.PI);
+        float glow = .45f + .2f * (float)Math.Sin(_time * Math.PI);
         DrawRect(map.BoxOf(cell), new Color(1, .85f, .2f, glow));
         float dot = Math.Max(1, MathF.Round(map.DotSize));
         var corner = (map.PointOf(new Vector2(cell.X, cell.Y)) - new Vector2(12, 24) * dot).Round();

@@ -219,10 +219,10 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
     async Task ChangeAids()
     {
         const int value = 21;
-        const float step = 2.6f;
+        const float step = 2.4f;
         string[] names = ["전투 결과 예측", "적 공격 범위 (T)", "탐색 마법", "진행 속도"];
         static string Switched(bool on) => on ? "켬" : "끔";
-        var box = Open(6, 4, 28, 12, s =>
+        var box = Open(6, 3, 28, 11, s =>
         {
             var now = Settings.Now;
             string[] values = [Switched(now.Foresees), Switched(now.ShowsThreat), Switched(now.Searches), $"{now.Speed}배"];
