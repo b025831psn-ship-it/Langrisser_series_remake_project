@@ -14,7 +14,7 @@ import lgdata as lg
 VR=(ctypes.c_uint8*(1<<24)).in_dll(L,'VR');ROM=(ctypes.c_uint8*(1<<19)).in_dll(L,'ROM');AT=(ctypes.c_uint8*(1<<20)).in_dll(L,'at')
 HB,LB=open(RAM+'/hi.bin','rb').read(),open(RAM+'/lo.bin','rb').read()
 REG=(U*16).in_dll(L,'R');NAMES=('PC','PR','GBR','MACH','MACL','T','S','Q','M');REST=[g(n) for n in NAMES];END=0x0FFFFFF0
-HELD=0x0602BBFC;TELEPORT,PLACE_MENU=20,0x06022488;DEBUG='LANG_DEBUG' in os.environ
+HELD=0x0602BBFC;TELEPORT,PLACE_MENU,CLEAR_CELL=20,0x06022488,0x0604448C;DEBUG='LANG_DEBUG' in os.environ
 HIDE_CURSOR,SHOW_CURSOR=0x0602070C,0x06020760
 UNITS,SAVE,SAVE_SIZE,EVENTS,TEXT=0x0609CDB0,0x0609C960,0x42C,0xE7F000,0x20299000
 SCENARIO,RNG,TURN,PHASE,RESULT,NEXT,START_MODE=0x0609C960,0x06081158,0x0609C968,0x0609FC4C,0x0609FBB4,0x0609EFE4,0x0609EFE0
@@ -24,7 +24,7 @@ WAIT,CREATE,FINISH_TASK,FIGHT,FIGHT_DONE,GO_HOME,AI_TASK=0x0601E874,0x0601E728,0
 SAY,ASK,MOVE_CURSOR,WALK,LEVEL,ITEM,MENU,PAGED,HEAL,SPELL_SCENE,CURSOR_UPDATE=0x0603CFD0,0x0603CFB0,0x0601D90C,0x0601A3A4,0x06042150,0x06027FF4,0x0603EB94,0x0603EE80,0x06022914,0x06046CB0,0x06017928
 TURN_BANNER,ENEMY_BANNER,CLASS=0x0603C864,0x0603C9A8,0x06042C64
 THREE,DISCARD,DISCARD_LIST,SORT_BAG,LIST_SOURCE,LIST_COUNT=0x0603CFF0,0x0603FC08,0x0603FB6C,0x0603F568,0x060A7090,0x060A708C
-VANISH,JUMP,APPEAR=0x1B,0x1C,0x1D;TELEPORT_FINISH,CLEAR_CELL,SHOW_MEMBER=0x06027DEC,0x0604448C,0x060481C8
+VANISH,JUMP,APPEAR=0x1B,0x1C,0x1D;TELEPORT_FINISH,SHOW_MEMBER=0x06027DEC,0x060481C8
 MOVING,OCCUPANT,MAP_WIDTH=0x060A715C,0x06097150,0x06094310
 OPS=sorted({struct.unpack_from('>I',HB,0x7370C+4*i)[0] for i in range(87)})
 # drawing, sound, disc: never run
@@ -96,7 +96,7 @@ class Game:
         """the main task waits at `at`: decide by the place in the program what the player does"""
         if at==0x06020466:                                              # nothing chosen yet
             s.say('state',s.state())
-            if not s.orders:raise RuntimeError('no more orders')
+            if not s.orders:s.lines.pop();raise Finished                 # the player of the record stopped here (turn 40)
             s.debug();s.order=s.orders.pop(0);s.say('>',*s.order);s.chosen=False
             if s.order[0]=='end':wr(PAD,b'\x08\0');return
             u=UNITS+104*int(s.order[0])+8*int(s.order[1]);s.press(0x200,r8(u+4),r8(u+5))
