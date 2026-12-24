@@ -10,6 +10,8 @@ namespace Langrisser.Rules.Tests;
 sealed class GameRecord
 {
     const int MostTurns = 40;
+    /// <summary>In games from this seed on the player's side can hardly lose, so that the late events are seen as well.</summary>
+    const int Unbeaten = 1000;
 
     readonly Battle _battle;
     readonly ScenarioEvents _events;
@@ -58,10 +60,16 @@ sealed class GameRecord
             ScenarioStart.Deploy(battle, battle.Units[i], cells[i]);
         }
         // without this nobody would ever see how the scenario is won; the original gets the same units
-        int gift = (seed % 4) switch { 0 => 0, 1 => 12, 2 => 25, _ => 45 };
+        int gift = seed >= Unbeaten ? 99 : (seed % 4) switch { 0 => 0, 1 => 12, 2 => 25, _ => 45 };
         foreach (var u in battle.Units.Where(u => u[0].Exists && (u.Side == 1 || seed % 8 == 7 && u.Side == 3)))
             (u.At, u.Df) = (Math.Min(99, u.At + gift), Math.Min(99, u.Df + gift));
         MakeRareThingsLikely(battle, seed, random);
+        if (seed >= Unbeaten)
+            foreach (var u in battle.Units)
+                if (u.Side == 1)
+                    (u.At, u.Df, u.Resistance) = (99, 99, 100);
+                else
+                    (u.At, u.Df) = (0, seed % 2 == 0 ? 0 : u.Df);
         var game = new GameRecord(battle, random.Next);
         game.Lines.AddRange([before, created, "start " + State(battle)]);
         var plan = new GamePlan(game, random);
