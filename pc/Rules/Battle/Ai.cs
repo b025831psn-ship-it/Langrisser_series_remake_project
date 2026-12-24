@@ -61,6 +61,9 @@ public sealed partial class Ai
     /// </summary>
     public static IEnumerable<Order> Act(Battle battle, Unit leader, bool troopsOnly = false, bool showsCommandRange = true)
     {
+        // only in the leftovers from 93 on: somebody who stands nowhere; the original reads outside its tables
+        if (!battle.Ground.Inside(Of(leader[0])))
+            yield break;
         MarkEscorted(battle);
         foreach (var order in WholeTurn(battle, leader, troopsOnly, showsCommandRange))
             yield return order;

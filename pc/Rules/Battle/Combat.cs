@@ -128,7 +128,9 @@ public static class Combat
         }
         return new(Of(own), Of(other));
 
-        static Foreseen Of(List<int> left) => new((int)Math.Round(left.Average()), left.Count(hp => hp == 0) * 100 / left.Count);
+        // whoever may survive is not shown with nothing left
+        static Foreseen Of(List<int> left) =>
+            new(Math.Max((int)Math.Round(left.Average()), left.Any(hp => hp > 0) ? 1 : 0), left.Count(hp => hp == 0) * 100 / left.Count);
     }
 
     /// <summary>
