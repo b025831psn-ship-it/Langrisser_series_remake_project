@@ -285,6 +285,7 @@ public partial class StageView : Node3D, IMapView
             ["edge"] = Surface("ground", new Color(.26f, .29f, .34f)),       // the dim land around the map
             ["cut"] = Surface("cut"),
             ["mountain"] = Surface("cut"),
+            ["crag"] = Surface("cut"),              // rock that also reaches below the ground
             ["rock"] = Surface("tree"),
             ["around"] = Surface("cut", new Color(.26f, .29f, .34f)),        // cliffs of the dim land
         };
@@ -307,7 +308,8 @@ public partial class StageView : Node3D, IMapView
                 AddTrees(p, u);
                 continue;
             }
-            if (part.Name is "cut" or "rock" or "around")
+            var quads = part.Value.GetProperty("i").GetArrayLength() / 6 * 4 == p.Length / 3;     // cliffs and boulders are curved shapes whose parts share their corners
+            if (quads && part.Name is ("cut" or "rock" or "around"))
                 KeepInside(u, pictureSizes[part.Name]);
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
