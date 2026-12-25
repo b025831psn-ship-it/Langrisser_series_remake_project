@@ -71,6 +71,7 @@ public partial class SaturnView : Node2D, IMapView
     }
 
     public float DotSize => _scale;
+    public float Row => Dots * _scale;
     public Vector2 PointOf(Vector2 cell) => Position + (cell + new Vector2(.5f, 1)) * Dots * _scale;
 
     public void Paint(int step)

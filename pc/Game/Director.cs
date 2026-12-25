@@ -398,8 +398,7 @@ public partial class Director(Theatre stage) : Node
         _glides++;
         var view = stage.View();
         var from = view.Center;
-        float row = (view.PointOf(from) - view.PointOf(from - new Vector2(0, 2))).Y / 2;
-        var goal = new Vector2(to.X + .5f, to.Y + .5f + up / row);
+        var goal = new Vector2(to.X + .5f, to.Y + .5f + up / view.Row);
         var off = goal - from;
         bool near = Math.Abs(off.X) <= comfort.X && Math.Abs(off.Y) <= comfort.Y && (up > 0 || Seen(to) && view.Inside(from, false).DistanceTo(from) < .01f);      // after a talk at the edge it comes back
         return (from, near ? from : view.Inside(goal, beyond: up > 0));

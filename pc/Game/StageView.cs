@@ -624,7 +624,7 @@ public partial class StageView : Node3D, IMapView
         (_yaw, _upright) = (Mathf.DegToRad(s.Yaw), Mathf.Cos(Mathf.DegToRad(Pitch)) / Mathf.Max(Mathf.Cos(Mathf.DegToRad(s.Pitch)), .6f));
     }
 
-    Shot Usual => new(new Vector3(_center.X, 0, (_center.Y + StatusBar.Height / 2f * CellsPerPixel) * Stretch), Pitch, 0, _distance, UsualFov);
+    Shot Usual => new(Target, Pitch, 0, _distance, UsualFov);
     Vector3 BodyOf(Vector2 cell) => Feet(cell) + new Vector3(0, .5f, 0);
 
     /// <summary>
@@ -782,9 +782,36 @@ public partial class StageView : Node3D, IMapView
         _center = middle;
         _wentBeyond = middle != Inside(middle, false);
         float a = Mathf.DegToRad(Pitch);
-        // the status bar covers the lower part: the middle of what is left lies higher
-        var target = new Vector3(_center.X, 0, (_center.Y + StatusBar.Height / 2f * CellsPerPixel) * Stretch);
+        var target = Target;
         _camera.LookAtFromPosition(target + new Vector3(0, Mathf.Sin(a), Mathf.Cos(a)) * _distance, target);
+    }
+
+    /// <summary>The status bar covers the lower part: the middle of what is left lies higher. Above the floors of a high castle the
+    /// camera rises, else figures up there would be twice as large and leave the window.</summary>
+    Vector3 Target => new Vector3(_center.X, FloorHeight, _center.Y + FloorHeight + StatusBar.Height / 2f * CellsPerPixel) * new Vector3(1, Stretch, Stretch);
+
+    /// <summary>How high the floor is around the middle of the view, in cells; what is no higher than usual counts as the ground.</summary>
+    float FloorHeight
+    {
+        get
+        {
+            const int around = 3;
+            float sum = 0;
+            for (int y = -around; y <= around; y++)
+                for (int x = -around; x <= around; x++)
+                    sum += _info.HeightAt(_center + new Vector2(x - .5f, y - .5f));
+            sum /= (2 * around + 1) * (2 * around + 1);
+            return sum * Mathf.SmoothStep(1.5f, 4.5f, sum);
+        }
+    }
+
+    public float Row
+    {
+        get
+        {
+            Vector2 At(float y) => _camera.UnprojectPosition(new Vector3(_center.X, FloorHeight, y + FloorHeight) * new Vector3(1, Stretch, Stretch));
+            return (At(_center.Y) - At(_center.Y - 2)).Y / 2;
+        }
     }
 
     public void Pan(Vector2 pixels)

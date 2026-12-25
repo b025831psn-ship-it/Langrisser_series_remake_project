@@ -182,6 +182,8 @@ public interface IMapView
     Rect2 BoxOf(Cell cell);
     /// <summary>Pixels of the window per original dot.</summary>
     float DotSize { get; }
+    /// <summary>Pixels of the window from one row of the map to the next, in the middle of the view.</summary>
+    float Row { get; }
 
     /// <summary>By how many pixels a cell sticks out of what the window shows of the map; the status bar covers the lowest part.</summary>
     Vector2 Beyond(Cell cell, Vector2 window)
