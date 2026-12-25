@@ -20,7 +20,7 @@ public sealed record PanelSide(Member Who, int Hp, string At, string Df, string 
 
 /// <summary>
 /// 0x06037FA8: the panel below fights and the scenes of spells. The groups stand in the original's columns; there is less
-/// height than on its screen, so its signs are a little smaller and the lines closer together.
+/// height than on its screen, so its signs are smaller. Bar, name and HP of a side share one middle (the user's choice, 2026-12-25).
 /// </summary>
 public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
 {
@@ -43,10 +43,10 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
     }
 
     const int StageHeight = 136, HpDigits = 0x06074418, HpSide = 3, Column = 40, Sign = 32;
-    const int NameSize = 48, GaugeTop = 42, NameTop = 69, HpTop = 110, MiddleTop = 136, ValuesTop = 204, ValueStep = 31;
-    const float MiddleGap = 40, FaceSize = 256, FaceEdge = 40, FaceTop = 37;
+    const int NameSize = 40, GaugeTop = 42, NameTop = 73, HpTop = 117, MiddleTop = 127, ValuesTop = 203, ValueStep = 34, SmallSign = 26;
+    const float FaceSize = 256, FaceEdge = 40, FaceTop = 37;
 
-    (PanelSide Side, int Gauge, int Name, int Hp, int Values)[] _sides = [];
+    (PanelSide Side, int Hp, int Values)[] _sides = [];
     int[] _hp = [], _exp = [];
     bool _magic;
     Texture2D? _cells, _signs, _letters;
@@ -75,28 +75,26 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
         _signs ??= Assets.Texture("screen/fight_signs.png");
         _letters ??= Assets.Texture("screen/fight_letters.png");
         _magic = spell != null;
-        int need = Needed(left);
-        _sides = [(left, 18 * Column - (need + 2) * Sign, 11, 13, 12)];
+        _sides = [(left, 13, 12)];
         if (right != null)
-            _sides = [.. _sides, (right, 22 * Column, 29, 24, 23)];
+            _sides = [.. _sides, (right, 24, 23)];
         (_hp, _exp) = ([.. _sides.Select(s => s.Side.Hp)], [.. _sides.Select(s => s.Side.Who.Unit.Exp)]);
         for (int i = 0; i < _sides.Length; i++)
         {
             var who = _sides[i].Side.Who;
             Skin.AddPortrait(this, TalkWindow.PictureOf(scenario, who.Unit.Face << 8 | who.Unit.SmallFace), new Rect2(i == 0 ? FaceEdge : Size.X - FaceEdge - FaceSize, FaceTop, FaceSize, FaceSize));
             const float width = 400;
-            float name = _sides[i].Name * Column;
-            string cls = texts.Class(who.Class);
-            // the two longest would meet in the middle
-            float outward = Math.Max(0, Skin.Font.GetStringSize(cls, fontSize: NameSize).X + MiddleGap / 2 - (Size.X / 2 - 11 * Column));
-            Write(cls, i == 0 ? name - outward : name - width + outward, NameTop, width, i == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right, NameSize);
+            Write(texts.Class(who.Class), Middle(_sides[i].Hp) - width / 2, NameTop, width, HorizontalAlignment.Center, NameSize);
         }
-        Write("지형", 18 * Column, ValuesTop + 2 * ValueStep, 4 * Column, HorizontalAlignment.Center, Sign, Skin.Yellow);
+        Write("지형", 18 * Column, ValuesTop + 2 * ValueStep, 4 * Column, HorizontalAlignment.Center, SmallSign, Skin.Yellow);
         if (_magic)
             Write("마법", 18 * Column, MiddleTop, 4 * Column, HorizontalAlignment.Center, OrderWindows.LargeText);
         if (spell is { } n && right == null)
             Write(texts.Spell(n), 22 * Column, MiddleTop, 17 * Column, HorizontalAlignment.Center, OrderWindows.LargeText);
     }
+
+    /// <summary>The middle of the HP that begin in this column.</summary>
+    static float Middle(int hp) => (hp + HpSide / 2f) * Column;
 
     /// <summary>0x06042E50: four lines that begin 48 dots from the left.</summary>
     public void Tell(Vector2 screen, string caption)
@@ -105,7 +103,7 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
         Empty(screen);
         float left = 48 * Dot, top = Edge * Dot, step = (Size.Y - 2 * top) / lines;
         foreach (var (text, i) in caption.Split('\n').Select((t, i) => (t, i)))
-            Write(text, left, top + i * step, Size.X - 2 * left, HorizontalAlignment.Left, NameSize);
+            Write(text, left, top + i * step, Size.X - 2 * left, HorizontalAlignment.Left, OrderWindows.LargeText);
     }
 
     /// <summary>0x06036A00: experience is the commander's, so the bar is as long as his class needs, whoever fights.</summary>
@@ -141,25 +139,25 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
             Traces.Picture(this, _signs!, new Rect2(0, 0, across, high), new Rect2(left, MiddleTop, 4 * Sign, 2 * Sign), "VS");
         }
         for (int row = 0; row < 2; row++)
-            DrawTextureRectRegion(_signs!, new Rect2(left, ValuesTop + row * ValueStep, 4 * Sign, Sign), new Rect2(0, high + row * Letters.Dots, across, Letters.Dots));
+            DrawTextureRectRegion(_signs!, new Rect2(20 * Column - 2 * SmallSign, ValuesTop + row * ValueStep, 4 * SmallSign, SmallSign), new Rect2(0, high + row * Letters.Dots, across, Letters.Dots));
         for (int i = 0; i < _sides.Length; i++)
         {
-            var (side, gauge, _, hp, values) = _sides[i];
-            StatusBar.DrawGauge(this, _cells!, side.Who.Unit, Needed(side), new Vector2(gauge, GaugeTop), Sign, _exp[i]);
-            float x = hp * Column + HpSide * (Column - Sign) / 2f;
+            var (side, hp, values) = _sides[i];
+            float middle = Middle(hp);
+            StatusBar.DrawGauge(this, _cells!, side.Who.Unit, Needed(side), new Vector2(middle - (Needed(side) + 2) * Sign / 2f, GaugeTop), Sign, _exp[i]);
             for (int k = 0; k < HpSide * HpSide; k++)
-                Put(tables.U8(HpDigits + HpSide * HpSide * Math.Clamp(_hp[i], 0, 10) + k), x + k % HpSide * Sign, HpTop + k / HpSide * Sign);
+                Put(tables.U8(HpDigits + HpSide * HpSide * Math.Clamp(_hp[i], 0, 10) + k), middle + (k % HpSide - HpSide / 2f) * SmallSign, HpTop + k / HpSide * SmallSign);
             foreach (var (text, row) in new[] { (side.At, 0), (side.Df, 1), (side.Cover, 2) })
                 for (int k = 0; k < text.Length; k++)
                     if (text[k] != ' ')
                         Put(text[k] switch { '+' => Letters.Plus, '-' => Letters.Minus, '%' => Letters.Percent, var c => Letters.Digits + c - '0' },
-                            values * Column + 3 * (Column - Sign) + k * Sign, ValuesTop + row * ValueStep);
+                            values * Column + 3 * (Column - SmallSign) + k * SmallSign, ValuesTop + row * ValueStep);
         }
 
         void Put(int tile, float x, float y)
         {
             const int inRow = 16;
-            Rect2 place = new(x, y, Sign, Sign), part = new(tile % inRow * Letters.Dots, tile / inRow * Letters.Dots, Letters.Dots, Letters.Dots);
+            Rect2 place = new(x, y, SmallSign, SmallSign), part = new(tile % inRow * Letters.Dots, tile / inRow * Letters.Dots, Letters.Dots, Letters.Dots);
             DrawTextureRectRegion(_letters!, place, part);
             Traces.Picture(this, _letters!, part, place, "#", Traces.Kind.Sign);
         }

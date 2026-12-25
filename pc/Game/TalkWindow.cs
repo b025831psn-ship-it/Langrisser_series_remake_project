@@ -7,9 +7,9 @@ namespace Langrisser.Game;
 /// <summary>The window in which people talk: portrait with moving eyes and mouth, name and text.</summary>
 public partial class TalkWindow : Control
 {
-    const int TextSize = OrderWindows.LargeText, FaceScale = 2, BoxHeight = 320, Below = StatusBar.Height + 4, Rim = 10,
+    const int TextSize = OrderWindows.LargeText, FaceScale = 2, BoxHeight = 330, Below = StatusBar.Height - 6, Rim = 10,
         /// <summary>The four lines share the window evenly, with as much room above the first as below the last.</summary>
-        LineStep = 68, FirstLine = 20;
+        LineStep = 68, FirstLine = 20, LinesUnderName = 3;
     /// <summary>So much of the screen's height lies behind the window.</summary>
     public const int Covered = BoxHeight + Below;
     /// <summary>In tiles, as in the original: 33 wide from column 4 on, the words two tiles from its edge.</summary>
@@ -67,7 +67,8 @@ public partial class TalkWindow : Control
     /// <summary>In the scenes after the last chapter the pages turn by themselves, buttons do nothing and no window is heard (0x0603CB64).</summary>
     public bool Unattended { get; init; }
     const double UnattendedRest = 76 * Pace.Picture;
-    bool FastText => Settings.Now.FastText && !Unattended;
+    /// <summary>The goddess speaks letter by letter whatever is set (0x0603CC90).</summary>
+    bool FastText => Settings.Now.FastText && !Unattended && !OfGoddess;
     /// <summary>At the fast text setting the lines come whole; so many are to be seen, and so long until the next.</summary>
     int _lines;
     double _lineWaits;
@@ -121,7 +122,10 @@ public partial class TalkWindow : Control
         rows.AddChild(_text);
         Align(centred: false);
         _inset.AddChild(rows);
-        _box.AddChild(_inset);
+        var room = new Control { MouseFilter = MouseFilterEnum.Ignore };     // the words never push the frame: it is as high for one line as for four
+        _box.AddChild(room);
+        room.AddChild(_inset);
+        _inset.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _next.Size = _next.CustomMinimumSize;
         Layer.AddChild(_next);
         Visible = false;
@@ -178,7 +182,7 @@ public partial class TalkWindow : Control
         _picture = PictureOf(scenario, who.Face);
         _box.AddThemeStyleboxOverride("panel", Skin.Window((WindowColour)who.Colour));
         _name.Text = name;
-        _name.Visible = name != "";
+        _name.Visible = name != "" && text.Count(c => c == '\n') < LinesUnderName;
         _text.Text = _whole = text;
         _text.VisibleCharacters = 0;
         _letters = _blinks = _lineWaits = 0;

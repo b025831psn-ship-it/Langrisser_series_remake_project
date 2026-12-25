@@ -65,6 +65,7 @@ public partial class Director(Theatre stage) : Node
     {
         foreach (var show in shows)
         {
+            HoldBack(show);
             if (IsStory(show) is { } story)
             {
                 if (story && !Scene.Story && Scene.ShowsRange && !Dark)
@@ -88,6 +89,28 @@ public partial class Director(Theatre stage) : Node
         (Scene.Story, Scene.CursorHidden) = (false, false);
         if (wasStory && !Dark && Scene.ShowsRange)
             await Pace.Pictures(this, ShowRange);
+    }
+
+    /// <summary>
+    /// The rules are already past what is to be shown now: until the view is there everybody is seen as before, not where he
+    /// will come to stand.
+    /// </summary>
+    void HoldBack(Show show)
+    {
+        switch (show)
+        {
+            case Walk { Way.Count: > 0 } w:
+                Scene.Poses[w.Member] = new Pose { Cell = new(w.From.X, w.From.Y) };
+                break;
+            case Appear a:
+                foreach (var m in a.Members)
+                    Scene.Poses[m] = new Pose { Hidden = true };
+                break;
+            case Vanish v:
+                foreach (var m in v.Unit.All.Where(m => m.X != 255 && m.Exists))
+                    Scene.Poses[m] = new Pose { StillThere = true };
+                break;
+        }
     }
 
     /// <summary>Whether this belongs to an event or to the battle itself; null for what comes in both.</summary>
@@ -353,9 +376,9 @@ public partial class Director(Theatre stage) : Node
         {
             if (voices != null && n < voices.Count)
                 Sounds.Voice(voices[n]);
-            // only the first page begins with the name
-            await stage.Talk.Page(Battle.Save.Scenario, who, n++ == 0 ? Texts.Name(who.Id) : "", page, voiced: Sounds.Speaking,
-                asks: asks && n == pages.Count);
+            // every page begins with the name (the user's wish, 2026-12-25); in the original only the first does
+            await stage.Talk.Page(Battle.Save.Scenario, who, Texts.Name(who.Id), page, voiced: Sounds.Speaking, asks: asks && n == pages.Count - 1);
+            n++;
             Sounds.Hush();
         }
         if (!asks)
@@ -623,8 +646,11 @@ public partial class Director(Theatre stage) : Node
         if (points.Count > 1 && points[0] == points[1])
             points.RemoveAt(0);
         if (points.Count < 2)
+        {
+            Scene.Poses.Remove(m);
             return;
-        var pose = Scene.Poses[m] = new Pose();
+        }
+        var pose = Scene.Poses[m] = new Pose { Cell = new(points[0].X, points[0].Y) };
         int steps = points.Count - 1;
         int strides = story ? StoryStrides : Strides;
         await Animate(steps * (story ? StoryCellTime : CellTime), t =>
