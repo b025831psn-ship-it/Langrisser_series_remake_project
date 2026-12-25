@@ -265,6 +265,7 @@ public partial class StageView : Node3D, IMapView
             ["edge"] = Surface("ground", new Color(.26f, .29f, .34f)),       // the dim land around the map
             ["cut"] = Surface("cut"),
             ["mountain"] = Surface("cut"),
+            ["crag"] = Surface("cut"),              // rock that also reaches below the ground
             ["rock"] = Surface("tree"),
             ["around"] = Surface("cut", new Color(.26f, .29f, .34f)),        // cliffs of the dim land
         };
