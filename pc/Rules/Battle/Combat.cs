@@ -90,7 +90,7 @@ public static class Combat
 
     /// <summary>Whether the attacked figure can answer from this distance.</summary>
     public static bool CanAnswer(Battle battle, Member attacked, int distance) =>
-        attacked.Class != Civilian && !attacked.Has(MemberState.Sleep) && (distance == 1 || distance <= Reach(battle, attacked));
+        attacked.Class != Civilian && !attacked.Has(MemberState.Sleep | MemberState.Petrified) && (distance == 1 || distance <= Reach(battle, attacked));
 
     /// <summary>
     /// The same as the computer sees it when it looks for a target. Original bug, put right by
@@ -150,7 +150,7 @@ public static class Combat
     public static HashSet<Cell> Threatened(Battle battle, IEnumerable<Unit> by)
     {
         HashSet<Cell> struck = [];
-        foreach (var m in by.Where(u => u.OnMap).SelectMany(u => u.All).Where(m => m.Alive && !m.Has(MemberState.Sleep) && m.Class != Civilian))
+        foreach (var m in by.Where(u => u.OnMap).SelectMany(u => u.All).Where(m => m.Alive && !m.Has(MemberState.Sleep | MemberState.Petrified) && m.Class != Civilian))
         {
             int reach = Reach(battle, m);
             foreach (var c in Movement.Range(battle, m).Cells.Append(Of(m)))
@@ -163,7 +163,7 @@ public static class Combat
     }
 
     static FightSide Side(Member m, Odds o) => new(m.Class, !m.IsCommander, m.Hp, o.Hit, o.Base, o.CanStrike,
-        o.CanStrike ? o.Strikes : 0, o.Expected, m.IsCommander ? m.Unit.Item1 : 0, m.Unit.Id);
+        o.CanStrike ? o.Strikes : 0, o.Expected, m.IsCommander ? m.Unit.Item1 : 0, m.Unit.Id, m.Has(MemberState.Petrified));
 
     /// <summary>Writes the HP after a fight into the units; experience and all else follow in <see cref="Aftermath"/>.</summary>
     public static void Finish(Member attacker, Member defender, FightResult result)
@@ -182,7 +182,7 @@ public static class Combat
         foreach (var u in battle.Units)
             if (u.OnMap && !u.AlliedWith(attacker.Unit) && Ai.Leader(battle, u) is null)
                 foreach (var m in u.All)
-                    if (m.Alive && Of(m).Distance(from) <= reach)
+                    if (m.Alive && !m.Has(MemberState.Petrified) && Of(m).Distance(from) <= reach)
                         yield return m;
     }
 

@@ -15,6 +15,21 @@ MAP_ID_TABLE = {1: 0x0607094C, 2: 0x060709B4}
 PALETTE_TABLE_2 = 0x06070E7C
 NAME_TABLE = {1: 0x06072622, 2: 0x06072F76}
 SCENARIOS = {1: 20, 2: 98}
+MOVE_COST = {1: 0x06070C98, 2: 0x0607120C}
+TERRAIN_DEFENCE = {1: 0x060729D0, 2: 0x060733E6}
+SPELLS = {1: 0x06070980, 2: 0x06070ED8}
+SPELL_COUNT = {1: 27, 2: 26}    # ordinary spells; the summons follow
+SPELL_LEVEL = {1: 0x06074638, 2: 0x06075378}
+SUMMONS = {1: 0x060709F0, 2: 0x06070F44}
+CLASS_CHANGE = {1: 0x0607455C, 2: 0x0607527C}
+HEROES = {1: 10, 2: 19}
+HERO_START = {1: 0x060713F4, 2: 0x06071C30}
+HERO_BONUS = {1: 0x06070A3C, 2: 0x06070F90}
+ITEM_EFFECT = {1: 0x06070A68, 2: 0x06070FDC}
+ITEM_PRICE = {1: 0x060744A8, 2: 0x06075034}
+ITEM_TROOPS = {1: 0x06074462, 2: 0x06074FEE}
+SHOP = {1: 0x06074408, 2: 0x06074E5C}
+AFFINITY = {1: 0x06072748, 2: 0x0607315E}
 
 
 class Game:
@@ -253,23 +268,25 @@ def placements(section):
 
 
 def terrain_tables(game):
-    """Move cost (-1 = impassable) and defence % of the 18 troop types on 29 terrains (Langrisser II)."""
-    cost = [struct.unpack(">29h", game.exe_bytes(0x0607120C + 58 * t, 58)) for t in range(18)]
-    defence = [tuple(game.exe_bytes(0x060733E6 + 29 * t, 29)) for t in range(18)]
+    """Move cost (-1 = impassable) and defence % of the 18 troop types on 29 terrains."""
+    cost = [struct.unpack(">29h", game.exe_bytes(MOVE_COST[game.n] + 58 * t, 58)) for t in range(18)]
+    defence = [tuple(game.exe_bytes(TERRAIN_DEFENCE[game.n] + 29 * t, 29)) for t in range(18)]
     return cost, defence
 
 
 def spells(game):
-    """(range, area or target kind, MP, on enemies, level) of the 26 spells and 6 summons (Langrisser II)."""
-    return [(*game.exe_bytes(0x06070ED8 + 4 * i, 4), game.exe_bytes(0x06075378 + i, 1)[0]) for i in range(32)]
+    """(range, area or target kind, MP, on enemies, level) of the 32 spells, the summons last."""
+    return [(*game.exe_bytes(SPELLS[game.n] + 4 * i, 4), game.exe_bytes(SPELL_LEVEL[game.n] + i, 1)[0]) for i in range(32)]
 
 
 def class_changes(game):
-    """{unit: [(class, choice 1, choice 2 or 0xFF)]} for units 1 to 19 (Langrisser II)."""
+    """{unit: [(class, choice 1, choice 2 or 0xFF)]} for the units of the player's side."""
     out = {}
-    for unit in range(1, 20):
-        p = struct.unpack(">I", game.exe_bytes(0x0607527C + 4 * unit, 4))[0]
+    for unit in range(1, HEROES[game.n] + 1):
+        p = struct.unpack(">I", game.exe_bytes(CLASS_CHANGE[game.n] + 4 * unit, 4))[0]
         out[unit] = []
+        if not EXE_BASE <= p < EXE_BASE + len(game.exe):    # ヴォルコフ of part I has none
+            continue
         while (r := game.exe_bytes(p, 3))[0] != 0xFF:
             out[unit].append(tuple(r))
             p += 3

@@ -198,7 +198,7 @@ public sealed partial class SpellShow
     static Cell CellOf(Member m) => new(m.X, m.Y);
     Cell From => CellOf(_caster);
 
-    int Sine(int degrees) => _t.U8(Sines + degrees);
+    int Sine(int degrees) => _t.U8(_t.At(Sines) + degrees);
     static int Turn(int degrees) => (degrees % 360 + 360) % 360;
 
     /// <summary>0x060440E0: the way from a point into a direction. 0 is right, 90 up; cut to whole dots.</summary>
@@ -222,7 +222,7 @@ public sealed partial class SpellShow
                 return x == 0 ? 90 : 0;
             int ratio = y * 100 / x;
             for (int i = 0; i < 90; i++)
-                if (ratio <= _t.S16(Tangents + 2 * i))
+                if (ratio <= _t.S16(_t.At(Tangents) + 2 * i))
                     return i + 1;
             return 90;
         }

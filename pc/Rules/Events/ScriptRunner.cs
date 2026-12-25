@@ -40,7 +40,23 @@ public sealed partial class ScenarioEvents
         }
     }
 
-    IEnumerable<Show> Execute(Command c) => c[0] switch
+    IEnumerable<Show> Execute(Command c) => Battle.IsFirst && ExecuteOfFirst(c) is { } show ? show : ExecuteOfBoth(c);
+
+    /// <summary>The commands that mean something else in Langrisser I; null for all others.</summary>
+    IEnumerable<Show>? ExecuteOfFirst(Command c) => c[0] switch
+    {
+        0x41 or 0x42 => [new Tint(Darker: c[0] == 0x42, c[1], c[2], c[3])],
+        0x44 => [],
+        0x47 => Petrify(c[1]),
+        0x48 => [new ShakeScreen()],
+        0x50 => HidePlayers(),
+        0x53 => [new GoddessScreen()],
+        0x56 => FreePetrified(),
+        0x57 => SendTroopsAway(c[1]),
+        _ => null,
+    };
+
+    IEnumerable<Show> ExecuteOfBoth(Command c) => c[0] switch
     {
         0x00 => MoveView(c),
         0x02 => Speak(c),
@@ -124,7 +140,7 @@ public sealed partial class ScenarioEvents
         0x52 => [new StoryWindow(c[1], Battle.Save.TotalTurns)],
         0x53 => CastAt(4, c[1], c.Cell(2)),
         0x54 => CastOnUnit(2, c[1], c[2]),
-        0x56 => HideFirstEight(),
+        0x56 => HidePlayers(),
         _ => [],                    // 01, 0F, 4D and 55 do nothing
     };
 
@@ -175,12 +191,22 @@ public sealed partial class ScenarioEvents
         foreach (var u in Battle.Units)
         {
             var (x, y) = SignedCell(u[0]);
-            if (u.Item1 != c[1] || !u.OnMap || (sbyte)u.HomeSide != c[2] || x < c[3] || x > c[5] || y < c[4] || y > c[6])
+            if (u.Item1 != c[1] || !u.OnMap && !Battle.IsFirst || (sbyte)u.HomeSide != c[2] || x < c[3] || x > c[5] || y < c[4] || y > c[6])
                 continue;
             State.Trigger = u;
+            if (Battle.IsFirst)
+                TakeAway(u, c[1]);
             return [];
         }
         return Jump(c.U16(7));
+    }
+
+    /// <summary>In Langrisser I he loses the thing. If it is not in the bag the original empties a 41st place, behind it.</summary>
+    void TakeAway(Unit u, int item)
+    {
+        u.Item1 = 0;
+        int place = Battle.Save.Bag.Find(item);
+        Battle.Save.Bag[place >= 0 ? place : Bag.Size] = (0, Bag.Nobody);       // the save has room for it, and nothing reads it
     }
 
     /// <summary>
@@ -223,14 +249,14 @@ public sealed partial class ScenarioEvents
     /// </summary>
     Speaker LookAtSpeaker(Command c)
     {
-        const int noUnits = 99, palePlayer = 0xA7, paleEnemy = 0xA8, paleFriend = 0xA9;
+        const int palePlayer = 0xA7, paleEnemy = 0xA8, paleFriend = 0xA9;
         int id = c[1] == TriggerUnit ? State.Trigger?.Id ?? 0 : c[1];
         int face = c[3];
         if (face == 0 && State.Trigger is { } t)
             face = t.Face << 8 | t.SmallFace;
         if (id == 0)
             face = 0;
-        var u = id != 0 && Battle.Save.Scenario < noUnits ? Battle.Find(id) : null;
+        var u = id != 0 && Battle.Save.Scenario < Battle.Edition.Questions ? Battle.Find(id) : null;
         var colour = u?.Side switch
         {
             1 => SpeakerColour.Player,

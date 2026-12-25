@@ -163,6 +163,7 @@ public sealed class MapCursor(Battle battle)
             case Appear a: MoveTo(a.Unit[0]); break;
             case Vanish v: MoveInside(v.Unit); break;
             case Walk w: MoveTo(w.To); break;
+            case Freed f: MoveTo(f.Member); break;
             case EventSpell e:
                 MoveInside(e.Caster);
                 MoveTo(e.Target);

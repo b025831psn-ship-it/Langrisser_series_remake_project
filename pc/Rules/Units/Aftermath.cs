@@ -76,7 +76,7 @@ public static class Aftermath
     /// </summary>
     public static void Bite(Battle battle, Unit hero, Unit lord)
     {
-        if (hero.Id != 1 && SaveData.IsHero(hero.Id))
+        if (hero.Id != 1 && battle.IsHero(hero.Id))
         {
             var h = battle.Save.Hero(hero.Id);
             ScenarioEnd.StoreValues(hero, h);
@@ -104,7 +104,7 @@ public static class Aftermath
     /// </summary>
     public static IEnumerable<Show> Loot(Battle battle)
     {
-        if (battle.Tables.Chapter(battle.Save.Scenario) == GameTables.LastChapter)
+        if (battle.Tables.IsLastChapter(battle.Save.Scenario))
             yield break;
         foreach (var u in battle.Units)
         {

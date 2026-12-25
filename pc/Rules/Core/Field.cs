@@ -8,7 +8,8 @@ public readonly record struct Cell(int X, int Y)
 /// <summary>The ground of a battle: metatile (picture) and terrain of every cell. Events and spells may change it.</summary>
 /// <param name="terrainOf">Terrain of each of the 256 pictures.</param>
 /// <param name="broken">What each picture becomes when a spell smashes it.</param>
-public sealed class Ground(int width, int height, byte[] tile, byte[] terrain, byte[]? terrainOf = null, byte[]? broken = null)
+/// <param name="unbreakable">This picture in `broken` means that nothing happens (only in Langrisser I).</param>
+public sealed class Ground(int width, int height, byte[] tile, byte[] terrain, byte[]? terrainOf = null, byte[]? broken = null, int unbreakable = -1)
 {
     public int Width { get; } = width;
     public int Height { get; } = height;
@@ -28,6 +29,8 @@ public sealed class Ground(int width, int height, byte[] tile, byte[] terrain, b
         if (broken == null || terrainOf == null)
             return;
         byte tile = broken[Tile[Index(c)]];
+        if (tile == unbreakable)
+            return;
         (Tile[Index(c)], Terrain[Index(c)]) = (tile, terrainOf[tile]);
     }
 }
@@ -46,6 +49,10 @@ public sealed class Battle(GameTables tables, SaveData save, Unit[] units, Groun
 {
     public const int UnitCount = 20;
     public GameTables Tables { get; } = tables;
+    public Edition Edition => Tables.Edition;
+    /// <summary>Langrisser I is played, where some rules differ.</summary>
+    internal bool IsFirst => Tables.IsFirst;
+    public bool IsHero(int id) => Tables.IsHero(id);
     public SaveData Save { get; } = save;
     public Unit[] Units { get; } = units;
     public Ground Ground { get; set; } = ground;

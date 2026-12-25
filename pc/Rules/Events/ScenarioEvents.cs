@@ -30,6 +30,12 @@ public sealed partial class ScenarioEvents
     {
         (Battle, Scenario) = (battle, scenario);
         _script = script ?? scenario.Events;
+        if (battle.IsFirst)
+        {
+            if (battle.Fixes[Fixes.UnderTheSpell])
+                _script = ScriptRepairs.UnderTheSpell(scenario.Number, _script);
+            return;                 // the other repairs are for scripts of Langrisser II
+        }
         if (battle.Fixes[Fixes.ImpossibleScenarios])
             _script = ScriptRepairs.Apply(scenario.Number, _script);
         if (battle.Fixes[Fixes.WrongFaces])
@@ -210,31 +216,41 @@ public sealed partial class ScenarioEvents
     }
 
     /// <summary>
-    /// Mode 255 means everybody EXCEPT this unit, any other this unit. After a fight the number EF also means any golem.
+    /// Mode 255 means everybody EXCEPT this unit, any other this unit. After a fight the number EF also means any golem (not in Langrisser I).
     /// </summary>
-    static bool IsMeant(int id, int mode, Member? who, bool golems = false)
+    bool IsMeant(int id, int mode, Member? who, bool golems = false)
     {
         if (id == Anybody)
             return true;
         if (who == null)
             return false;
-        return mode == Except ? who.Unit.Id != id : who.Unit.Id == id || golems && id == Golem && who.Class == GolemClass;
+        return mode == Except ? who.Unit.Id != id : who.Unit.Id == id || golems && !Battle.IsFirst && id == Golem && who.Class == GolemClass;
     }
 
     /// <summary>
     /// 0x06023B84: all are defeated. Whoever never came or left alive does not count as defeated. The unit that set off the
     /// event is the last one that has no HP but is still on the map, even if the condition as a whole is not met.
+    /// In scenario 13 of Langrisser I, where "Stone" is what the enemy lives by, the petrified count as well; with
+    /// <see cref="Fixes.HeroOfStone"/> only where several are asked for, not for one alone.
+    /// There is room for six of the eight commanders, so with it those who were not placed do not matter there.
     /// </summary>
     bool AllFallen(ReadOnlySpan<byte> ids)
     {
-        bool any = false;
+        const int stoneScenario = 13;
+        bool any = false, stones = Battle.IsFirst && Battle.Save.Scenario == stoneScenario;
+        bool several = stones && Battle.Fixes[Fixes.HeroOfStone] && ids.Length - ids.Count((byte)0) > 1;
+        stones &= several || !Battle.Fixes[Fixes.HeroOfStone];
         foreach (int id in ids)
         {
             if (id == 0)
                 continue;
             if (Battle.Find(id) is not { } u || (u.Status & UnitStatus.OffMap) != 0)
+            {
+                if (several && Battle.IsHero(id))
+                    continue;
                 return false;
-            if (!u[0].Has(MemberState.Fallen))
+            }
+            if (!u[0].Has(MemberState.Fallen) && !(stones && u[0].Has(MemberState.Petrified)))
             {
                 if (u[0].Hp != 0)
                     return false;

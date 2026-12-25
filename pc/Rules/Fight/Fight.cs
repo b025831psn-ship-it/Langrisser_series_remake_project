@@ -255,7 +255,7 @@ public sealed partial class Fight
             if (side == 0 && !Stage.Split && Animation)
                 m.X -= 0xB8;                                // comes marching in
         }
-        if (Data.MountOf(party.Side.Class) is { } mount)
+        if (!party.Side.Petrified && Data.MountOf(party.Side.Class) is { } mount)
             MakeRider(men[0], men[1], mount, far);
     }
 

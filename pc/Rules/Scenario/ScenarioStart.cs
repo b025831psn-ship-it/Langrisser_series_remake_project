@@ -10,11 +10,12 @@ public static class ScenarioStart
     /// <summary>0x0601FC64: what a new game begins with. The opening questions (scenario 99) then change the hero's record.</summary>
     public static SaveData NewGame(GameTables tables)
     {
-        const int records = 0x06071C30, recordSize = 20, startMoney = 50;
+        int records = tables.At(0x06071C30);
+        const int recordSize = 20, startMoney = 50;
         var save = new SaveData { Scenario = 1, Map = 1, Money = startMoney };
         foreach (int option in new[] { 0x0C, 0x10, 0x14, 0x20 })    // walking speed, fight scenes, unknown, voices
             save.Bytes[option + 3] = 1;
-        for (int id = 1; id <= SaveData.HeroCount; id++)
+        for (int id = 1; id <= tables.Edition.HeroCount; id++)
         {
             int a = records + recordSize * (id - 1);
             var h = save.Hero(id);
@@ -35,7 +36,7 @@ public static class ScenarioStart
     /// </summary>
     public static Battle Create(GameTables tables, SaveData save, ScenarioFile scenario, Rng rng, Fixes? fixes = null)
     {
-        (save.Scenario, save.Map, save.Turn) = (scenario.Number, tables.U8(0x060709B3 + scenario.Number), 0);
+        (save.Scenario, save.Map, save.Turn) = (scenario.Number, tables.U8(tables.At(0x060709B3) + scenario.Number), 0);
         (save.PlayerMusic, save.EnemyMusic) = (scenario.PlayerMusic, scenario.EnemyMusic);
         save.ClearProgress();
         bool hasMap = scenario.MapCount > 0;
@@ -81,18 +82,22 @@ public static class ScenarioStart
     /// <summary>Before the first turn: has this commander got a cell?</summary>
     public static bool IsPlaced(Unit unit) => unit[0].X != 255;
 
-    public static void TakeAway(Battle battle, Unit unit)
+    /// <param name="inBattle">By a teleport. On the preparation screen Langrisser I forgets the places of the troops, too.</param>
+    public static void TakeAway(Battle battle, Unit unit, bool inBattle = false)
     {
         foreach (var m in unit.All)
             if (battle.Cells.IsAt(m, battle.Cells.Index(m)))
                 battle.Cells.Empty(battle.Cells.Index(m));
         (unit[0].X, unit[0].Y) = (255, 255);
+        if (battle.IsFirst && !inBattle)
+            foreach (var m in unit.All)
+                m.X = 255;
         battle.Cells.Remember();
     }
 
     /// <summary>
     /// The preparations are over: turn 1 begins, everybody is hidden (0x0601FD2C), and the opening script brings in who
-    /// belongs to the start. Whoever it does not bring is not there. In the scenes from 99 on nobody is hidden.
+    /// belongs to the start. Whoever it does not bring is not there. In the scenes from the questions on (99) nobody is hidden.
     /// </summary>
     public static IEnumerable<Show> Begin(ScenarioEvents events)
     {
@@ -102,7 +107,7 @@ public static class ScenarioStart
 
     internal static void ClearStage(Battle battle)
     {
-        if (battle.Save.Scenario < ScenarioFile.Questions)
+        if (battle.Save.Scenario < battle.Edition.Questions)
         {
             battle.Save.Turn = 1;
             foreach (var u in battle.Units)

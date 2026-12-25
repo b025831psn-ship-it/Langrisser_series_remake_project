@@ -122,11 +122,11 @@ public sealed partial class ScenarioEvents
         return [];
     }
 
-    /// <summary>4F: experience and levels for the victory, except in the last chapter, and everybody may act again.</summary>
+    /// <summary>4F: experience and levels for the victory, except in the last chapter (Langrisser I gives them also there), and everybody may act again.</summary>
     IEnumerable<Show> CelebrateVictory()
     {
         yield return new ClearBanner();
-        if (Battle.Tables.Chapter(Battle.Save.Scenario) == GameTables.LastChapter)
+        if (!Battle.IsFirst && Battle.Tables.IsLastChapter(Battle.Save.Scenario))
             yield break;
         ScenarioEnd.ClearExperience(Battle);
         foreach (var show in Growth.LevelUps(Battle))
@@ -166,10 +166,11 @@ public sealed partial class ScenarioEvents
         State.Acting = caster?[0];
         if (caster == null)
             return [];
-        State.Target = State.Target?.Unit[0];
+        if (!Battle.IsFirst)
+            State.Target = State.Target?.Unit[0];
         State.SceneFrom = State.SceneTo = Combat.Of(caster[0]);
         Battle.CommanderTakesOver = true;
-        var hit = MembersHit(spell, caster, target).ToList();
+        var hit = MembersHit(spell, caster, target).Where(m => !m.Has(MemberState.Petrified)).ToList();
         foreach (var m in hit)
             m.Hp -= Spells.Damage(Battle, spell, caster[0], m);
         if (!State.InOpening)

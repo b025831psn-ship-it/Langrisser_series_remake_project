@@ -63,6 +63,7 @@ public static class Turns
     public static void MakeReady(Battle battle)
     {
         foreach (var m in battle.Units.SelectMany(u => u.All))
-            m.Set(MemberState.Acted, false);
+            if (!m.Has(MemberState.Petrified))
+                m.Set(MemberState.Acted, false);
     }
 }

@@ -5,6 +5,9 @@ public sealed partial class ScenarioEvents
 {
     const int AllEnemies = 0xF3;
 
+    /// <summary>Langrisser I: he has no place, so nothing can appear there.</summary>
+    bool IsNowhere(Unit u) => Battle.IsFirst && !u[0].HasPlace;
+
     bool IsOnMap(int id) => Battle.Find(id) is { OnMap: true };
     Unit? UnitOrTrigger(int id) => id == TriggerUnit ? State.Trigger : Battle.Find(id);
 
@@ -44,6 +47,12 @@ public sealed partial class ScenarioEvents
         if (Battle.Find(c[1]) is not { } u)
             return [];
         TakeCell(u, c);
+        if (IsNowhere(u))
+        {
+            foreach (var m in u.All)
+                m.Set(MemberState.Fallen);
+            return [];
+        }
         u.Status &= ~UnitStatus.OffMap;
         u[0].Set(MemberState.Fallen, false);
         var cells = Battle.Cells;
@@ -58,7 +67,7 @@ public sealed partial class ScenarioEvents
     /// <summary>1E: the troops come around their commander. Fallen ones are back as well, but with the HP they had.</summary>
     IEnumerable<Show> EnterTroops(int id)
     {
-        if (Battle.Find(id) is not { } u)
+        if (Battle.Find(id) is not { } u || IsNowhere(u))
             return [];
         foreach (var m in u.All.Skip(1))
             m.Set(MemberState.Fallen, false);
@@ -106,7 +115,7 @@ public sealed partial class ScenarioEvents
             return [];
         u.Status = UnitStatus.OffMap;
         foreach (var m in u.All.Where(m => m.Exists))
-            (m.State, m.Hp, m.X) = (0, 10, 255);
+            (m.State, m.Hp, m.X) = (0, 10, Battle.IsFirst ? m.X : 255);
         return [new RedrawUnits()];
     }
 
@@ -123,11 +132,11 @@ public sealed partial class ScenarioEvents
         return [new RedrawUnits()];
     }
 
-    /// <summary>56: the first eight units, the player's, step aside for a closing scene.</summary>
-    IEnumerable<Show> HideFirstEight()
+    /// <summary>56, in Langrisser I 50: the first eight (there nine) units, the player's, step aside for a closing scene.</summary>
+    IEnumerable<Show> HidePlayers()
     {
         State.Hidden = [];
-        foreach (var u in Battle.Units.Take(8))
+        foreach (var u in Battle.Units.Take(Battle.Edition.HiddenByScene))
         {
             State.Hidden.Add((u[0].State, u.Status));
             u[0].Set(MemberState.Fallen, false);
@@ -282,7 +291,7 @@ public sealed partial class ScenarioEvents
             yield return new Teleport(caster, target, kind);        // still in the old place
             AppearAt(target, c.Cell(4), VanishFrom(Battle.Cells.Index(target[0])));
         }
-        if (caster.Id != bernhardt)
+        if (Battle.IsFirst || caster.Id != bernhardt)
             PayForSpell(caster, teleport);
         yield return kind == TeleportKind.Move ? new Arrived(caster[0], target) : new Teleport(caster, target, kind);
     }
@@ -293,7 +302,7 @@ public sealed partial class ScenarioEvents
         if (Battle.Cells.Owner[cell] >= Battle.UnitCount)       // the original goes on with whatever lies behind the units
             return null;
         var there = Battle.Units[Battle.Cells.Owner[cell]];
-        Battle.Cells.Vanish(there, State.Hidden != null ? 1 : Unit.Members);
+        Battle.Cells.Vanish(there, State.Hidden != null && !Battle.IsFirst ? 1 : Unit.Members);
         return there;
     }
 
@@ -307,11 +316,48 @@ public sealed partial class ScenarioEvents
         Battle.Cursor.MoveTo(unit[0]);
         Placement.SetDownUnit(Battle, unit, Battle.Cursor.At.X, Battle.Cursor.At.Y);
         cells.Refresh();
-        foreach (var m in shown?.All.Where(m => m.Alive) ?? [])
+        foreach (var m in shown?.All.Where(m => m.Alive && cells.Counts(m)) ?? [])
         {
             cells.Put(m);
             m.Set(MemberState.Shown);
         }
+    }
+
+    // --- only in Langrisser I
+
+    /// <summary>47: the unit with all its troops turns to stone.</summary>
+    IEnumerable<Show> Petrify(int id)
+    {
+        State.Acting = Battle.Find(id)?[0];
+        if (State.Acting is not { } a)
+            return [];
+        foreach (var m in a.Unit.All)
+            m.Set(MemberState.Petrified | MemberState.Acted);
+        return [new RedrawUnits()];
+    }
+
+    /// <summary>56: the cursor goes to everybody who is petrified, and he lives again.</summary>
+    IEnumerable<Show> FreePetrified()
+    {
+        var freed = Battle.Units.SelectMany(u => u.All).Where(m => m.Exists && m.Has(MemberState.Petrified)).ToList();
+        foreach (var m in freed)
+        {
+            m.Set(MemberState.Petrified | MemberState.Acted, false);
+            yield return new Freed(m);
+        }
+    }
+
+    /// <summary>57: the troops go, their commander stays.</summary>
+    IEnumerable<Show> SendTroopsAway(int id)
+    {
+        if (Battle.Find(id) is not { OnMap: true } u)
+            return [];
+        foreach (var m in u.All.Skip(1).Where(m => m.Alive))
+        {
+            Battle.Cells.Empty(Battle.Cells.Index(m));
+            m.Set(MemberState.Shown, false);
+        }
+        return [new RedrawUnits()];
     }
 
     // --- values

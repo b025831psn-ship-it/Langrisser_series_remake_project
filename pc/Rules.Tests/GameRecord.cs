@@ -24,10 +24,10 @@ sealed class GameRecord
     public List<string> Lines { get; } = [];
     public TurnFlow Flow => _flow;
 
-    GameRecord(Battle battle, Func<int, int> answer)
+    GameRecord(GameFiles files, Battle battle, Func<int, int> answer)
     {
         _battle = battle;
-        _events = new ScenarioEvents(battle, GameData.Scenario(battle.Save.Scenario)) { CommandStarts = a => Lines.Add($"command {a:X4}") };
+        _events = new ScenarioEvents(battle, files.Scenario(battle.Save.Scenario)) { CommandStarts = a => Lines.Add($"command {a:X4}") };
         _flow = new TurnFlow(battle, _events);
         _answer = answer;
     }
@@ -71,18 +71,20 @@ sealed class GameRecord
     // ------------------------------------------------------------ playing
 
     /// <summary>A game of one scenario with a player who follows a plan drawn from the seed.</summary>
-    public static GameRecord Play(int scenario, int seed, Fixes fixes, int attempt = 0)
+    public static GameRecord Play(int scenario, int seed, Fixes fixes, int attempt = 0, GameFiles? files = null)
     {
         const int mostAttempts = 6;
+        files ??= GameData.Second;
+        var tables = files.Tables;
         var random = new Random(scenario * 100003 + seed + attempt * 7919);
-        var file = GameData.Scenario(scenario);
-        var save = ScenarioStart.NewGame(GameData.Tables);
+        var file = files.Scenario(scenario);
+        var save = ScenarioStart.NewGame(tables);
         if (scenario > 1)
-            LivedThrough(save, scenario, random);
+            LivedThrough(tables, save, scenario, random);
         save.Scenario = scenario;
         int rng = random.Next(0x10000);
         var before = $"before {Convert.ToHexString(save.Bytes)} {rng:X4}";
-        var battle = ScenarioStart.Create(GameData.Tables, save, file, new Rng(rng), fixes);
+        var battle = ScenarioStart.Create(tables, save, file, new Rng(rng), fixes);
         var created = "created " + State(battle);
         int hired = random.Next(4);
         Cell[] cells = [.. file.StartCells];
@@ -115,14 +117,14 @@ sealed class GameRecord
             foreach (var u in battle.Units.Where(u => (u.Side & 12) != 0 && random.Next(5) > 0))
                 foreach (var m in u.All.Where(m => m.Exists))
                     (u.Df, m.Hp) = (0, Math.Min(m.Hp, 1));
-        var game = new GameRecord(battle, random.Next);
+        var game = new GameRecord(files, battle, random.Next);
         game.Lines.AddRange([before, created, "start " + State(battle)]);
         var plan = new GamePlan(game, random, hunts, wish, careful: seed >= Champions, explorer: seed >= Champions && seed % 8 is (1 or 5 or 6));
         game.Show(ScenarioStart.Begin(game._events).Concat(game._flow.BeginTurn()));
         // a story that walks people to cells taken by the wish would set two on one cell, which no real game does
         if (wish != null && attempt < mostAttempts
             && battle.Units.Where(u => u.OnMap).SelectMany(u => u.All).Where(m => m.Alive).GroupBy(m => (m.X, m.Y)).Any(g => g.Count() > 1))
-            return Play(scenario, seed, fixes, attempt + 1);
+            return Play(scenario, seed, fixes, attempt + 1, files);
         while (!game._flow.Over && battle.Save.Turn < MostTurns)
             plan.Turn();
         game.WriteEnd();
@@ -136,11 +138,10 @@ sealed class GameRecord
     }
 
     /// <summary>What a player may bring from the scenarios before: classes, values, spells, things, money and what was decided.</summary>
-    static void LivedThrough(SaveData save, int scenario, Random random)
+    static void LivedThrough(GameTables t, SaveData save, int scenario, Random random)
     {
         const int classRows = 0x0607527C, noClass = 0xFF, lastItem = 35, storyFlags = 80;
-        var t = GameData.Tables;
-        int chapter = Math.Clamp(t.Chapter(scenario), 1, 21);
+        int chapter = Math.Clamp(t.Chapter(scenario), 1, t.Edition.LastChapter);
         save.Money = random.Next(200, 3000);
         int decided = random.Next(3) * 30;
         var story = save.Story;
@@ -148,15 +149,15 @@ sealed class GameRecord
             story[f] = random.Next(100) < decided;
         for (int i = 0, things = random.Next(4) switch { 0 => 0, 1 => Bag.Size, _ => random.Next(chapter + 3) }; i < things; i++)
             save.Bag[i] = (random.Next(1, lastItem + 1), Bag.Nobody);
-        for (int id = 1; id <= SaveData.HeroCount; id++)
+        for (int id = 1; id <= t.Edition.HeroCount; id++)
         {
             var h = save.Hero(id);
             for (int step = random.Next(chapter / 4 + 2); step > 0; step--)
             {
-                int row = (int)t.U32(classRows + 4 * id);
-                while (t.U8(row) != noClass && t.U8(row) != (h.Class & 0xFF))
+                int row = t.Pointer(t.At(classRows) + 4 * id);
+                while (row != 0 && t.U8(row) != noClass && t.U8(row) != (h.Class & 0xFF))
                     row += 3;
-                if (t.U8(row) == noClass)
+                if (row == 0 || t.U8(row) == noClass)
                     break;
                 h.Class = t.U8(row + 2) == noClass ? t.U8(row + 1) : t.U8(row + 1 + random.Next(2));
                 h.HireLimit = Math.Clamp(h.HireLimit + (sbyte)t.Class(h.Class, 12), 3, 6);
@@ -285,15 +286,16 @@ sealed class GameRecord
     }
 
     /// <summary>The same orders as in a record of the original.</summary>
-    public static GameRecord Repeat(IReadOnlyList<string> lines, Fixes fixes)
+    public static GameRecord Repeat(IReadOnlyList<string> lines, Fixes fixes, GameFiles? files = null)
     {
+        files ??= GameData.Second;
         var parts = lines.First(l => l.StartsWith("start ")).Split(' ');
         var (units, save) = (Convert.FromHexString(parts[1]), new SaveData(Convert.FromHexString(parts[2])));
-        var file = GameData.Scenario(save.Scenario);
-        var battle = new Battle(GameData.Tables, save, [.. Enumerable.Range(0, Battle.UnitCount).Select(i => new Unit(units.AsSpan(i * Unit.Size)))],
+        var file = files.Scenario(save.Scenario);
+        var battle = new Battle(files.Tables, save, [.. Enumerable.Range(0, Battle.UnitCount).Select(i => new Unit(units.AsSpan(i * Unit.Size)))],
             file.Map().NewGround(), new Rng(int.Parse(parts[3], NumberStyles.HexNumber)), fixes);
         var answers = new Queue<int>(lines.Where(l => l.StartsWith("> answer")).Select(l => int.Parse(l.Split(' ')[2])));
-        var game = new GameRecord(battle, _ => answers.Dequeue());
+        var game = new GameRecord(files, battle, _ => answers.Dequeue());
         game.Lines.AddRange(lines.Where(l => l.StartsWith("before ") || l.StartsWith("created ") || l.StartsWith("start ")));
         game.Show(ScenarioStart.Begin(game._events).Concat(game._flow.BeginTurn()));
         foreach (var order in lines.Where(l => l.StartsWith("> ") && !l.StartsWith("> answer")))
@@ -458,7 +460,7 @@ sealed class GameRecord
                 Lines.Add($"spell {c.Spell} {Name(c.Caster)} {c.At.X} {c.At.Y}");
                 break;
             case Summoned c:
-                Lines.Add($"spell 26 {c.Monster.Unit.Slot} 0 {c.Monster.X} {c.Monster.Y}");
+                Lines.Add($"spell {_battle.Edition.SpellCount} {c.Monster.Unit.Slot} 0 {c.Monster.X} {c.Monster.Y}");
                 break;
             case EventSpell c:
                 Lines.Add($"spell {c.Spell} {c.Caster.Slot} 0 {c.Target.X} {c.Target.Y}");

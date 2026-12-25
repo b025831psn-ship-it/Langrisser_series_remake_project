@@ -51,11 +51,11 @@ public static class Trade
     /// <summary>What the shop has before this scenario, in its order (0x06074E5C).</summary>
     public static List<int> Goods(Battle battle)
     {
-        int at = (int)battle.Tables.U32(0x06074E5C + 4 * battle.Save.Scenario);
+        int at = battle.Tables.Pointer(battle.Tables.At(0x06074E5C) + 4 * battle.Save.Scenario);
         return [.. Enumerable.Range(0, LastItem).Select(i => battle.Tables.U8(at + i)).TakeWhile(item => item != 0)];
     }
 
-    public static int ItemPrice(Battle battle, int item) => battle.Tables.U16(0x06075034 + 2 * item);
+    public static int ItemPrice(Battle battle, int item) => battle.Tables.U16(battle.Tables.At(0x06075034) + 2 * item);
 
     /// <summary>0x06040C24</summary>
     public static bool Buy(Battle battle, int item)
@@ -119,8 +119,11 @@ public static class Trade
     public static bool CanWear(Battle battle, Unit u, int item)
     {
         int[] langrisserBearers = [1, 2, 3, 4, 10, 13];
-        if (item is 8 or 9 && langrisserBearers.Contains(u.Id) || item is 18 or 19 && u.Id == 1)
+        const int jessica = 10;
+        if (battle.IsFirst && item == Growth.RuneStone && u.Id == jessica)
+            return false;
+        if (!battle.IsFirst && (item is 8 or 9 && langrisserBearers.Contains(u.Id) || item is 18 or 19 && u.Id == 1))
             return true;
-        return (battle.Tables.U16(0x06074FEE + 2 * item) & battle.Tables.U16(0x06074D28 + 2 * battle.TroopType(u[0]))) != 0;
+        return (battle.Tables.U16(battle.Tables.At(0x06074FEE) + 2 * item) & battle.Tables.U16(battle.Tables.At(0x06074D28) + 2 * battle.TroopType(u[0]))) != 0;
     }
 }

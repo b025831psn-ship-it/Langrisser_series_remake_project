@@ -9,9 +9,10 @@ namespace Langrisser.Rules;
 /// <param name="Strikes">Blows of the whole side; null = the usual number: HP for troops, HP / 2 + 5 for commanders.</param>
 /// <param name="Expected">Hits after which a blow has to pass the test twice; null = the usual strikes x Hit / Base.</param>
 /// <param name="Item1">First piece of equipment; 16 and 17 are bows.</param>
-/// <param name="UnitId">Who it is; heroes 1 to 21 (also + 200) have figures of their own.</param>
+/// <param name="UnitId">Who it is; heroes 1 to 21 (also + 200) have figures of their own, but not in Langrisser I.</param>
+/// <param name="Petrified">Only in Langrisser I: he is seen as a stone.</param>
 public sealed record FightSide(int Class, bool Troop, int Hp, int Hit, int Base, bool CanStrike = true,
-    int? Strikes = null, int? Expected = null, int Item1 = 0, int UnitId = 30)
+    int? Strikes = null, int? Expected = null, int Item1 = 0, int UnitId = 30, bool Petrified = false)
 {
     public int StrikesOrUsual => Strikes ?? (!CanStrike ? 0 : Troop ? Hp : Hp / 2 + 5);
     public int ExpectedOrUsual => Expected ??
@@ -30,9 +31,9 @@ public sealed class FightParty
     {
         Side = side;
         Expected = side.ExpectedOrUsual;
-        Flies = tables.Class(side.Class, 1) != 0;
+        Flies = !side.Petrified && tables.Class(side.Class, 1) != 0;
         Men = tables.Class(side.Class, 16);
-        Figure = data.FigureOf(side.UnitId, side.Class, !side.Troop);
+        Figure = data.FigureOf(side.UnitId, side.Petrified ? FightData.StoneClass : side.Class, !side.Troop);
     }
 
     public FightSide Side { get; }

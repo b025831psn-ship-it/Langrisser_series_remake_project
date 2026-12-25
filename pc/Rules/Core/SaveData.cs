@@ -8,6 +8,7 @@ namespace Langrisser.Rules;
 /// </summary>
 public sealed class SaveData
 {
+    /// <summary>The heroes are those of Langrisser II; the first game has 10 and leaves the other records unused.</summary>
     public const int Base = 0x0609C960, Size = 0x42C, HeroCount = 19, BagSize = 40;
     const int Heroes = 0x90 - 40, BagAt = 0x388;      // heroes count from 1
 
@@ -47,6 +48,7 @@ public sealed class SaveData
 
     /// <summary>The 40 byte record of hero 1 to 19; 0x0609C9F0 + 40 x (number - 1).</summary>
     public HeroRecord Hero(int id) => new(Bytes, Heroes + 40 * id);
+    /// <summary>In Langrisser II; the rules ask <see cref="Edition.IsHero"/>.</summary>
     public static bool IsHero(int id) => id is > 0 and <= HeroCount;
     /// <summary>40 entries of 4 bytes: item, id of the owner (255 = nobody), two unused.</summary>
     public Bag Bag => new(Bytes, BagAt);

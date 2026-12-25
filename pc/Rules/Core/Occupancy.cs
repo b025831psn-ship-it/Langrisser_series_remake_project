@@ -62,7 +62,7 @@ public sealed class Occupancy
 
     /// <summary>Does the cell stop somebody of this side? The mark 15 stops nobody.</summary>
     internal bool Stops(Cell c, int side) => _battle.Fixes[Fixes.LostWalkers]
-        ? _battle.At(c) is { } m && !Ai.TreatedAsFriend(_battle, m.Unit, side)
+        ? _battle.At(c) is { } m && !m.Has(MemberState.Petrified) && !Ai.TreatedAsFriend(_battle, m.Unit, side)
         : Side[Index(c.X, c.Y)] is var s && s != 0 && (s & side) == 0;
 
     /// <summary>Whom the computer finds on the cell. See <see cref="Taken"/>.</summary>
@@ -105,11 +105,14 @@ public sealed class Occupancy
         LeftMarks.Add(new Cell(m.X, m.Y));
     }
 
+    /// <summary>Whoever is petrified gets the mark 15: he is in the way, but nobody's enemy.</summary>
+    static byte SideOf(Member m) => m.Has(MemberState.Petrified) ? Reserved : (byte)(m.Unit.Side & 15);
+
     public void Put(Member m) => Put(m, IndexOf(m.Unit));
     void Put(Member m, int unit)
     {
         int c = Index(m);
-        (Owner[c], Slot[c], Side[c]) = ((byte)unit, (byte)m.Index, (byte)(m.Unit.Side & 15));
+        (Owner[c], Slot[c], Side[c]) = ((byte)unit, (byte)m.Index, SideOf(m));
     }
 
     /// <summary>Everything anew from the units.</summary>
@@ -138,7 +141,7 @@ public sealed class Occupancy
         Escorted.Clear();
         for (int c = 0; c < Size; c++)
             if (Owner[c] < _battle.Units.Length)
-                Side[c] = (byte)(_battle.Units[Owner[c]].Side & 15);
+                Side[c] = SideOf(_battle.Units[Owner[c]][Slot[c] & 7]);
     }
 
     /// <summary>
@@ -157,7 +160,7 @@ public sealed class Occupancy
                 if (now == before)
                 {
                     if (now >= 0 && u.Side != _knownSide[i] && IsAt(u[k], now))
-                        Side[now] = (byte)(u.Side & 15);
+                        Side[now] = SideOf(u[k]);
                     continue;
                 }
                 if (before >= 0 && IsAt(u[k], before))
@@ -218,6 +221,8 @@ public sealed class Occupancy
         }
     }
 
-    int Cell(Member m) => m.Unit.OnMap && m.Alive ? Index(m) : -1;
-    static IEnumerable<Member> Standing(Unit u) => u.OnMap ? u.All.Where(m => m.Alive) : [];
+    int Cell(Member m) => m.Unit.OnMap && m.Alive && Counts(m) ? Index(m) : -1;
+    IEnumerable<Member> Standing(Unit u) => u.OnMap ? u.All.Where(m => m.Alive && Counts(m)) : [];
+    /// <summary>Langrisser II enters also those without a place; that hits a cell outside the map.</summary>
+    internal bool Counts(Member m) => m.HasPlace || !_battle.IsFirst;
 }

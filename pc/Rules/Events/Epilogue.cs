@@ -8,6 +8,7 @@ public readonly record struct EpilogueRole(int Number, int UnitId, int Face, (in
 /// <summary>0x06043BC8: what became of everybody, by the ending, by deeds and by some flags of the story.</summary>
 public static class Epilogue
 {
+    /// <summary>Those of Langrisser II; the first game has only number 80.</summary>
     public const int FirstEnding = 80, LastEnding = 94;
 
     const int Lists = 0x060752F0, Roles = 0x0607546C, RoleSize = 9, PoseSteps = 0x06075510, End = 0xFF, Scripts = 0x10;
@@ -16,15 +17,15 @@ public static class Epilogue
 
     public static IEnumerable<EpilogueRole> RolesOf(GameTables t, int ending)
     {
-        for (int at = (int)t.U32(Lists + 4 * ending); t.U8(at) != End; at++)
+        for (int at = t.Pointer(t.At(Lists) + 4 * ending); t.U8(at) != End; at++)
         {
-            int number = t.U8(at), role = Roles + RoleSize * number;
+            int number = t.U8(at), role = t.At(Roles) + RoleSize * number;
             yield return new(number, t.U8(role), t.U8(role + 1), (t.U8(role + 7), t.U8(role + 8)));
         }
     }
 
     /// <summary>So many steps he shows his way of fighting (0x06043920); nobody is there to be hit.</summary>
-    public static int StepsOf(GameTables t, Fight fight) => t.U8(PoseSteps + fight.Soldiers[Fight.FirstOfDefender].Kind) + 1;
+    public static int StepsOf(GameTables t, Fight fight) => t.U8(t.At(PoseSteps) + fight.Soldiers[Fight.FirstOfDefender].Kind) + 1;
 
     public static Fight FightOf(GameTables t, SaveData save, EpilogueRole role)
     {
@@ -39,12 +40,13 @@ public static class Epilogue
     public static IEnumerable<int> Lines(GameTables t, SaveData save, int ending, EpilogueRole role)
     {
         var hero = save.Hero(role.UnitId);
-        int flags = KnownFlags.Where(f => save.Story[f.Flag]).Sum(f => f.Bit);
+        const int naam = 2, neverFell = 0x10;
+        int flags = !t.IsFirst ? KnownFlags.Where(f => save.Story[f.Flag]).Sum(f => f.Bit) : save.Hero(naam).Defeats == 0 ? neverFell : 0;
         int U16(int at) => t.Fight[at] | t.Fight[at + 1] << 8;
-        int pc = U16(U16(Scripts) + 2 * role.Number);
+        int pc = U16(U16(Scripts) + 2 * (t.Edition.EpilogueScripts + role.Number));
         while (true)
         {
-            int command = t.Fight[pc], first = t.Fight[pc + 1];
+            int command = t.Fight[pc], first = command == End ? 0 : t.Fight[pc + 1];        // the end may be the last byte of the file
             switch (command)
             {
                 case 0xF5: yield return first; pc += 2; break;

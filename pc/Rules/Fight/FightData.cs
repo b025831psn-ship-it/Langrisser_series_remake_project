@@ -10,9 +10,11 @@ readonly record struct Figure(int Width, int Height, int CloseKind, int FarKind,
 /// <summary>Reads FIGHT.DAT (its offsets are little endian) and the tables of the program that only fights use.</summary>
 sealed class FightData(GameTables tables)
 {
-    const int Places = 0x0607447C, CellBackground = 0x060744AC, PairBackground = 0x060744C9, Wall = 0x06074812,
-        Sine = 0x0607488A, Cosine = 0x0607493E, KnockBackSteps = 0x06073910,
-        SerpentRiders = 0x06071DCC, DragonRiders = 0x06071DD4;
+    readonly int Places = tables.At(0x0607447C), CellBackground = tables.At(0x060744AC), PairBackground = tables.At(0x060744C9),
+        Wall = tables.At(0x06074812), Sine = tables.At(0x0607488A), Cosine = tables.At(0x0607493E), KnockBackSteps = tables.At(0x06073910),
+        SerpentRiders = tables.At(0x06071DCC), DragonRiders = tables.At(0x06071DD4);
+    /// <summary>The row of whoever is petrified (Langrisser I).</summary>
+    public const int StoneClass = 255;
     const int HeroFigures = 0, ClassFigures = 1, SerpentFigure = 4, DragonFigure = 5, PictureSequences = 6;
 
     readonly byte[] _file = tables.Fight;
@@ -27,7 +29,7 @@ sealed class FightData(GameTables tables)
     {
         if (unitId > 199)
             unitId -= 200;
-        if (commander && unitId is >= 1 and < 22)
+        if (!tables.IsFirst && commander && unitId is >= 1 and < 22)
             for (int at = U16(Table(HeroFigures) + 2 * (unitId - 1)); _file[at] != 255; at += 8)
                 if (_file[at] == cls)
                     return FigureAt(at + 1);
@@ -36,8 +38,8 @@ sealed class FightData(GameTables tables)
 
     /// <summary>The figure that fights for classes drawn as mount and rider, or null for all others.</summary>
     public Figure? MountOf(int cls) =>
-        tables.Bytes(SerpentRiders, 7).Contains((byte)cls) ? FigureAt(Table(SerpentFigure))
-        : tables.Bytes(DragonRiders, 10).Contains((byte)cls) ? FigureAt(Table(DragonFigure)) : null;
+        tables.Bytes(SerpentRiders, tables.Edition.SerpentRiders).Contains((byte)cls) ? FigureAt(Table(SerpentFigure))
+        : tables.Bytes(DragonRiders, tables.Edition.DragonRiders).Contains((byte)cls) ? FigureAt(Table(DragonFigure)) : null;
 
     int Sequence(int n) => U16(Table(PictureSequences) + 2 * n);
     int PictureAt(int sequence, int n) => U16(Sequence(sequence) + 1 + 2 * n);

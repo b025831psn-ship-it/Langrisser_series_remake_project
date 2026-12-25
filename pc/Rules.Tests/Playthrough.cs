@@ -19,15 +19,18 @@ sealed class Playthrough
     public int Strength { get; init; } = 40;
     /// <summary>The movies that were shown, each with the turn: 1 is also the opening.</summary>
     public List<(int Number, int Turn)> Movies { get; } = [];
+    /// <summary>Sees everything the rules want to show, from the opening on.</summary>
+    readonly Action<Show>? _watch;
     /// <summary>For so many turns there has been no enemy on the map.</summary>
     int _quiet;
 
-    public Playthrough(int scenario, int seed, Fixes fixes, SaveData? carried = null)
+    public Playthrough(int scenario, int seed, Fixes fixes, SaveData? carried = null, GameFiles? files = null, Action<Show>? watch = null)
     {
-        _random = new Random(seed);
-        var file = GameData.Scenario(scenario);
-        var save = carried ?? ScenarioStart.NewGame(GameData.Tables);
-        Battle = ScenarioStart.Create(GameData.Tables, save, file, new Rng(seed), fixes);
+        (_random, _watch) = (new Random(seed), watch);
+        files ??= GameData.Second;
+        var file = files.Scenario(scenario);
+        var save = carried ?? ScenarioStart.NewGame(files.Tables);
+        Battle = ScenarioStart.Create(files.Tables, save, file, new Rng(seed), fixes);
         Events = new ScenarioEvents(Battle, file);
         for (int i = 0; i < file.StartCells.Count; i++)
             ScenarioStart.Deploy(Battle, Battle.Units[i], file.StartCells[i]);
@@ -98,6 +101,7 @@ sealed class Playthrough
 
     void Answer(Show show)
     {
+        _watch?.Invoke(show);
         if (show is Movie movie)
             Movies.Add((movie.Number, Battle.Save.Turn));
         else if (show is EventFight fight)

@@ -23,7 +23,7 @@ public static class ScenarioEnd
     public static Settlement? Finish(ScenarioEvents events)
     {
         var battle = events.Battle;
-        bool last = battle.Tables.Chapter(battle.Save.Scenario) == GameTables.LastChapter;
+        bool last = battle.Tables.IsLastChapter(battle.Save.Scenario);
         if (!last)
             events.State.RestoreHidden(battle);
         SaveHeroes(battle);
@@ -34,6 +34,8 @@ public static class ScenarioEnd
     public static int? EndingScene(GameTables tables, int ending)
     {
         const int none = 7;
+        if (tables.IsFirst)
+            return null;
         int scene = tables.U8(0x06072FD4 + ending);
         return scene == none ? null : 100 + scene;
     }
@@ -44,9 +46,9 @@ public static class ScenarioEnd
     /// </summary>
     public static void ClearExperience(Battle battle)
     {
-        int exp = battle.Tables.S8(0x060730FB + battle.Save.Scenario);
+        int exp = battle.Tables.S8(battle.Tables.At(0x060730FB) + battle.Save.Scenario);
         foreach (var u in battle.Units)
-            if ((u.Status & UnitStatus.Vampire) == 0 && u.Id <= SaveData.HeroCount && u.OnMap)
+            if ((u.Status & UnitStatus.Vampire) == 0 && u.Id <= battle.Edition.HeroCount && u.OnMap)
                 u.Exp = Math.Min(255, u.Exp + exp);
     }
 
@@ -58,12 +60,13 @@ public static class ScenarioEnd
     {
         foreach (var u in battle.Units)
         {
-            if ((u.Status & UnitStatus.Vampire) != 0 || !u[0].Exists || !SaveData.IsHero(u.Id))
+            if ((u.Status & UnitStatus.Vampire) != 0 || !u[0].Exists || !battle.IsHero(u.Id))
                 continue;
             var h = battle.Save.Hero(u.Id);
             StoreValues(u, h);
             h.Kills = Math.Min(0xFFFF, (short)h.Kills + (short)u.Kills);
-            if ((u[0].Has(MemberState.Fallen) || u[0].Hp == 0) && h.Defeats != 0xFFFF)
+            // in Langrisser I who was not placed is marked as fallen, too
+            if ((u[0].Has(MemberState.Fallen) || u[0].Hp == 0) && battle.Cells.Counts(u[0]) && h.Defeats != 0xFFFF)
                 h.Defeats++;
         }
     }
@@ -77,14 +80,24 @@ public static class ScenarioEnd
     /// <summary>0x0604AC8C: money for the scenario and for every defeated enemy, and a lasting reward for soldiers kept alive.</summary>
     public static Settlement Settle(Battle battle)
     {
-        int bonus = battle.Tables.U8(0x06073097 + battle.Save.Scenario);
+        int bonus = ClearMoney(battle);
         AddMoney(battle, bonus);
-        var saved = battle.Units.Where(u => u[0].Alive && u.HomeSide == 1 && SaveData.IsHero(u.Id))
+        var saved = battle.Units.Where(u => u[0].Alive && u.HomeSide == 1 && battle.IsHero(u.Id) && battle.Cells.Counts(u[0]))
             .Select(u => CountSavedTroops(battle, u)).ToList();
         var prizes = battle.Units.SelectMany(u => Prizes(battle, u)).ToList();
         foreach (var p in prizes)
             AddMoney(battle, p.Money);
         return new(bonus, saved, prizes, battle.Save.Money);
+    }
+
+    /// <summary>
+    /// Original bug of Langrisser I, put right by <see cref="Fixes.ClearMoney"/>: its amounts have two bytes, but the program
+    /// still reads one. So an odd scenario brings nothing, and an even one n the amount of scenario n / 2.
+    /// </summary>
+    static int ClearMoney(Battle battle)
+    {
+        int table = battle.Tables.At(0x06073097), scenario = battle.Save.Scenario;
+        return battle.IsFirst && battle.Fixes[Fixes.ClearMoney] ? battle.Tables.U16(table + 1 + 2 * (scenario - 1)) : battle.Tables.U8(table + scenario);
     }
 
     /// <summary>
