@@ -86,7 +86,7 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
         await Pace.Pictures(this, DarkBefore);
         await Dark(false);
 
-        bool lit = Settings.Now.SpellLights && SpellLights.Knows(spell);
+        bool lit = Settings.Now.SpellLights;
         if (lit)
             _lights.Begin(spell, onStage: true);
 

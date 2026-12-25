@@ -141,6 +141,7 @@ public sealed partial class SpellShow
         foreach (var m in InArea(UndeadArea, friends: false).Where(m => !m.IsCommander && _t.TroopType(m.Class) is 13 or 14))
         {
             Add(new Film(MiddleOf(CellOf(m)) - new Spot(8, 8), 6, 5, 8, 8, CellOf(m)));
+            Hint(HintKind.Banished, MiddleOf(CellOf(m)), CellOf(m));
             Gone.Add(m);
         }
         foreach (var w in Finish())
@@ -210,7 +211,10 @@ public sealed partial class SpellShow
             Sound(s);
         Begin();
         foreach (var m in TargetMembers)
+        {
             Add(new Glow(MiddleOf(CellOf(m)) - new Spot(8, 6), CellOf(m)));
+            Hint(HintKind.TakesHold, MiddleOf(CellOf(m)), CellOf(m));
+        }
         foreach (var w in Finish())
             yield return w;
     }
@@ -224,7 +228,10 @@ public sealed partial class SpellShow
         yield return AllGone;
         Begin();
         foreach (var m in TargetMembers)
+        {
             Add(new Film(MiddleOf(CellOf(m)) - new Spot(8, 6), 0, 5, 12, 6, CellOf(m)));
+            Hint(HintKind.TakesHold, MiddleOf(CellOf(m)), CellOf(m));
+        }
         Sound(12);
         foreach (var w in Finish())
             yield return w;

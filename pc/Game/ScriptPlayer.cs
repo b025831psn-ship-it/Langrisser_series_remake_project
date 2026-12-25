@@ -132,7 +132,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "fight": ShowFight([.. n.Select(f => (int)f)]); break;
                 case "scenery": Settings.Change(Settings.Now with { FightScenery = n[0] != 0 }); break;
                 case "seed": SpellPictures.Seed = (int)n[0]; break;
-                case "lights": Settings.Change(Settings.Now with { SpellLights = n[0] != 0 }); SpellLights.Power = Math.Max(n[0], 1); break;
+                case "lights": Settings.Change(Settings.Now with { SpellLights = n[0] != 0 }); break;
                 case "dive": Settings.Change(Settings.Now with { Dives = n[0] != 0 }); break;
                 case "dives": CountDives(); break;
                 case "play": PlayRecords(rest); break;

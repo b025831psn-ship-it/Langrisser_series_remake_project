@@ -94,7 +94,7 @@ public sealed class SpellPictures(Theatre stage)
             stage.Overlay.AddChild(_lights = new SpellLights(MiddleOf, () => stage.View().DotSize) { DrawPieces = _layer.DrawOn });
             _lights.Changed = () => (Map.Shines, Map.Gloom) = (_lights.Shines, _lights.Gloom);
         }
-        bool lit = Settings.Now.SpellLights && SpellLights.Knows(spell) && stage.View() is StageView;       // the Saturn's own picture stays as it was
+        bool lit = Settings.Now.SpellLights && stage.View() is StageView;       // the Saturn's own picture stays as it was
         if (lit)
             _lights!.Begin(spell, onStage: false);
 

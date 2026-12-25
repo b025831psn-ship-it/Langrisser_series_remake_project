@@ -182,6 +182,8 @@ public sealed partial class SpellShow
                 _delay--;
                 return true;
             }
+            if (_gone == 1)
+                show.Hint(HintKind.Bursts, middle + show.Way(angle, way / 2), at);
             show.DrawFilm(middle + new Spot(2, 0) + show.Way(angle, _gone), Film, _frame, at, Explosion, _gone);
             if (_gone + 1 != way)
             {

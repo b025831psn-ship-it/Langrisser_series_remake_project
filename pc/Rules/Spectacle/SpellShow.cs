@@ -34,6 +34,21 @@ public enum HintKind
     BoltStands,
     /// <summary>Somebody is healed.</summary>
     Heals,
+    /// <summary>A part of an explosion begins.</summary>
+    Bursts,
+    IceBreaks,
+    /// <summary>The whirl is there now; the place is its foot.</summary>
+    WhirlTurns,
+    /// <summary>The ground shakes; the place is the caster's.</summary>
+    GroundShakes,
+    /// <summary>One of the undead goes up in light.</summary>
+    Banished,
+    /// <summary>The spell takes hold of somebody.</summary>
+    TakesHold,
+    /// <summary>Somebody goes away in a light or comes in it.</summary>
+    Travels,
+    /// <summary>The magic circle under a monster is seen now.</summary>
+    CircleTurns,
 }
 
 /// <summary>
