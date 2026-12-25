@@ -8,9 +8,10 @@ namespace Langrisser.Game;
 /// Plays a list of actions for checks without a person: `Game -- --script "start; cell 20,32; shot a.png"`.
 /// Actions: start (only as the first; on to the player's first turn, with all soldiers hired), settle (waits until the player can move), hurry 0/1 (nobody has to click texts away),
 /// open (the same up to the opening scene), story (up to the world map before the scenario), prepare (up to the preparation; with `--scenario N` that of another scenario), cell x,y (as if that cell were clicked), over x,y (mouse over that cell), line n (of the open menu),
-/// put member,x,y (stands somebody elsewhere), learn unit,spell, wear unit,thing,thing, become member,class, might unit,AT,DF, times FILE (writes down when everything begins and ends, see <see cref="Timeline"/>), smash x,y,x,y... (as a meteor smashes these cells), units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot; then, if wanted, the terrain under each, their distance and the first random number), scenery 0/1 (light and dust in fights), dive 0/1 (the camera's way into fights),
+/// put member,x,y (stands somebody elsewhere), learn unit,spell, wear unit,thing,thing, become member,class, might unit,AT,DF, times FILE (writes down when everything begins and ends, see <see cref="Timeline"/>), smash x,y,x,y... (as a meteor smashes these cells), units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot; then, if wanted, the terrain under each, their distance and the first random number), scenery 0/1 (light and dust in fights), dive 0/1 (the camera's way into fights), descend x,y,x,y,part (that way between two cells, 0 to 1), mood 0/1 (time of day, weather and wind of the map), glide x,y,seconds,
 /// spell n,a,b (only the pictures of spell n, cast by member a at where member b stands; with a fourth number every picture is kept), strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
 /// movie n (as the story shows it), finale n (what follows the last chapter with ending n, 80 to 94; with a second number the story flag 3E, 3F or 56 to set, in decimal),
+/// burden (prints how much memory the game takes and how much is drawn),
 /// dives (whether walls are in the way of the camera that dives into fights, for the whole map),
 /// play NAME (one of the records of <see cref="RecordsOf"/>, while the script goes on), event HEX (commands of the original's event language, docs/FORMATS.md), ending (settlement and what follows), win N (the scenario is won once the turn ends, and leads to N),
 /// campaign SEED (the whole game to an ending without anybody, the enemies falling one after the other; begins with `--scenario N` if given),
@@ -38,11 +39,13 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
             PrepareCampaign(int.Parse(campaign.Split(' ')[1]));
         else if (actions.FirstOrDefault() is "start" or "open" or "story" or "prepare")       // before the title asks
             (Pace.Automatic, Windows.Automatic) = (true, (_, _) => 0);
+        if (actions.FirstOrDefault() == "start")
+            RenderingServer.RenderLoopEnabled = false;
         await Wait(.5);
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "duel" or "spell" or "cast" or "hp" or "level" or "show" or "put" or "learn" or "wear" or "become" or "might" or "movie" or "finale" or "smash" or "last" or "scenery" or "sparks" or "lights" or "seed" or "dive" or "talk" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "duel" or "spell" or "cast" or "hp" or "level" or "show" or "put" or "learn" or "wear" or "become" or "might" or "movie" or "finale" or "smash" or "last" or "scenery" or "sparks" or "lights" or "seed" or "dive" or "descend" or "mood" or "glide" or "talk" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -85,6 +88,17 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                     Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = Enum.Parse<JoyButton>(rest) }); break;
                 case "look": game.View.Focus(new Vector2(n[0], n[1]), n.Length > 2); break;     // a third number: as far down as for somebody who talks
                 case "zoom": game.View.Zoom((int)n[0]); break;
+                case "mood":            // time of day, weather and wind of the map
+                    Settings.Change(Settings.Now with { MapMood = n[0] != 0 });
+                    break;
+                case "glide":           // the view moves to a cell: x, y, seconds
+                    var begin = game.View.Center;
+                    for (double since = 0; since < n[2]; since += GetProcessDeltaTime())
+                    {
+                        game.View.Focus(begin.Lerp(new Vector2(n[0], n[1]), Mathf.SmoothStep(0, 1, (float)(since / n[2]))));
+                        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    }
+                    break;
                 case "over": Move(GetViewport().GetScreenTransform() * (game.View.PointOf(new Vector2(n[0], n[1])) - new Vector2(0, 8 * game.View.DotSize))); break;
                 case "line":
                     await Line((int)n[0]);
@@ -136,10 +150,12 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "fight": _ = ShowFight([.. n.Select(f => (int)f)]); break;
                 case "duel": await ShowFight([.. n.Select(f => (int)f)]); break;       // the same, and waits for its end
                 case "scenery": Settings.Change(Settings.Now with { FightScenery = n[0] != 0 }); break;
-                case "sparks": Settings.Change(Settings.Now with { FightLights = n[0] != 0, StrongFightLights = n[0] > 1 }); break;
+                case "sparks": Settings.Change(Settings.Now with { FightLights = n[0] != 0 }); break;
                 case "seed": SpellPictures.Seed = (int)n[0]; break;
                 case "lights": Settings.Change(Settings.Now with { SpellLights = n[0] != 0 }); break;
                 case "dive": Settings.Change(Settings.Now with { Dives = n[0] != 0 }); break;
+                case "descend": ((StageView)game.View).Dive(new(n[0], n[1]), new(n[2], n[3]))(n[4]); break;
+                case "burden": Burden(); break;
                 case "dives": CountDives(); break;
                 case "play": PlayRecords(rest); break;
                 case "event": PlayCommands(rest); break;
@@ -202,6 +218,14 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         await Settle();
         game.PickCell(from);
         await ClickCell(pair.t, file);
+    }
+
+    static void Burden()
+    {
+        long Info(RenderingServer.RenderingInfo what) => (long)RenderingServer.GetRenderingInfo(what);
+        GD.Print($"burden: engine {OS.GetStaticMemoryUsage() >> 20} MB, program {GC.GetTotalMemory(false) >> 20} MB, all {System.Environment.WorkingSet >> 20} MB, "
+            + $"pictures on the card {Info(RenderingServer.RenderingInfo.TextureMemUsed) >> 20} MB, shapes {Info(RenderingServer.RenderingInfo.BufferMemUsed) >> 20} MB, "
+            + $"{Info(RenderingServer.RenderingInfo.TotalObjectsInFrame)} objects, {Info(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} draws, {Info(RenderingServer.RenderingInfo.TotalPrimitivesInFrame)} triangles");
     }
 
     /// <summary>For all neighbouring cells of the map: whether walls hide a fight between them from the camera that dives.</summary>

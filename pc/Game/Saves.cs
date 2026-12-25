@@ -96,12 +96,13 @@ public sealed record Settings(bool FightScenes = true, int Volume = 100, bool Ri
     public bool FightScenery { get; init; } = true;
     /// <summary>Spells light up the map and throw sparks and smoke (the user's wish, 2026-12-25); else the original's pictures alone.</summary>
     public bool SpellLights { get; init; } = true;
-    /// <summary>Blows throw sparks and light (sample of 2026-12-25; off until the user has chosen).</summary>
-    public bool FightLights { get; init; }
-    /// <summary>The stronger of the two samples.</summary>
-    public bool StrongFightLights { get; init; }
+    /// <summary>Blows and shots in fights throw sparks, dust and light (the user's choice, 2026-12-25); needs FightScenery.</summary>
+    public bool FightLights { get; init; } = true;
     /// <summary>The camera dives from the map into the fight, after the third game (the user's choice, 2026-12-24); else it only grows dark.</summary>
     public bool Dives { get; init; } = true;
+
+    /// <summary>Time of day, weather, wind and lamps on the map (the user's choice, 2026-12-25); else every map lies in the same sunlight.</summary>
+    public bool MapMood { get; init; } = true;
 
     static Settings? _now;
     public static Settings Now => _now ??= Load();
@@ -114,6 +115,8 @@ public sealed record Settings(bool FightScenes = true, int Volume = 100, bool Ri
         Sounds.Choice = to.Sound;
         if (to.Rich != before.Rich)
             StageView.Rich = to.Rich;
+        if (to.MapMood != before.MapMood)
+            StageView.MoodChanged();
         to.Save();
     }
 

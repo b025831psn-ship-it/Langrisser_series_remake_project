@@ -15,7 +15,6 @@ public partial class StageView : Node3D, IMapView
     /// </summary>
     static readonly float Stretch = Mathf.Sqrt2;
     const float MinDistance = 16, MaxDistance = 38;
-    static readonly Vector3 SunOffset = new(-12, 16, 9);
 
     /// <summary>0x0607077C: what the command range of player, friends and enemies is painted with.</summary>
     static readonly Color[] RangeColours = [new(.25f, .25f, .82f), new(0, .97f, 0), new(.97f, 0, 0)];
@@ -91,6 +90,7 @@ public partial class StageView : Node3D, IMapView
     {
         _roofs.Clear();
         _hidden.Clear();
+        _pictures.Clear();
         Folder = StageInfo.FolderOf(_scene.Battle.Save.Map);
         _info = StageInfo.Load(Folder);
         var ground = _scene.Battle.Ground;
@@ -100,7 +100,9 @@ public partial class StageView : Node3D, IMapView
         _air.BackgroundColor = Beyond;
         AddStage();
         AddWater();
+        SetMood();
         TilesChanged(from y in Enumerable.Range(0, ground.Height) from x in Enumerable.Range(0, ground.Width) select new Cell(x, y));
+        GC.Collect();                           // what was read is several times as large as what is kept
     }
 
     public void MapChanged()
@@ -111,10 +113,35 @@ public partial class StageView : Node3D, IMapView
             part.QueueFree();
         }
         _surfaces.Clear();
+        _beyond.Clear();
         _trees.Clear();
         (_patches, _patchPicture, _tiles, _roof) = (null, null, null, null);
         _wentBeyond = false;
         BuildGround();
+    }
+
+    MapMood? _mood;
+
+    /// <summary>The settings were changed, or another map is there.</summary>
+    public static void MoodChanged() => _shown?.SetMood();
+
+    /// <summary>Time of day, weather, wind and lamps of this scenario; with none everything is as without them.</summary>
+    void SetMood()
+    {
+        const int bridge = 10;                  // under the sky, but without shadows of clouds
+        _mood?.QueueFree();
+        var weather = Settings.Now.MapMood ? Weather.Of(_scene.Battle.Save.Scenario, _info.Indoor && _info.Map != bridge) : null;
+        _mood = weather == null ? null : new MapMood(weather, _info, Folder, _layerPicture, () => _center);
+        MapMood.Shine(weather, _mood, _sun, _air, _surfaces);
+        (_sunEnergy, _airEnergy) = (_sun.LightEnergy, _air.AmbientLightEnergy);
+        if (_mood != null)
+            AddChild(_mood);
+    }
+
+    public void DrawSky(CanvasItem on)
+    {
+        if (_dim <= 0)
+            _mood?.DrawBirds(on, _camera);
     }
 
     float _dim;
@@ -238,17 +265,15 @@ public partial class StageView : Node3D, IMapView
     {
         _sun = new DirectionalLight3D
         {
-            LightColor = new Color("ffe2b0"), LightEnergy = SunEnergy, ShadowEnabled = true, ShadowBias = .03f,
+            ShadowEnabled = true, ShadowBias = .03f,
             ShadowNormalBias = .6f, ShadowBlur = 2.2f, DirectionalShadowMaxDistance = 110,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits, LightAngularDistance = 0,
         };
         AddChild(_sun);
-        _sun.LookAtFromPosition(SunOffset, Vector3.Zero);
         _air = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = _night,
             AmbientLightSource = Godot.Environment.AmbientSource.Color,
-            AmbientLightColor = new Color("93a9e0"), AmbientLightEnergy = AirEnergy,
             TonemapMode = Godot.Environment.ToneMapper.Linear,
             GlowEnabled = true, GlowIntensity = .25f, GlowStrength = .9f, GlowHdrThreshold = .85f, GlowBloom = 0,
             GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Additive,
@@ -279,38 +304,124 @@ public partial class StageView : Node3D, IMapView
         _landAround = json.RootElement.TryGetProperty("edge", out var around) && around.GetProperty("p").GetArrayLength() > 0;
         foreach (var part in json.RootElement.EnumerateObject())
         {
-            float[] Floats(string key) => [.. part.Value.GetProperty(key).EnumerateArray().Select(x => x.GetSingle())];
-            float[] p = Floats("p"), n = Floats("n"), u = Floats("u");
-            if (p.Length == 0)
+            T[] Numbers<T>(string key, Func<JsonElement, T> read)
+            {
+                var list = part.Value.GetProperty(key);
+                var all = new T[list.GetArrayLength()];
+                int at = 0;
+                foreach (var number in list.EnumerateArray())
+                    all[at++] = read(number);
+                return all;
+            }
+            float[] Floats(string key) => Numbers(key, x => x.GetSingle());
+            if (part.Value.GetProperty("p").GetArrayLength() == 0)
                 continue;
+            bool replaced = EdgeLook > 0 && LandBeyond;
+            if (replaced && part.Name is "edge" or "around")
+                continue;                                   // the land beyond is made of the map's own
+            float[] p = Floats("p"), u = Floats("u");
             if (part.Name == "tree")
             {
                 AddTrees(p, u);
                 continue;
             }
-            var quads = part.Value.GetProperty("i").GetArrayLength() / 6 * 4 == p.Length / 3;     // cliffs and boulders are curved shapes whose parts share their corners
+            var n = Floats("n");
+            var corners = Numbers("i", x => x.GetInt32());
+            var quads = corners.Length / 6 * 4 == p.Length / 3;     // cliffs and boulders are curved shapes whose parts share their corners
             if (quads && part.Name is ("cut" or "rock" or "around"))
                 KeepInside(u, pictureSizes[part.Name]);
+            if (replaced)
+                AddBeyond(part.Name, p, n, u, corners);
+            var shape = new Shape(p, n, u, corners);
+            if (part.Name is not ("ground" or "edge"))
+                MeasureRoofs(p, corners);
+            AddShape(shape, materials[part.Name], shadow: part.Name is not ("ground" or "edge"));
+            if (EdgeLook == 0 && part.Name is ("ground" or "edge"))
+                AddMirrored(p, n, shape.Arrays(shape.Corners), materials["edge"]);
+        }
+    }
+
+    /// <summary>
+    /// Corners of triangles. The stage was made with counter-clockwise front faces, Godot's are clockwise.
+    /// </summary>
+    sealed class Shape
+    {
+        public readonly Vector3[] Places, Slants;
+        public readonly Vector2[] Pictures;
+        public readonly int[] Corners;
+
+        public Shape(Vector3[] places, Vector3[] slants, Vector2[] pictures, int[] corners) =>
+            (Places, Slants, Pictures, Corners) = (places, slants, pictures, corners);
+
+        public Shape(float[] p, float[] n, float[] u, int[] corners)
+        {
+            (Places, Slants, Pictures, Corners) = (new Vector3[p.Length / 3], new Vector3[p.Length / 3], new Vector2[p.Length / 3], new int[corners.Length]);
+            for (int k = 0; k < Places.Length; k++)
+            {
+                Places[k] = new Vector3(p[3 * k], p[3 * k + 1], p[3 * k + 2]);
+                Slants[k] = new Vector3(n[3 * k], n[3 * k + 1], n[3 * k + 2]);
+                Pictures[k] = new Vector2(u[2 * k], u[2 * k + 1]);
+            }
+            for (int t = 0; t < corners.Length; t += 3)
+                (Corners[t], Corners[t + 1], Corners[t + 2]) = (corners[t], corners[t + 2], corners[t + 1]);
+        }
+
+        public Godot.Collections.Array Arrays(int[] corners)
+        {
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = p.Chunk(3).Select(v => new Vector3(v[0], v[1], v[2])).ToArray();
-            arrays[(int)Mesh.ArrayType.Normal] = n.Chunk(3).Select(v => new Vector3(v[0], v[1], v[2])).ToArray();
-            arrays[(int)Mesh.ArrayType.TexUV] = u.Chunk(2).Select(v => new Vector2(v[0], v[1])).ToArray();
-            // the stage was made with counter-clockwise front faces, Godot's are clockwise
-            arrays[(int)Mesh.ArrayType.Index] = part.Value.GetProperty("i").EnumerateArray().Select(x => x.GetInt32())
-                .Chunk(3).SelectMany(t => new[] { t[0], t[2], t[1] }).ToArray();
-            if (part.Name is not ("ground" or "edge"))
-                MeasureRoofs(p, part.Value.GetProperty("i").EnumerateArray().Select(x => x.GetInt32()));
+            arrays[(int)Mesh.ArrayType.Vertex] = Places;
+            arrays[(int)Mesh.ArrayType.Normal] = Slants;
+            arrays[(int)Mesh.ArrayType.TexUV] = Pictures;
+            arrays[(int)Mesh.ArrayType.Index] = corners;
+            return arrays;
+        }
+
+        /// <summary>The part of it made of these triangles, with no corners but its own.</summary>
+        public Shape Part(List<int> triangles)
+        {
+            var known = new Dictionary<int, int>();
+            var mine = new int[triangles.Count];
+            for (int t = 0; t < mine.Length; t++)
+            {
+                if (!known.TryGetValue(triangles[t], out mine[t]))
+                    known[triangles[t]] = mine[t] = known.Count;
+            }
+            var (places, slants, pictures) = (new Vector3[known.Count], new Vector3[known.Count], new Vector2[known.Count]);
+            foreach (var (from, to) in known)
+                (places[to], slants[to], pictures[to]) = (Places[from], Slants[from], Pictures[from]);
+            return new(places, slants, pictures, mine);
+        }
+    }
+
+    /// <summary>Large shapes are cut into squares of cells: only what the camera or the light sees of them is drawn.</summary>
+    void AddShape(Shape shape, Material look, bool shadow)
+    {
+        const int square = 8, small = 500;
+        IEnumerable<Shape> pieces = [shape];
+        if (shape.Corners.Length > 3 * small)
+        {
+            var squares = new Dictionary<Vector2I, List<int>>();
+            for (int t = 0; t < shape.Corners.Length; t += 3)
+            {
+                var middle = (shape.Places[shape.Corners[t]] + shape.Places[shape.Corners[t + 1]] + shape.Places[shape.Corners[t + 2]]) / 3;
+                var at = new Vector2I(Mathf.FloorToInt(middle.X / square), Mathf.FloorToInt(middle.Z / square));
+                if (!squares.TryGetValue(at, out var list))
+                    squares[at] = list = [];
+                list.AddRange([shape.Corners[t], shape.Corners[t + 1], shape.Corners[t + 2]]);
+            }
+            pieces = squares.Values.Select(shape.Part);
+        }
+        foreach (var piece in pieces)
+        {
             var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            using (var arrays = piece.Arrays(piece.Corners))
+                mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
             _ground.AddChild(new MeshInstance3D
             {
-                Mesh = mesh, MaterialOverride = materials[part.Name],
-                CastShadow = part.Name is "ground" or "edge" ? GeometryInstance3D.ShadowCastingSetting.Off
-                    : GeometryInstance3D.ShadowCastingSetting.DoubleSided,
+                Mesh = mesh, MaterialOverride = look,
+                CastShadow = shadow ? GeometryInstance3D.ShadowCastingSetting.DoubleSided : GeometryInstance3D.ShadowCastingSetting.Off,
             });
-            if (part.Name is "ground" or "edge")
-                AddMirrored(p, n, arrays, materials["edge"]);
         }
     }
 
@@ -387,20 +498,30 @@ public partial class StageView : Node3D, IMapView
             };
             // the art is slanted: what stands higher is drawn further up, and its place in the stage lies nearer by as much
             _trees[new Vector2I(Mathf.FloorToInt(tree.Position.X), Mathf.FloorToInt(z - Mathf.Max(bottom, 0)))] = tree;
+            if (EdgeLook > 0 && LandBeyond)
+                AddTreesBeyond(tree);
             _ground.AddChild(tree);
         }
     }
+
+    /// <summary>Many surfaces share the stage's few large pictures.</summary>
+    readonly Dictionary<string, Texture2D> _pictures = [];
+
+    Texture2D Picture(string name, bool height = false) =>
+        _pictures.TryGetValue(name, out var p) ? p : _pictures[name] = Assets.Texture($"{Folder}/{name}.webp", true, height ? Image.Format.R8 : null);
 
     /// <summary>A picture of the stage and how high its paint stands, which the light then catches.</summary>
     ShaderMaterial Surface(string picture, Color? tint = null)
     {
         var m = new ShaderMaterial { Shader = Look("surface") };
-        m.SetShaderParameter("picture", Assets.Texture($"{Folder}/{picture}.webp", true));
-        m.SetShaderParameter("relief", Assets.Texture($"{Folder}/{picture}_h.webp", true));
+        m.SetShaderParameter("picture", Picture(picture));
+        m.SetShaderParameter("relief", Picture($"{picture}_h", height: true));
         m.SetShaderParameter("bump", picture == "ground" ? 4.7f : 3.4f);
         m.SetShaderParameter("crisp", 1f);
         m.SetShaderParameter("calm", .1f);
         m.SetShaderParameter("clouds", _info.Indoor ? 0f : 1f);
+        if (picture is "cut" or "ground" && _info.Water is { } water && water.Color[2] > 40)
+            m.SetShaderParameter("sea", new Vector3(water.Color[0], water.Color[1], water.Color[2]) / 255);
         m.SetShaderParameter("tint", tint ?? new Color(1.22f, 1.2f, 1.2f) * _info.Gain);
         return WithLayers(m);
     }
@@ -411,6 +532,7 @@ public partial class StageView : Node3D, IMapView
         m.SetShaderParameter("layers", _layerPicture);
         m.SetShaderParameter("threat_color", MapScene.ThreatColour);
         m.SetShaderParameter("layers_size", new Vector2(_layers.GetWidth(), _layers.GetHeight()));
+        SetEdge(m);
         _surfaces.Add(m);
         return m;
     }
@@ -422,6 +544,7 @@ public partial class StageView : Node3D, IMapView
         var m = WithLayers(new ShaderMaterial { Shader = Look("water") });
         var tone = Color.Color8((byte)water.Color[0], (byte)water.Color[1], (byte)water.Color[2]).SrgbToLinear();
         m.SetShaderParameter("better", 1f);
+        m.SetShaderParameter("own", false);
         m.SetShaderParameter("dots", 24f);
         m.SetShaderParameter("shore", Assets.Texture($"{Folder}/shore.webp"));
         m.SetShaderParameter("clouds", _info.Indoor ? 0f : 1f);
@@ -502,6 +625,7 @@ public partial class StageView : Node3D, IMapView
             look.SetShaderParameter("mirror", facing == Facing.Left ? 1 : 0);
             look.SetShaderParameter("grey", _scene.IsDone(m) ? 1 : 0);
             look.SetShaderParameter("flash", _scene.PoseOf(m).Flash);
+            look.SetShaderParameter("tint", _mood?.Figures ?? Vector3.One);
             look.SetShaderParameter("rows", _scene.PoseOf(m).Risen);
             s.Position = Feet(_scene.PlaceOf(m)) + new Vector3(0, Lift * _upright, 0);
             s.Scale = new Vector3(1, _upright, 1);
@@ -517,7 +641,7 @@ public partial class StageView : Node3D, IMapView
     // ------------------------------------------------------------ the light of spells
 
     const int MostShines = 8, WithShadow = 2;
-    const float SunEnergy = 1.55f, AirEnergy = .56f;
+    float _sunEnergy, _airEnergy;            // without a spell
     readonly OmniLight3D[] _shines = new OmniLight3D[MostShines];
     bool _shone;
 
@@ -530,7 +654,7 @@ public partial class StageView : Node3D, IMapView
             return;
         _shone = any;
         float left = 1 - _scene.Gloom;
-        (_sun.LightEnergy, _air.AmbientLightEnergy) = (SunEnergy * left, AirEnergy * left);
+        (_sun.LightEnergy, _air.AmbientLightEnergy) = (_sunEnergy * left, _airEnergy * left);
         var at = new Vector4[MostShines];
         var colours = new Vector3[MostShines];
         for (int i = 0; i < MostShines; i++)
@@ -624,6 +748,7 @@ public partial class StageView : Node3D, IMapView
             _layerPicture.Update(_layers);
         }
         var colour = _scene.Struck != null ? MapScene.StruckColour : led == null ? Colors.Transparent : RangeColours[(int)MapScene.SideOf(led)] with { A = _scene.RangeStrength };
+        _mood?.Follow(colour, MapScene.ThreatColour, _dim, _scene.Open != null);
         foreach (var m in _surfaces)
         {
             m.SetShaderParameter("range_color", colour);
@@ -700,12 +825,13 @@ public partial class StageView : Node3D, IMapView
         var middle = (a + d) / 2;
         var hiding = _trees.Values.Where(tree => Hides(tree, middle)).ToList();
         _hidden.AddRange(hiding);
-        _air.BackgroundColor = _info.Indoor ? _night : _day;        // what lies beyond the edge of the map comes into view
+        _air.BackgroundColor = _info.Indoor ? _night : _mood?.Sky ?? _day;        // what lies beyond the edge of the map comes into view
         _camera.Near = .05f;
         return t =>
         {
             foreach (var tree in hiding)
                 tree.Visible = t < .32f;                    // they go while the picture is drawn out
+            DarkenEdge(1 - Mathf.SmoothStep(0, .3f, t));
             Take(shots(t));
         };
     }
@@ -765,7 +891,7 @@ public partial class StageView : Node3D, IMapView
     /// <summary>How high walls, roofs and rocks stand in each cell, measured in cells.</summary>
     readonly Dictionary<Vector2I, float> _roofs = [];
 
-    void MeasureRoofs(float[] p, IEnumerable<int> corners)
+    void MeasureRoofs(float[] p, int[] corners)
     {
         foreach (var t in corners.Chunk(3))
         {
@@ -829,6 +955,7 @@ public partial class StageView : Node3D, IMapView
     {
         _hidden.ForEach(tree => tree.Visible = true);
         _hidden.Clear();
+        DarkenEdge(1);
         (_yaw, _upright, _camera.Fov, _camera.Near, _air.BackgroundColor) = (0, 1, UsualFov, UsualNear, Beyond);
         var middle = Inside(cell, beyond, talker: 1.5f);        // the first column inside the map's frame
         if (!beyond && _wentBeyond)             // back from there without a jump: not further out than it is

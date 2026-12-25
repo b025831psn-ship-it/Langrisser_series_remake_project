@@ -18,9 +18,11 @@ public static class Assets
     public static string File(string name) => Path.Combine(Folder, name);
     public static bool Exists(string name) => System.IO.File.Exists(File(name));
 
-    public static ImageTexture Texture(string name, bool mipmaps = false)
+    public static ImageTexture Texture(string name, bool mipmaps = false, Image.Format? format = null)
     {
         var image = Image.LoadFromFile(File(name)) ?? throw new FileNotFoundException(File(name));
+        if (format is { } wanted)
+            image.Convert(wanted);
         if (mipmaps)
             image.GenerateMipmaps();
         return ImageTexture.CreateFromImage(image);
