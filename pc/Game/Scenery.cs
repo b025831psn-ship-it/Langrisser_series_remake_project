@@ -154,6 +154,7 @@ public partial class Scenery : Control
         Open(false, Vector2.Zero, WholeHole);
         Visible = _front.Visible = true;
         Tint(Vector3.Zero, 0);
+        Shine([]);
         if (fight != null)
             Follow();
     }
@@ -279,6 +280,16 @@ public partial class Scenery : Control
         }
     }
 
+    /// <summary>What else shines: places in dots, how far, how strong, and the colour.</summary>
+    public void Shine(IEnumerable<(Vector2 At, float Reach, float Strength, Color Colour)> lights)
+    {
+        var at = new Vector4[Flashes];
+        var colours = new Vector3[Flashes];
+        foreach (var (l, i) in lights.Take(Flashes).Select((l, i) => (l, i)))
+            (at[i], colours[i]) = (new(l.At.X, l.At.Y, l.Reach, l.Strength), new(l.Colour.R, l.Colour.G, l.Colour.B));
+        Flash(at, colours);
+    }
+
     void LightUp()
     {
         var at = new Vector4[Flashes];
@@ -301,6 +312,11 @@ public partial class Scenery : Control
             at[n] = new(e.ScreenX, _fight.Stage.GroundAt(e.X) - e.Z + GroundShift, l.Reach, l.Strength);
             colours[n++] = l.Colour;
         }
+        Flash(at, colours);
+    }
+
+    void Flash(Vector4[] at, Vector3[] colours)
+    {
         foreach (var half in _halves)
         {
             ((ShaderMaterial)half.Material).SetShaderParameter("flashes", at);
@@ -349,6 +365,9 @@ public partial class Scenery : Control
     }
 
     const int Ages = 5;
+    /// <summary>A puff of smoke or dust in white; old from 0 to 1.</summary>
+    public static Texture2D Cloud(int shape, float old) => Clouds[(shape & 3) * Ages + Math.Clamp((int)(old * Ages), 0, Ages - 1)];
+
     static Texture2D[] Clouds => _clouds ??= [.. Enumerable.Range(0, 4 * Ages).Select(n => NewCloud(n / Ages, n % Ages))];
 
     /// <summary>A puff in dots: round lumps, lit from above, that drift apart with age.</summary>

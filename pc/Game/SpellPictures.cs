@@ -14,6 +14,10 @@ public sealed class SpellPictures(Theatre stage)
     readonly record struct Moment(SpellPicture Picture, bool AreaShown, IReadOnlyList<Member> Gone, int Risen);
 
     SpellLayer? _layer;
+    SpellLights? _lights;
+    /// <summary>For films that are to be compared: the same chances every time.</summary>
+    public static int? Seed { get; set; }
+    public static int NextSeed => Seed ?? Random.Shared.Next(1 << 16);
     SpellSceneScreen? _scene;
 
     /// <summary>Whether the caster is shown on the stage first; null = as the player has set it for fights.</summary>
@@ -85,13 +89,22 @@ public sealed class SpellPictures(Theatre stage)
         var battle = Map.Battle;
         var moments = MomentsOf(battle, spell, caster, at, hit);
         if (_layer == null)
+        {
             stage.Overlay.AddChild(_layer = new SpellLayer(battle.Tables, Place));
+            stage.Overlay.AddChild(_lights = new SpellLights(MiddleOf, () => stage.View().DotSize) { DrawPieces = _layer.DrawOn });
+            _lights.Changed = () => (Map.Shines, Map.Gloom) = (_lights.Shines, _lights.Gloom);
+        }
+        bool lit = Settings.Now.SpellLights && stage.View() is StageView;       // the Saturn's own picture stays as it was
+        if (lit)
+            _lights!.Begin(spell, onStage: false);
 
         Map.Casting = true;
         double time = 0;
         for (int shown = -1; shown < moments.Count;)
         {
             int now = (int)(time * PicturesPerSecond);
+            for (int i = shown + 1; lit && i <= now && i < moments.Count; i++)
+                _lights!.Step(moments[i].Picture);
             for (int i = shown + 1; i <= now && i < moments.Count; i++)     // a slow computer leaves out pictures, never sounds
                 foreach (int s in moments[i].Picture.Sounds.Where(s => s != StopSound))
                     Sounds.Effect(s);
@@ -104,6 +117,8 @@ public sealed class SpellPictures(Theatre stage)
             time += stage.Overlay.GetProcessDeltaTime() * (Pace.Skipping ? 8 : 1);
         }
         _layer.Clear();
+        if (lit)
+            _lights!.End();
         (Map.Casting, Map.Struck, Map.Shake, Map.Tint) = (false, null, default, default);
         foreach (var (m, p) in poses)
             p.Hidden = moments[^1].Gone.Contains(m);
@@ -114,6 +129,14 @@ public sealed class SpellPictures(Theatre stage)
     {
         var (middle, dot) = SpellLayer.OnMap(stage.View(), p);
         return (middle + Map.Shake * dot, dot);
+    }
+
+    /// <summary>Where the middle of a cell's 24 dots is seen, as for the pieces.</summary>
+    Vector2 MiddleOf(Vector2 cell)
+    {
+        const int feet = 11;
+        var view = stage.View();
+        return view.PointOf(cell) + (Map.Shake - new Vector2(0, feet)) * view.DotSize;
     }
 
     void Show(int spell, Battle battle, Member caster, Cell at, Moment now, Moment? before, Dictionary<Member, Pose> poses)
@@ -140,7 +163,7 @@ public sealed class SpellPictures(Theatre stage)
         foreach (var u in away)
             u.Status &= ~UnitStatus.OffMap;
         // numbers of its own, so that looking at a spell does not change the game
-        var show = new SpellShow(battle, spell, caster, at, new Rng(Random.Shared.Next(1 << 16)));
+        var show = new SpellShow(battle, spell, caster, at, new Rng(NextSeed));
         var moments = show.Play().Select(p => new Moment(p, show.AreaShown, [.. show.Gone], show.Risen)).ToList();
         foreach (var m in fallen)
             m.Set(MemberState.Fallen);

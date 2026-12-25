@@ -15,7 +15,6 @@ public partial class StageView : Node3D, IMapView
     /// </summary>
     static readonly float Stretch = Mathf.Sqrt2;
     const float MinDistance = 16, MaxDistance = 38;
-    static readonly Vector3 SunOffset = new(-12, 16, 9);
 
     /// <summary>0x0607077C: what the command range of player, friends and enemies is painted with.</summary>
     static readonly Color[] RangeColours = [new(.25f, .25f, .82f), new(0, .97f, 0), new(.97f, 0, 0)];
@@ -114,6 +113,7 @@ public partial class StageView : Node3D, IMapView
         _surfaces.Clear();
         _trees.Clear();
         (_patches, _patchPicture, _tiles, _roof) = (null, null, null, null);
+        _wentBeyond = false;
         BuildGround();
     }
 
@@ -130,6 +130,7 @@ public partial class StageView : Node3D, IMapView
         var weather = Settings.Now.MapMood ? Weather.Of(_scene.Battle.Save.Scenario, _info.Indoor && _info.Map != bridge) : null;
         _mood = weather == null ? null : new MapMood(weather, _info, Folder, _layerPicture, () => _center, () => _scene.Visible.Select(_scene.PlaceOf));
         MapMood.Shine(weather, _mood, _sun, _air, _surfaces);
+        (_sunEnergy, _airEnergy) = (_sun.LightEnergy, _air.AmbientLightEnergy);
         if (_mood != null)
             AddChild(_mood);
     }
@@ -527,6 +528,64 @@ public partial class StageView : Node3D, IMapView
         (_camera.HOffset, _camera.VOffset) = (_scene.Shake.X * cellsPerDot, -_scene.Shake.Y * cellsPerDot);
         PaintFlags();
         PaintLayers();
+        PaintShines();
+    }
+
+    // ------------------------------------------------------------ the light of spells
+
+    const int MostShines = 8, WithShadow = 2;
+    float _sunEnergy, _airEnergy;            // without a spell
+    readonly OmniLight3D[] _shines = new OmniLight3D[MostShines];
+    bool _shone;
+
+    /// <summary>Real lights for the ground, walls and trees; water and figures take no light and are told.</summary>
+    void PaintShines()
+    {
+        var lights = _scene.Shines;
+        bool any = lights.Count > 0 || _scene.Gloom > 0;
+        if (!any && !_shone)
+            return;
+        _shone = any;
+        float left = 1 - _scene.Gloom;
+        (_sun.LightEnergy, _air.AmbientLightEnergy) = (_sunEnergy * left, _airEnergy * left);
+        var at = new Vector4[MostShines];
+        var colours = new Vector3[MostShines];
+        for (int i = 0; i < MostShines; i++)
+        {
+            if (i >= lights.Count)
+            {
+                if (_shines[i] != null)
+                    _shines[i].Visible = false;
+                continue;
+            }
+            var (cell, height, colour, strength, reach) = lights[i];
+            if (_shines[i] == null)
+                AddChild(_shines[i] = new OmniLight3D { ShadowEnabled = i < WithShadow, ShadowBias = .06f, OmniAttenuation = 1.1f, LightSpecular = 0 });
+            var place = Feet(cell) + new Vector3(0, height * Stretch + .25f, .1f);
+            (_shines[i].Visible, _shines[i].Position, _shines[i].LightColor, _shines[i].LightEnergy, _shines[i].OmniRange) = (true, place, colour, strength, reach * 1.25f);
+            at[i] = new(place.X, place.Y, place.Z, reach * 1.25f);
+            colours[i] = new Vector3(colour.R, colour.G, colour.B) * strength;
+        }
+        foreach (var m in _surfaces)
+        {
+            m.SetShaderParameter("shine_at", at);
+            m.SetShaderParameter("shine_colour", colours);
+            m.SetShaderParameter("gloom", _scene.Gloom);
+        }
+        foreach (var s in _figures.Values.Where(s => s.Visible))
+        {
+            const float share = .22f, kept = .45f;              // they stay easier to see than the ground
+            var shine = Vector3.One * -_scene.Gloom * kept;
+            for (int i = 0; i < Math.Min(lights.Count, MostShines); i++)
+            {
+                float far = Mathf.Clamp(1 - s.Position.DistanceTo(new Vector3(at[i].X, at[i].Y, at[i].Z)) / at[i].W, 0, 1);
+                shine += colours[i] * far * far * share;
+            }
+            float most = Mathf.Max(shine.X, Mathf.Max(shine.Y, shine.Z));
+            if (most > 0)
+                shine /= 1 + most * 1.5f;                        // never so much that the dots are lost in white
+            ((ShaderMaterial)s.MaterialOverride).SetShaderParameter("shine", shine);
+        }
     }
 
     readonly List<MeshInstance3D> _flags = [];
@@ -590,16 +649,24 @@ public partial class StageView : Node3D, IMapView
         }
     }
 
-    /// <summary>Like the original's, the view ends where the map ends; only somebody who talks at its lower edge is lifted higher.</summary>
-    public Vector2 Inside(Vector2 cell, bool beyond)
+    /// <summary>Like the original's, the view ends where the map ends; only for somebody who talks it goes further: so that
+    /// he is lifted above the window at the lower edge, and at the left one stands beside his portrait and not behind it.</summary>
+    public Vector2 Inside(Vector2 cell, bool beyond) => Inside(cell, beyond, talker: cell.X);
+
+    /// <param name="talker">The column that has to be seen beside the portrait.</param>
+    Vector2 Inside(Vector2 cell, bool beyond, float talker)
     {
         var (ground, screen) = (_scene.Battle.Ground, GetViewport().GetVisibleRect().Size);
         var first = new Vector2(screen.X, screen.Y - StatusBar.Height) / 2 * CellsPerPixel;
         const float slant = .6f;            // so much more the leaning camera sees below
         var last = new Vector2(ground.Width, ground.Height - slant) - first;
+        float left = first.X;
         if (beyond)
+        {
             last.Y = ground.Height - 2;
-        return new Vector2(Between(cell.X, first.X, last.X), Between(cell.Y, first.Y, last.Y));
+            left = Math.Min(left, talker + (screen.X / 2 - TalkWindow.BesideFace(screen.X)) * CellsPerPixel);
+        }
+        return new Vector2(first.X > last.X ? Math.Min((first.X + last.X) / 2, Math.Max(left, cell.X)) : Between(cell.X, left, last.X), Between(cell.Y, first.Y, last.Y));
         static float Between(float at, float low, float high) => low > high ? (low + high) / 2 : Mathf.Clamp(at, low, high);
     }
 
@@ -634,7 +701,7 @@ public partial class StageView : Node3D, IMapView
         (_yaw, _upright) = (Mathf.DegToRad(s.Yaw), Mathf.Cos(Mathf.DegToRad(Pitch)) / Mathf.Max(Mathf.Cos(Mathf.DegToRad(s.Pitch)), .6f));
     }
 
-    Shot Usual => new(new Vector3(_center.X, 0, (_center.Y + StatusBar.Height / 2f * CellsPerPixel) * Stretch), Pitch, 0, _distance, UsualFov);
+    Shot Usual => new(Target, Pitch, 0, _distance, UsualFov);
     Vector3 BodyOf(Vector2 cell) => Feet(cell) + new Vector3(0, .5f, 0);
 
     /// <summary>
@@ -773,16 +840,55 @@ public partial class StageView : Node3D, IMapView
         return at.Z > -beyond && Math.Abs(at.X) < (at.Z > 0 ? near : beside) && at.Z < near;
     }
 
+    /// <summary>The view shows more than it may when nobody talks.</summary>
+    bool _wentBeyond;
+
     public void Focus(Vector2 cell, bool beyond = false)
     {
         _hidden.ForEach(tree => tree.Visible = true);
         _hidden.Clear();
         (_yaw, _upright, _camera.Fov, _camera.Near, _air.BackgroundColor) = (0, 1, UsualFov, UsualNear, Beyond);
-        _center = Inside(cell, beyond);
+        var middle = Inside(cell, beyond, talker: 1.5f);        // the first column inside the map's frame
+        if (!beyond && _wentBeyond)             // back from there without a jump: not further out than it is
+        {
+            if (cell.X < middle.X && _center.X < middle.X)
+                middle.X = Math.Max(cell.X, _center.X);
+            if (cell.Y > middle.Y && _center.Y > middle.Y)
+                middle.Y = Math.Min(cell.Y, _center.Y);
+        }
+        _center = middle;
+        _wentBeyond = middle != Inside(middle, false);
         float a = Mathf.DegToRad(Pitch);
-        // the status bar covers the lower part: the middle of what is left lies higher
-        var target = new Vector3(_center.X, 0, (_center.Y + StatusBar.Height / 2f * CellsPerPixel) * Stretch);
+        var target = Target;
         _camera.LookAtFromPosition(target + new Vector3(0, Mathf.Sin(a), Mathf.Cos(a)) * _distance, target);
+    }
+
+    /// <summary>The status bar covers the lower part: the middle of what is left lies higher. Above the floors of a high castle the
+    /// camera rises, else figures up there would be twice as large and leave the window.</summary>
+    Vector3 Target => new Vector3(_center.X, FloorHeight, _center.Y + FloorHeight + StatusBar.Height / 2f * CellsPerPixel) * new Vector3(1, Stretch, Stretch);
+
+    /// <summary>How high the floor is around the middle of the view, in cells; what is no higher than usual counts as the ground.</summary>
+    float FloorHeight
+    {
+        get
+        {
+            const int around = 3;
+            float sum = 0;
+            for (int y = -around; y <= around; y++)
+                for (int x = -around; x <= around; x++)
+                    sum += _info.HeightAt(_center + new Vector2(x - .5f, y - .5f));
+            sum /= (2 * around + 1) * (2 * around + 1);
+            return sum * Mathf.SmoothStep(1.5f, 4.5f, sum);
+        }
+    }
+
+    public float Row
+    {
+        get
+        {
+            Vector2 At(float y) => _camera.UnprojectPosition(new Vector3(_center.X, FloorHeight, y + FloorHeight) * new Vector3(1, Stretch, Stretch));
+            return (At(_center.Y) - At(_center.Y - 2)).Y / 2;
+        }
     }
 
     public void Pan(Vector2 pixels)

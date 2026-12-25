@@ -8,7 +8,7 @@ namespace Langrisser.Game;
 /// Plays a list of actions for checks without a person: `Game -- --script "start; cell 20,32; shot a.png"`.
 /// Actions: start (only as the first; on to the player's first turn, with all soldiers hired), settle (waits until the player can move), hurry 0/1 (nobody has to click texts away),
 /// open (the same up to the opening scene), story (up to the world map before the scenario), prepare (up to the preparation; with `--scenario N` that of another scenario), cell x,y (as if that cell were clicked), over x,y (mouse over that cell), line n (of the open menu),
-/// put member,x,y (stands somebody elsewhere), learn unit,spell, wear unit,thing,thing, become member,class, times FILE (writes down when everything begins and ends, see <see cref="Timeline"/>), smash x,y,x,y... (as a meteor smashes these cells), units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot; then, if wanted, the terrain under each, their distance and the first random number), scenery 0/1 (light and dust in fights), dive 0/1 (the camera's way into fights), mood 0/1 (time of day, weather and wind of the map), glide x,y,seconds,
+/// put member,x,y (stands somebody elsewhere), learn unit,spell, wear unit,thing,thing, become member,class, might unit,AT,DF, times FILE (writes down when everything begins and ends, see <see cref="Timeline"/>), smash x,y,x,y... (as a meteor smashes these cells), units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot; then, if wanted, the terrain under each, their distance and the first random number), scenery 0/1 (light and dust in fights), dive 0/1 (the camera's way into fights), mood 0/1 (time of day, weather and wind of the map), glide x,y,seconds,
 /// spell n,a,b (only the pictures of spell n, cast by member a at where member b stands; with a fourth number every picture is kept), strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
 /// movie n (as the story shows it), finale n (what follows the last chapter with ending n, 80 to 94; with a second number the story flag 3E, 3F or 56 to set, in decimal),
 /// dives (whether walls are in the way of the camera that dives into fights, for the whole map),
@@ -44,7 +44,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" or "learn" or "wear" or "become" or "movie" or "finale" or "smash" or "last" or "scenery" or "dive" or "mood" or "glide" or "talk" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "cast" or "hp" or "level" or "show" or "put" or "learn" or "wear" or "become" or "might" or "movie" or "finale" or "smash" or "last" or "scenery" or "lights" or "seed" or "dive" or "mood" or "glide" or "talk" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -118,6 +118,10 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                     var bearer = game.Flow!.Battle.Units[(int)n[0]];
                     (bearer.Item1, bearer.Item2) = ((int)n[1], (int)n[2]);
                     break;
+                case "might":           // a unit by its number, then its AT and DF
+                    await Settle();
+                    (game.Flow!.Battle.Units[(int)n[0]].At, game.Flow.Battle.Units[(int)n[0]].Df) = ((byte)n[1], (byte)n[2]);
+                    break;
                 case "become":          // a member by the numbers of "units", then his class
                     await Settle();
                     game.Flow!.Battle.Units[(int)n[0] / 10][(int)n[0] % 10].Class = (byte)n[1];
@@ -138,9 +142,14 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                     break;
                 case "units": ListUnits(); break;
                 case "spell": await ShowSpell((int)n[0], (int)n[1], (int)n[2], n.Length > 3); break;
+                case "cast": await Cast((int)n[0], (int)n[1], new Cell((int)n[2], (int)n[3]), n.Length > 4 ? (int)n[4] : 0); break;
+                case "hp": game.Flow!.Battle.Units[(int)n[0] / 10][(int)n[0] % 10].Hp = (int)n[1]; break;
+                case "level": game.Flow!.Battle.Units[(int)n[0]].Level = (byte)n[1]; break;
                 case "strike": await Strike(rest); break;
                 case "fight": ShowFight([.. n.Select(f => (int)f)]); break;
                 case "scenery": Settings.Change(Settings.Now with { FightScenery = n[0] != 0 }); break;
+                case "seed": SpellPictures.Seed = (int)n[0]; break;
+                case "lights": Settings.Change(Settings.Now with { SpellLights = n[0] != 0 }); break;
                 case "dive": Settings.Change(Settings.Now with { Dives = n[0] != 0 }); break;
                 case "dives": CountDives(); break;
                 case "play": PlayRecords(rest); break;
@@ -232,7 +241,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         GD.Print($"map {game.Flow.Battle.Save.Map}");
         for (int i = 0; i < units.Length; i++)
             foreach (var m in units[i].All.Where(m => m.Alive && units[i].OnMap))
-                GD.Print($"{10 * i + m.Index}: unit {units[i].Id} side {units[i].Side} class {m.Class} at {m.X},{m.Y}");
+                GD.Print($"{10 * i + m.Index}: unit {units[i].Id} side {units[i].Side} class {m.Class} type {game.Flow!.Battle.TroopType(m)} at {m.X},{m.Y}");
     }
 
     /// <summary>Only the scene of a fight between two figures, by unit and as if they stood side by side; nothing comes of it.</summary>
@@ -253,6 +262,29 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         for (int i = 0; film && !show.IsCompleted; i++)
             await Shot($"spell{spell:D2}_{i:D3}.png");
         await show;
+    }
+
+    /// <summary>Really casts a spell (26 and more: calls a monster; 20: sends the unit of the fifth number), member by the
+    /// numbers of "units", with what it does to all it reaches, but without the events that could follow.</summary>
+    async Task Cast(int spell, int caster, Cell at, int sent)
+    {
+        await Settle();
+        var flow = game.Flow!;
+        var m = flow.Battle.Units[caster / 10][caster % 10];
+        m.Unit.Mp = 99;
+        m.State &= ~MemberState.Acted;      // he may have cast one just before
+        foreach (var u in flow.Battle.Units)
+            u.Status = 0;                       // a stronger protection would not take the place of a weaker one
+        var director = new Director(game.Theatre!);
+        AddChild(director);
+        GD.Print($"cast {spell} from {Engine.GetProcessFrames()}");
+        if (spell == Spells.Teleport)
+            await director.Depart(m, flow.Battle.Units[sent]);
+        await director.Play(spell >= Spells.Count ? flow.Summon(m.Unit, spell - Spells.Count).Take(1)
+            : spell == Spells.Teleport ? flow.Send(m, flow.Battle.Units[sent], at).Take(1)
+            : Enumerable.Repeat<Show>(Spells.Cast(flow.Battle, spell, m, at, byPlayer: true), 1).Concat(Aftermath.ClearFallen(flow.Battle)));
+        director.QueueFree();
+        GD.Print($"cast {spell} to {Engine.GetProcessFrames()}: {string.Join(" ", flow.Battle.Units.SelectMany(u => u.All).Where(x => x.Exists && x.Hp < 10).Select(x => $"{x.X},{x.Y}:{x.Hp}"))}");
     }
 
     async void PlayRecords(string name)

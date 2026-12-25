@@ -75,7 +75,10 @@ public partial class SpellLayer(GameTables tables, Func<SpellPiece, (Vector2 Mid
         _pieces.QueueRedraw();
     }
 
-    void DrawPieces(Pieces canvas)
+    /// <summary>The pieces of this moment once more, on something else.</summary>
+    public void DrawOn(CanvasItem canvas) => DrawPieces(canvas);
+
+    void DrawPieces(CanvasItem canvas)
     {
         if (_now == null)
             return;

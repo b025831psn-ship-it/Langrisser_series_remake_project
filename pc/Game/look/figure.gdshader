@@ -11,6 +11,7 @@ uniform float bright = 1.0;
 uniform vec3 tint = vec3(1.0);
 uniform float grey = 0.0;          // 1: has acted
 uniform float rows = 24.0;         // so many of 24 rows have come out of the ground
+uniform vec3 shine = vec3(0.0);    // light that a spell throws on it
 uniform float flash = 0.0;         // 0 to 1: turned white
 // The original draws a figure always over the map. Here it stays where it is seen but counts as much nearer to the camera,
 // before walls and trees; all by the same share, so that whoever stands in front stays in front.
@@ -46,5 +47,5 @@ void fragment() {
 		c.a = max(c.a, o);
 	}
 	if (c.a < 0.5) discard;
-	ALBEDO = col;
+	ALBEDO = col * (vec3(1.0) + shine);
 }

@@ -129,10 +129,12 @@ public sealed partial class SpellShow
             show.DrawFilm(middle + show.Way(angle, _height), Film, _frame, at);
             if (_frame == 0)
             {
+                show.Hint(HintKind.StoneFalls, middle + show.Way(angle, _height), at);
                 _height -= Speed;
                 if (_height > 0)
                     return true;
                 _frame = 1;
+                show.Hint(HintKind.StoneHits, middle, at);
                 show.Add(new Jolt());
                 foreach (var off in new Spot[] { new(-24, -24), new(-24, 8), new(8, 8), new(8, -24) })
                     show.Add(new FourDusts(middle + off, at));
@@ -246,6 +248,7 @@ public sealed partial class SpellShow
                 {
                     _frame = 1;
                     show.SoundOnce(52);
+                    show.Hint(HintKind.IceBreaks, _place + new Spot(8, 24), at);
                 }
                 return true;
             }
@@ -332,6 +335,8 @@ public sealed partial class SpellShow
             var p = _place + show._sway;
             int shown = tile + (_age++ & 1) * Other;
             show.Draw(p - new Spot(0, 48), 16, 64, shown, at);
+            if (tile == 32)
+                show.Hint(HintKind.WhirlTurns, p + new Spot(0, 12), at);
             show.Draw(p - new Spot(0, 64), 16, 16, shown + 8, at);
             foreach (int y in new[] { 96, 128, 160, 192 })
                 show.Draw(p - new Spot(0, y), 16, 32, shown, at);
@@ -422,6 +427,7 @@ public sealed partial class SpellShow
                 return false;
             }
             show._shake = new(_now, 0);
+            show.Hint(HintKind.GroundShakes, show._onStage ? show._stage : MiddleOf(show.From), null);
             if (_edge == _now)
             {
                 bool right = _edge >= 0;
@@ -486,6 +492,8 @@ public sealed partial class SpellShow
             Add(new ClosingRing(i * 60 % 360, 2 * i));
         yield return AllGone;
         Sound(51);
+        foreach (var m in TargetMembers)
+            Hint(HintKind.TakesHold, MiddleOf(CellOf(m)), CellOf(m));
         foreach (var w in Finish())
             yield return w;
     }
@@ -675,6 +683,8 @@ public sealed partial class SpellShow
 
         public override bool Step(SpellShow show)
         {
+            if (_frame == 0 && _left == Time)
+                show.Hint(HintKind.Travels, MiddleOf(CellOf(member)), CellOf(member));
             show.DrawFilm(place, Film, _frame, CellOf(member));
             if (--_left == 0)
             {
@@ -733,6 +743,7 @@ public sealed partial class SpellShow
 
         public override bool Step(SpellShow show)
         {
+            show.Hint(HintKind.CircleTurns, place + new Spot(8, 8), at);
             int tile = Tile + 4 * (_shape & 3);
             foreach (var (x, y) in new[] { (-8, -8), (8, -8), (8, 8), (-8, 8) })
                 show.Draw(place + new Spot(x, y), 16, 16, tile, at, x > 0, y > 0);

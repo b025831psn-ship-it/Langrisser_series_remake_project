@@ -21,6 +21,9 @@ public partial class TalkWindow : Control
     /// </summary>
     const int PointFromWindow = 0x6F - 32, UsualPoint = 63, FaceDot = 2 * FaceScale;
     static readonly Dictionary<string, int[]> Points = File.Exists(Assets.File("portraits/points.json")) ? Json<Dictionary<string, int[]>>("portraits/points.json") : [];
+    /// <summary>From here on nobody is hidden by a portrait.</summary>
+    public static float BesideFace(float screen) => LeftOf(screen) + 430;
+    static float LeftOf(float screen) => MathF.Round((screen - OrderWindows.Across * Tile) / 2) + Column * Tile;
     /// <summary>0x0603CCB0: a letter every five pictures of the screen; every four while a voice speaks (0x0602BCCC).</summary>
     const double SilentLetters = 60 / 5.0, SpokenLetters = 60 / 4.0;
     /// <summary>Eyes and mouth go on every third picture.</summary>
@@ -86,6 +89,8 @@ public partial class TalkWindow : Control
     public float Down { get; set; } = 10;
     public int FirstRow { get; set; } = 2;
     public Vector2 Corner => _box.Position;
+    internal Rect2 Face => _face.Visible && _face.Texture != null ? _face.GetGlobalRect() : new();
+    internal Rect2 Box => _box.GetGlobalRect();
     readonly Control _above = new();
 
     public override void _Ready()
@@ -211,7 +216,7 @@ public partial class TalkWindow : Control
     {
         var screen = GetViewportRect().Size;
         _face.Texture = null;
-        float left = MathF.Round((screen.X - OrderWindows.Across * Tile) / 2) + Column * Tile;
+        float left = LeftOf(screen.X);
         if (OfGoddess)
         {
             _above.CustomMinimumSize = new Vector2(0, FirstRow * Tile - _box.GetThemeStylebox("panel").GetMargin(Side.Top));
