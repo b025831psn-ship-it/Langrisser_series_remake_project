@@ -30,6 +30,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     readonly Dictionary<Soldier, Playing> _playing = [];
     readonly FightPanel _panel = new(tables, texts);
     readonly Scenery _scenery = new() { ShowBehindParent = true };
+    FightLights _lights = null!;
     readonly ColorRect _black = new() { Color = Colors.Black };
     Fight? _fight;
     Member[] _members = [];
@@ -41,7 +42,10 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         TextureFilter = TextureFilterEnum.Nearest;
         AddChild(_scenery);
+        _lights = new FightLights(() => Dot) { DrawFires = DrawFires, DustAt = _scenery.DustAt };
+        AddChild(_lights);
         AddChild(_scenery.Front);
+        _scenery.Shines = () => _lights.Shines;
         _scenery.Shades = Shades;
         AddChild(_panel);
         _black.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -66,6 +70,8 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         _members = [scene.Attacker, scene.Defender];
         _playing.Clear();
         _skip = false;
+        if (Settings.Now.FightLights && Settings.Now.FightScenery)
+            _lights.Begin(_fight);
         var stage = _fight.Stage;
         (_left, _right) = (Background(stage.LeftBackground), Background(stage.RightBackground));
         ShowScenery(_fight);
@@ -124,6 +130,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         await Dark(true);
         Sounds.Silence();
         _panel.Visible = false;
+        _lights.End();
         _fight = null;
         _scenery.Hide();
         QueueRedraw();
@@ -165,6 +172,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     {
         foreach (var part in new[] { _scenery, _scenery.Front })
             (part.Position, part.Scale) = (Origin, Vector2.One * Zoomed);
+        (_lights.Position, _lights.Scale) = (Origin, Vector2.One * Zoomed);
         if (_scenery.Visible)
             _scenery.Open(_sinceEntry < Settled, Entrance.Point, Hole);
     }
@@ -231,6 +239,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     {
         Settle(StepTime);
         Advance();
+        _lights.Follow();
         if (_scenery.Visible)
             _scenery.Follow();
         MakeNoise();
@@ -294,9 +303,9 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         DrawSetTransform(Origin, 0, Vector2.One * Zoomed);
         if (plain)
             DrawStage(fight.Stage);
-        var things = fight.Soldiers.Where(s => s.OnStage && _playing.ContainsKey(s)).Select(s => (s.Z, (Action)(() => DrawSoldier(this, s))))
-            .Concat(fight.Effects.Where(e => e.Drawn).Select(e => (e.Z, (Action)(() => DrawEffect(e)))))
-            .Concat(plain ? [] : _scenery.Dust(this));
+        var things = fight.Soldiers.Where(s => s.OnStage && _playing.ContainsKey(s)).Select(s => (s.Z, (Action)(() => DrawSoldier(this, s, _lights.On(s)))))
+            .Concat(fight.Effects.Where(e => e.Drawn).Select(e => (e.Z, (Action)(() => DrawEffect(this, e)))))
+            .Concat(plain ? [] : _scenery.Dust(this)).Concat(_lights.Among(this));
         foreach (var (_, draw) in things.OrderByDescending(t => t.Item1))
             draw();
         if (fight.Stage.Split)
@@ -367,20 +376,28 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         (on ?? this).DrawTextureRect(t, box, false, tint);
     }
 
-    void DrawEffect(Effect e)
+    /// <summary>Whatever burns or shines by itself, once more.</summary>
+    void DrawFires(CanvasItem on)
+    {
+        foreach (var e in _fight?.Effects ?? [])
+            if (e.Drawn && e.Kind is not (EffectKind.Arrow or EffectKind.Dust or EffectKind.SwarmDust or EffectKind.SwarmPiece or EffectKind.Swarm or EffectKind.Debris or EffectKind.Flash or EffectKind.MuzzleLight))
+                DrawEffect(on, e);
+    }
+
+    void DrawEffect(CanvasItem on, Effect e)
     {
         int x = e.ScreenX, y = e.ScreenY;
         bool left = e.By?.Side == 1;
         var look = e.By is { } by ? figures.Of(_members[by.Side].Unit.Id, by.Class, _members[by.Side].IsCommander) : default;
         // turned over for the right side, but its place is not
-        void DrawEffectPiece(FightPiece q) => DrawPiece(left ? q with { X = -q.X - q.Width } : q, x, y, left, look);
+        void DrawEffectPiece(FightPiece q) => DrawPiece(left ? q with { X = -q.X - q.Width } : q, x, y, left, look, on: on);
         switch (e)
         {
             case Projectile p:
                 // the original counts these from the left edge of the weapon, whichever way it flies
                 var piece = _art.Missile(p.Kind == EffectKind.Bolt, p.Weapon, p.Age);
                 int edge = p.FliesLeft ? x - piece.Width : x;
-                DrawPiece(piece with { X = p.FliesLeft ? -(edge + piece.X - x) - piece.Width : -piece.X }, x, y, p.FliesLeft, look);
+                DrawPiece(piece with { X = p.FliesLeft ? -(edge + piece.X - x) - piece.Width : -piece.X }, x, y, p.FliesLeft, look, on: on);
                 break;
             case HomingBolt:
                 for (int i = 2; i >= 0; i--)
@@ -393,20 +410,20 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
                 DrawEffectPiece(_art.Bird(e.Sequence, e.Frame));
                 break;
             case Lightning:
-                DrawLightning(x, y, e.Age);
+                DrawLightning(on, x, y, e.Age);
                 break;
             case Laser:
-                DrawRay(x, y - 20, left);
+                DrawRay(on, x, y - 20, left);
                 break;
             case Flash:
-                DrawRect(new Rect2(0, 0, Size.X, StageHeight * Dot), new Color(1, 1, 1, .5f));
+                on.DrawRect(new Rect2(0, 0, Size.X, StageHeight * Dot), new Color(1, 1, 1, .5f));
                 break;
             case SkyBlast or LaserGlow or MuzzleLight:
-                Glow(x, y, e is SkyBlast ? 9 + e.Age % 4 : 5);
+                Glow(on, x, y, e is SkyBlast ? 9 + e.Age % 4 : 5);
                 break;
             case LightColumn:
-                DrawRect(new Rect2((x - 14) * Dot, 0, 28 * Dot, (Stage.Bottom + GroundShift) * Dot), new Color(1, 1, .75f, .45f));
-                DrawRect(new Rect2((x - 7) * Dot, 0, 14 * Dot, (Stage.Bottom + GroundShift) * Dot), new Color(1, 1, 1, .7f));
+                on.DrawRect(new Rect2((x - 14) * Dot, 0, 28 * Dot, (Stage.Bottom + GroundShift) * Dot), new Color(1, 1, .75f, .45f));
+                on.DrawRect(new Rect2((x - 7) * Dot, 0, 14 * Dot, (Stage.Bottom + GroundShift) * Dot), new Color(1, 1, 1, .7f));
                 break;
             default:
                 if (e.Sequence >= 0)
@@ -415,28 +432,28 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
         }
     }
 
-    void Glow(int x, int y, float r)
+    void Glow(CanvasItem on, int x, int y, float r)
     {
         var middle = new Vector2(x, y + GroundShift) * Dot;
-        DrawCircle(middle, r * Dot, new Color(1, .6f, .1f, .45f));
-        DrawCircle(middle, r * .7f * Dot, new Color(1, .9f, .4f, .8f));
-        DrawCircle(middle, r * .4f * Dot, Colors.White);
+        on.DrawCircle(middle, r * Dot, new Color(1, .6f, .1f, .45f));
+        on.DrawCircle(middle, r * .7f * Dot, new Color(1, .9f, .4f, .8f));
+        on.DrawCircle(middle, r * .4f * Dot, Colors.White);
     }
 
-    void DrawLightning(int x, int y, int age)
+    void DrawLightning(CanvasItem on, int x, int y, int age)
     {
         var points = new List<Vector2>();
         for (int i = 0; i <= 8; i++)
             points.Add(new Vector2(x + (i == 8 ? 0 : ((x * 7 + i * 13 + age * 5) % 11) - 5) * 1.4f, (y + GroundShift) * i / 8f) * Dot);
-        DrawPolyline([.. points], new Color(.3f, .6f, 1, .7f), 4 * Dot);
-        DrawPolyline([.. points], Colors.White, 1.5f * Dot);
+        on.DrawPolyline([.. points], new Color(.3f, .6f, 1, .7f), 4 * Dot);
+        on.DrawPolyline([.. points], Colors.White, 1.5f * Dot);
     }
 
-    void DrawRay(int x, int y, bool left)
+    void DrawRay(CanvasItem on, int x, int y, bool left)
     {
         var box = new Rect2(left ? 0 : x * Dot, (y + GroundShift - 8) * Dot, (left ? x : Stage.Width - x) * Dot, 16 * Dot);
-        DrawRect(box, new Color(.5f, .7f, 1, .6f));
-        DrawRect(box.GrowIndividual(0, -4 * Dot, 0, -4 * Dot), Colors.White);
+        on.DrawRect(box, new Color(.5f, .7f, 1, .6f));
+        on.DrawRect(box.GrowIndividual(0, -4 * Dot, 0, -4 * Dot), Colors.White);
     }
 
     void ShowHp()

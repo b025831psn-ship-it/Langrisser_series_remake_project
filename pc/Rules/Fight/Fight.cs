@@ -10,6 +10,10 @@ public enum FightSound
 /// <param name="By">Who falls, for a scream.</param>
 public readonly record struct Noise(FightSound Sound, Soldier? By = null);
 
+/// <summary>A blow that fell in this step, only for pictures the original does not have.</summary>
+/// <param name="Shot">The weapon from the air that brought it.</param>
+public readonly record struct Blow(Soldier? By, Soldier Enemy, bool Hit, Effect? Shot = null);
+
 /// <summary>
 /// One fight (0x060381D0), step for step as the original plays it. Checked against tools/fight_model.py, which has been
 /// compared with the original program itself; docs/program/06.md and 07.md describe the rules.
@@ -93,6 +97,7 @@ public sealed partial class Fight
     public bool MarchIn()
     {
         _noises.Clear();
+        _blows.Clear();
         if (!Animation || HasMarchedIn)
             return false;
         if (!_sceneReady)
@@ -115,6 +120,7 @@ public sealed partial class Fight
     {
         while (MarchIn()) { }
         _noises.Clear();
+        _blows.Clear();
         foreach (var m in Soldiers)
             if (m.Hp > 0 || m.State == SoldierState.Falling)
                 Act(m);
@@ -136,6 +142,7 @@ public sealed partial class Fight
     public bool WalkHome()
     {
         _noises.Clear();
+        _blows.Clear();
         if (!_leaving)
             foreach (var m in Soldiers.Where(m => m.Hp > 0))
             {
@@ -187,6 +194,11 @@ public sealed partial class Fight
 
     /// <summary>What is to be heard in this step.</summary>
     public IReadOnlyList<Noise> Noises => _noises;
+
+    readonly List<Blow> _blows = [];
+    /// <summary>Who was struck in this step, or warded a blow off.</summary>
+    public IReadOnlyList<Blow> Blows => _blows;
+    internal void Note(Blow blow) => _blows.Add(blow);
 
     internal void Hear(FightSound sound) => _noises.Add(new(sound));
 
