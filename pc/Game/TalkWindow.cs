@@ -7,7 +7,7 @@ namespace Langrisser.Game;
 /// <summary>The window in which people talk: portrait with moving eyes and mouth, name and text.</summary>
 public partial class TalkWindow : Control
 {
-    const int TextSize = OrderWindows.LargeText, FaceScale = 2, BoxHeight = 320, Below = StatusBar.Height + 4, Rim = 10, AboveFace = 4;
+    const int TextSize = OrderWindows.LargeText, FaceScale = 2, BoxHeight = 320, Below = StatusBar.Height + 4, Rim = 10;
     /// <summary>So much of the screen's height lies behind the window.</summary>
     public const int Covered = BoxHeight + Below;
     /// <summary>In tiles, as in the original: 33 wide from column 4 on, the words two tiles from its edge.</summary>
@@ -16,8 +16,8 @@ public partial class TalkWindow : Control
     public CanvasGroup Layer { get; } = Skin.Layer();
     /// <summary>
     /// 0x0603CCB0: every portrait has a point of its own, which comes to (0x6F, 0x6C) of the screen, just inside the window that
-    /// begins at dot 32. So all of them stand on the window, and the top of the tallest is above the screen. Here (the user's wish, 2026-12-25) the
-    /// tallest stand lower instead, a part of the chest behind the window, so that no helmet is cut off.
+    /// begins at dot 32. So all of them stand on the window with neck and shoulders to be seen, and the tip of a tall helmet or
+    /// of hair is above the screen (the user's wish, 2026-12-25; they stood lower for a day, and Elwin had no neck).
     /// </summary>
     const int PointFromWindow = 0x6F - 32, UsualPoint = 63, FaceDot = 2 * FaceScale;
     static readonly Dictionary<string, int[]> Points = File.Exists(Assets.File("portraits/points.json")) ? Json<Dictionary<string, int[]>>("portraits/points.json") : [];
@@ -229,8 +229,8 @@ public partial class TalkWindow : Control
             _face.Texture = Assets.Dots($"portraits/{_picture}.png", FaceScale);
             var size = _face.Texture.GetSize();
             int point = Points.TryGetValue(_picture, out var p) ? p[0] : UsualPoint;
-            float foot = screen.Y - Covered + Rim, top = Math.Max(foot - size.Y, AboveFace);
-            _face.Size = new Vector2(size.X, foot - top);        // the window lets the map through, but not him
+            float top = screen.Y - Covered + Rim - size.Y;
+            _face.Size = size;
             _face.Position = new Vector2(left + (PointFromWindow - point) * FaceDot, top);
         }
         _box.Size = new Vector2(Across * Tile, BoxHeight);
