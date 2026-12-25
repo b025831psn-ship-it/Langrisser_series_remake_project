@@ -48,6 +48,7 @@ public sealed partial class Fight
         m.Strikes--;
         if (hit)
             LoseHp(enemy);
+        Note(new(m, enemy, hit));
         if (!hit || enemy.Hp != 0)
             Hear(FightSound.Clash);
     }
@@ -125,7 +126,10 @@ public sealed partial class Fight
         if (!enemy.Charging)
             enemy.Stop();
         if (hit)
+        {
             LoseHp(enemy);
+            Note(new(null, enemy, true));
+        }
     }
 
     /// <summary>One blow on the living enemy with the lowest number; false if there is nothing to do.</summary>

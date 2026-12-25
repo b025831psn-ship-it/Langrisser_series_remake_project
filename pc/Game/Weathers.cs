@@ -34,6 +34,11 @@ public sealed record Weather
     /// <summary>For caves and halls; only there, as the others only under the sky.</summary>
     public bool Inside { get; init; }
 
+    /// <summary>The same in the pictures of fights; none leaves them as they are.</summary>
+    public FightSky? Fights { get; init; }
+    /// <summary>What lies over the map that is shown.</summary>
+    public static Weather? Now { get; set; }
+
     static readonly Color White = new(1, .99f, .97f), Black = new(.29f, .26f, .34f);
 
     static readonly Weather Fair = new() { Breeze = 1, Leaves = 44, Birds = White };
@@ -41,11 +46,13 @@ public sealed record Weather
     static readonly Weather Sea = Fair with { Breeze = 1.2f, Leaves = 0 };
     static readonly Weather Morning = new()
     {
+        Fights = FightSky.Morning,
         Sun = new("ffe9cc"), SunStrength = 1.4f, SunFrom = new(-15, 12, 8), Shade = new("9db4e0"), ShadeStrength = .62f, Sky = new("c4d2dc"),
         WaterLight = new(.85f, .95f, 1), Mist = .1f, Breeze = .5f, Leaves = 14, Birds = White,
     };
     static readonly Weather Dusk = new()
     {
+        Fights = FightSky.Dusk,
         Sun = new("ffa956"), SunStrength = 2.1f, SunFrom = new(-16, 9.5f, 6), Shade = new("9490d0"), ShadeStrength = .7f, Sky = new("d08a62"),
         Figures = new(1.05f, .97f, .9f), WaterLight = new(.95f, .72f, .78f), WaterGlow = new(.17f, .075f, .03f), Marks = .15f,
         Breeze = .6f, Leaves = 36, Birds = Black, Lit = true,
@@ -53,22 +60,26 @@ public sealed record Weather
     /// <summary>The ash-grey sky over the castle of the demons.</summary>
     static readonly Weather Gloomy = new()
     {
+        Fights = FightSky.Gloomy,
         Sun = new("cfc8dc"), SunStrength = 1.0f, Shadows = .6f, Shade = new("9a98c8"), ShadeStrength = .6f, Sky = new("7d7f8a"),
         Figures = new(.96f, .95f, 1.01f), WaterLight = new(.6f, .62f, .76f), WaterGlow = new(.015f, .012f, .03f), Marks = .25f,
         Mist = .1f, Breeze = 1, Leaves = 18, Birds = Black, Lit = true,
     };
     static readonly Weather Fog = new()
     {
+        Fights = FightSky.Fog,
         Sun = new("e8edf0"), SunStrength = 1.05f, Shadows = .55f, Shade = new("a9bad4"), ShadeStrength = .68f, Sky = new("b4c2cc"), Marks = .2f,
         Figures = new(.97f, .99f, 1), WaterLight = new(.62f, .82f, .86f), WaterGlow = new(.02f, .04f, .045f), Mist = .44f, Breeze = .3f, Birds = White,
     };
     static readonly Weather Wet = new()
     {
+        Fights = FightSky.Wet,
         Sun = new("b4c6dc"), SunStrength = .72f, Shadows = .5f, Shade = new("8ba2c8"), ShadeStrength = .62f, Sky = new("6c7b89"), Marks = .4f, Pale = .8f,
         Figures = new(.93f, .97f, 1.02f), WaterLight = new(.5f, .62f, .68f), WaterGlow = new(.01f, .02f, .03f), Rain = true, Mist = .08f, Breeze = 1.4f, Leaves = 26,
     };
     static readonly Weather Night = new()
     {
+        Fights = FightSky.Night,
         Sun = new("86a8ff"), SunStrength = .62f, SunFrom = new(11, 16, 8), Shade = new("5a76dc"), ShadeStrength = .56f, Sky = new("101c3c"), Marks = 1, Pale = .56f,
         Figures = new(.88f, .93f, 1.05f), WaterLight = new(.30f, .38f, .5f), WaterGlow = new(.015f, .03f, .055f), Breeze = .4f, Fireflies = 90, Lit = true,
     };

@@ -78,6 +78,7 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
         if (Settings.Now.FightScenery)
             _scenery.Show(scene.Stage, _back.Texture, _back.Texture, Size);
         _back.Visible = !_scenery.Visible;
+        _figures.SelfModulate = _scenery.Figures;
         _grounds = (scene.Ground, scene.OtherGround);
         _tint.SetShaderParameter("tint", Vector3.Zero);
         _tint.SetShaderParameter("shift", 0);

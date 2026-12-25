@@ -45,7 +45,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "cast" or "hp" or "level" or "show" or "put" or "learn" or "wear" or "become" or "might" or "movie" or "finale" or "smash" or "last" or "scenery" or "lights" or "seed" or "dive" or "descend" or "mood" or "glide" or "talk" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "duel" or "spell" or "cast" or "hp" or "level" or "show" or "put" or "learn" or "wear" or "become" or "might" or "movie" or "finale" or "smash" or "last" or "scenery" or "sparks" or "sky" or "lights" or "seed" or "dive" or "descend" or "mood" or "glide" or "talk" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -147,8 +147,11 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "hp": game.Flow!.Battle.Units[(int)n[0] / 10][(int)n[0] % 10].Hp = (int)n[1]; break;
                 case "level": game.Flow!.Battle.Units[(int)n[0]].Level = (byte)n[1]; break;
                 case "strike": await Strike(rest); break;
-                case "fight": ShowFight([.. n.Select(f => (int)f)]); break;
+                case "fight": _ = ShowFight([.. n.Select(f => (int)f)]); break;
+                case "duel": await ShowFight([.. n.Select(f => (int)f)]); break;       // the same, and waits for its end
                 case "scenery": Settings.Change(Settings.Now with { FightScenery = n[0] != 0 }); break;
+                case "sparks": Settings.Change(Settings.Now with { FightLights = n[0] != 0, StrongFightLights = n[0] > 1 }); break;
+                case "sky": Scenery.FollowsMap = n[0] != 0; break;      // fights in the map's time and weather
                 case "seed": SpellPictures.Seed = (int)n[0]; break;
                 case "lights": Settings.Change(Settings.Now with { SpellLights = n[0] != 0 }); break;
                 case "dive": Settings.Change(Settings.Now with { Dives = n[0] != 0 }); break;
@@ -407,7 +410,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
     }
 
     /// <param name="n">Attacker, defender; if wanted the terrain under each, how many cells lie between them, and the first random number.</param>
-    async void ShowFight(int[] n)
+    async Task ShowFight(int[] n)
     {
         var (attacker, defender) = (n[0], n[1]);
         await Settle();
@@ -420,6 +423,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         for (int i = 0; i < 2 && n.Length > 3; i++)
             battle.Ground.Terrain[under[i]] = (byte)n[2 + i];
         var scene = new FightScene(a, d, Combat.Begin(battle, a, d, animation: true, dice: n.Length > 5 ? new Rng(n[5]) : null));
+        GD.Print($"fight from picture {Engine.GetProcessFrames()}");
         await game.Theatre!.Fight(scene);
         GD.Print($"fight over at picture {Engine.GetProcessFrames()}: {scene.Fight.Attacker.Lost} and {scene.Fight.Defender.Lost} lost after {scene.Fight.Time} steps");
         for (int i = 0; i < 2; i++)

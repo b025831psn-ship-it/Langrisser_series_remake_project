@@ -167,6 +167,7 @@ public sealed class Projectile : Effect
         Show();
         _gap = 30;                                          // anything but 0: no more vanishing behind the middle
         _count = 0;
+        Fight.Note(new(By, target, _hits, this));
         _phase = _hits ? Phase.Stuck : Phase.Deflected;
         if (!_hits)
         {
