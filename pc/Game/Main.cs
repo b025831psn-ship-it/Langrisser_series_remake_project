@@ -355,7 +355,7 @@ public partial class Main : Node
     {
         bool runs = _theatre is { } t && _turn != null && Flow is { Over: false } && !WaitsForInput
             && !t.Scene.Story && !t.Scene.MenuOpen && !t.Talk.Visible;
-        int speed = runs ? Settings.Now.Speed : 1;
+        double speed = runs ? Settings.Now.Speed : 1;
         if (speed == 1 && !_hastened)
             return;                         // checks set a speed of their own
         (Engine.TimeScale, _hastened) = (speed, speed != 1);

@@ -35,7 +35,7 @@ public partial class Monkey : Node
         (_seed, _actions) = (n.ElementAtOrDefault(0), n.Length > 1 ? n[1] : 3000);
         _dice = new Random(_seed);
         Engine.TimeScale = _haste = n.Length > 2 ? n[2] : 20;
-        Settings.Change(Settings.Now with { Speed = 1 << _dice.Next(3), FightScenes = _dice.Next(4) > 0, Foresees = _dice.Next(4) > 0, Searches = _dice.Next(4) > 0, Dives = _dice.Next(2) > 0 });
+        Settings.Change(Settings.Now with { Speed = Settings.Speeds[_dice.Next(Settings.Speeds.Length)], FightScenes = _dice.Next(4) > 0, Foresees = _dice.Next(4) > 0, Searches = _dice.Next(4) > 0, Dives = _dice.Next(2) > 0 });
         _game.Seed = _seed;
         OS.LowProcessorUsageModeSleepUsec = 1;      // without a window the engine rests after every picture
         ProcessPriority = 100;          // after the game has drawn conclusions from what happened
@@ -377,7 +377,7 @@ public partial class Monkey : Node
 
     public override void _Process(double delta)
     {
-        if (Engine.TimeScale is 1 or 2 or 4)         // the game's own choice of speed
+        if (Array.IndexOf(Settings.Speeds, Engine.TimeScale) >= 0)         // the game's own choice of speed
             Engine.TimeScale = _haste;
         // between two actions pass one to four pictures of the screen, so that some come while things move
         if (--_frame > 0)

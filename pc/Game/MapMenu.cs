@@ -200,7 +200,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
         var box = Open(6, 2, Wide, 18, s =>
         {
             var now = Settings.Now;
-            string[] values = [Switched(now.Foresees), Switched(now.ShowsThreat), Switched(now.Searches), Switched(now.Dives), Switched(now.FightScenery), Switched(now.FightLights && now.FightScenery), Switched(now.MapMood), Switched(now.SpellLights), Switched(now.EdgesMove), $"{now.Speed}배"];
+            string[] values = [Switched(now.Foresees), Switched(now.ShowsThreat), Switched(now.Searches), Switched(now.Dives), Switched(now.FightScenery), Switched(now.FightLights && now.FightScenery), Switched(now.MapMood), Switched(now.SpellLights), Switched(now.EdgesMove), System.FormattableString.Invariant($"{now.Speed}배")];
             for (int i = 0; i < names.Length; i++)
             {
                 s.Write(names[i], 2, first + step * i);
@@ -222,7 +222,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
                 6 => now with { MapMood = !now.MapMood },
                 7 => now with { SpellLights = !now.SpellLights },
                 8 => now with { EdgesMove = !now.EdgesMove },
-                _ => now with { Speed = now.Speed >= 4 ? 1 : now.Speed * 2 },
+                _ => now with { Speed = Settings.Speeds.FirstOrDefault(s => s > now.Speed, 1) },
             });
             box.Fresh();
         }
