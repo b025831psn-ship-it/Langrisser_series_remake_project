@@ -287,7 +287,8 @@ public partial class StageView : Node3D, IMapView
                 AddTrees(p, u);
                 continue;
             }
-            if (part.Name is "cut" or "rock" or "around")
+            var quads = part.Value.GetProperty("i").GetArrayLength() / 6 * 4 == p.Length / 3;     // cliffs and boulders are curved shapes whose parts share their corners
+            if (quads && part.Name is ("cut" or "rock" or "around"))
                 KeepInside(u, pictureSizes[part.Name]);
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
