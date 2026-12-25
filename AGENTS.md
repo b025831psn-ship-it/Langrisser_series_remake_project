@@ -26,6 +26,8 @@
 
 ## 검사 (저장소 맨 위 폴더에서)
 
+이 PC의 .NET 10과 Godot은 PATH에 없다. 명령 창마다 먼저 하나를 실행한다: PowerShell은 `. .\private\env.ps1`, Git Bash는 `. private/env.sh`. 그러면 `dotnet`과 `godot`을 그대로 쓸 수 있다. 자세한 것은 `private/윈도우_환경.md`.
+
 ```sh
 dotnet build pc/Game/Game.csproj
 dotnet test pc/Rules.Tests --filter "FullyQualifiedName!~Whole"          # 빠른 시험
