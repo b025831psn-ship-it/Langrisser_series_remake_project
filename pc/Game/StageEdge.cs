@@ -34,6 +34,7 @@ public partial class StageView
         m.SetShaderParameter("inside", new Vector4(stage.Inner[0], stage.Inner[1], stage.Inner[2], stage.Inner[3]));
         m.SetShaderParameter("sea_above", SeaAbove(stage));
         m.SetShaderParameter("sea_below", SeaBelow(stage));
+        m.SetShaderParameter("gorge", IsValley(stage));
         m.SetShaderParameter("indoor", !HasLandBeyond(stage));
     }
 
@@ -54,10 +55,35 @@ public partial class StageView
         {
             _beyond[part] = m = Surface(part is "rock" or "tree" ? "tree" : part == "ground" ? "ground" : "cut");
             m.SetShaderParameter("own", false);
+            if (part == "ground")
+                EndRoads(m);
             if (part == "mountain")
                 m.SetShaderParameter("low_cut", .06f);
         }
         return m;
+    }
+
+    /// <summary>The valley's stage has some of its floor beside the map too; it would shine through where the land sinks into the dark.</summary>
+    int[] WithoutSideFloors(float[] p, int[] corners)
+    {
+        const float floor = -4;
+        bool Beside(int[] t) => t.All(k => p[3 * k + 1] < floor) && (t.All(k => p[3 * k] <= _info.Inner[0]) || t.All(k => p[3 * k] >= _info.Inner[2]));
+        return [.. corners.Chunk(3).Where(t => !Beside(t)).SelectMany(t => t)];
+    }
+
+    void EndRoads(ShaderMaterial m)
+    {
+        const int plain = 0, road = 2;
+        var ground = _scene.Battle.Ground;
+        var cells = Enumerable.Range(0, ground.Terrain.Length).ToLookup(i => ground.Terrain[i]);
+        if (!cells[road].Any() || cells[plain].GroupBy(i => ground.Untouched[i]).MaxBy(g => g.Count()) is not { } grass)
+            return;
+        var roads = Image.CreateEmpty(ground.Width, ground.Height, false, Image.Format.R8);
+        foreach (int i in cells[road])
+            roads.SetPixel(i % ground.Width, i / ground.Width, Colors.White);
+        m.SetShaderParameter("paths_end", true);
+        m.SetShaderParameter("roads", ImageTexture.CreateFromImage(roads));
+        m.SetShaderParameter("grass", new Vector2(grass.First() % ground.Width, grass.First() / ground.Width));
     }
 
     /// <summary>The eight places around the map: the lines at which it is mirrored.</summary>
@@ -65,7 +91,7 @@ public partial class StageView
     {
         foreach (float? x in new float?[] { null, _info.Inner[0], _info.Inner[2] })
             foreach (float? z in new float?[] { null, _info.Inner[1], _info.Inner[3] })
-                if ((x != null || z != null) && !(SeaAbove(_info) && z == _info.Inner[1]) && !(SeaBelow(_info) && z == _info.Inner[3]))
+                if ((x != null || z != null) && !(SeaAbove(_info) && z == _info.Inner[1]) && !((SeaBelow(_info) || Valley) && z == _info.Inner[3]))
                     yield return (x, z);
     }
 
@@ -100,8 +126,7 @@ public partial class StageView
                     px = 2 * line - px;
                 if (z is { } row)
                     pz = Whole(k) ? pz + 2 * row - middle[body![k]].Low - middle[body[k]].High
-                        // the art is slanted: at the lower edge the floor of the valley lies further back than its brink
-                        : 2 * row - pz + (Valley && row == _info.Inner[3] ? 2 * py : 0);
+                        : 2 * row - pz;
                 return new Vector3(px, py - under, pz - under);
             }
             int Corner(int k)
