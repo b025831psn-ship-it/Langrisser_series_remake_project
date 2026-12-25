@@ -563,7 +563,7 @@ public partial class StageView : Node3D, IMapView
             }
             float most = Mathf.Max(shine.X, Mathf.Max(shine.Y, shine.Z));
             if (most > 0)
-                shine /= 1 + most * 1.5f;                        // never so much that the dots are lost in white
+                shine /= 1 + most * 1.5f * SpellLights.Power;                        // never so much that the dots are lost in white
             ((ShaderMaterial)s.MaterialOverride).SetShaderParameter("shine", shine);
         }
     }

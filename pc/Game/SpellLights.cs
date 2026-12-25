@@ -43,6 +43,11 @@ public partial class SpellLights(Func<Vector2, Vector2> pointOf, Func<float> dot
         public float Now => Age < 0 ? 0 : Strength * Mathf.Pow(1 - Mathf.Clamp(Age / (float)Life, 0, 1), 1.6f);
     }
 
+    /// <summary>1 as first shown to the user, 2 the stronger one they asked to see beside it (2026-12-25).</summary>
+    public static float Power { get; set; } = 1;
+    static float More(float most) => Mathf.Lerp(1, most, Power - 1);
+    int Many(int n) => (int)(n * More(2) + _dice.NextSingle() * .999f * (Power - 1));
+
     static readonly Color[]
         Fire = [new(1, .98f, .82f), new(1, .86f, .38f), new(1, .62f, .16f), new(.93f, .36f, .08f), new(.62f, .16f, .06f), new(.30f, .07f, .05f)],
         Spark = [new(1, 1, 1), new(.80f, .93f, 1), new(.50f, .76f, 1), new(.26f, .48f, 1), new(.13f, .22f, .72f)],
@@ -79,7 +84,7 @@ public partial class SpellLights(Func<Vector2, Vector2> pointOf, Func<float> dot
     public Action? Changed { get; set; }
 
     public IReadOnlyList<SpellShine> Shines =>
-        [.. _lamps.Where(l => l.Now > .02f).Select(l => new SpellShine(l.Cell, l.Height, l.Colour, l.Now * (1 - l.Flicker * _dice.NextSingle()), l.Reach)).OrderByDescending(s => s.Strength)];
+        [.. _lamps.Where(l => l.Now > .02f).Select(l => new SpellShine(l.Cell, l.Height, l.Colour, l.Now * More(1.7f) * (1 - l.Flicker * _dice.NextSingle()), l.Reach * More(1.35f))).OrderByDescending(s => s.Strength)];
 
     public override void _Ready()
     {
@@ -105,11 +110,12 @@ public partial class SpellLights(Func<Vector2, Vector2> pointOf, Func<float> dot
         _struck.Clear();
         var (core, glow) = spell switch
         {
-            Spells.Thunder => (.38f, .42f),
+            Spells.Thunder => (.38f / More(2), .42f / More(1.5f)),
             Spells.Meteor => onStage ? (.5f, .7f) : (.14f, .5f),
             _ => (.30f, .34f),
         };
-        SetShine(_shining, core, glow);
+        SetShine(_shining, core, glow * More(1.6f));
+        SetShine(_sparkling, .95f, .5f * (spell == Spells.Thunder ? 1 : More(1.9f)));
         _pieces.SelfModulate = Heal(spell) ? new Color(.80f, 1, .42f, .5f) : Colors.White;       // the white sparks would drown everything
         Visible = true;
     }
@@ -146,10 +152,11 @@ public partial class SpellLights(Func<Vector2, Vector2> pointOf, Func<float> dot
         _gloomGoal = _spell switch
         {
             Spells.Meteor => _onStage ? .25f : .56f,
-            Spells.Thunder => _onStage ? .2f : picture.White > 200 || _struck.Count > 0 ? .62f : _gloomGoal,
+            Spells.Thunder => _onStage ? .2f : picture.White > 200 || _struck.Count > 0 ? .62f : 0,
             _ when Heal(_spell) => _onStage ? .12f : .34f,
             _ => 0,
         };
+        _gloomGoal = Mathf.Min(_gloomGoal * More(1.35f), .8f);
         foreach (var h in picture.Hints)
         {
             var (cell, at) = Placed(h.X, h.Y, h.At);
@@ -184,7 +191,7 @@ public partial class SpellLights(Func<Vector2, Vector2> pointOf, Func<float> dot
 
     void Falls(Vector2 cell, Vector2 at)
     {
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < Many(2); i++)
             _grains.Add(new() { Shape = Shape.Ember, Cell = cell, At = at + Around(9), Speed = new(Between(-.3f, .3f), Between(-1.6f, -.2f)), Drag = .96f,
                 Life = _dice.Next(12, 28), Size = _dice.Next(3) == 0 ? 2 : 1, Colours = Fire });
         if (_step % 2 == 0)
@@ -200,17 +207,24 @@ public partial class SpellLights(Func<Vector2, Vector2> pointOf, Func<float> dot
         _lamps.Add(new() { Cell = cell, Height = .9f, Colour = new(1, .72f, .38f), Strength = 7, Reach = 6, Life = 26 });
         _lamps.Add(new() { Cell = cell, Height = .4f, Colour = new(1, .36f, .10f), Strength = 2.2f, Reach = 3, Life = 80, Flicker = .25f });
         Ring(cell, 52, 20, Fire);
-        for (int i = 0; i < 46; i++)
-            _grains.Add(new() { Shape = Shape.Ember, Cell = cell, At = ground + new Vector2(Between(-10, 10), Between(-5, 1)), Speed = Toward(Between(-2.75f, -.4f), Between(1, 4.2f)),
+        if (Power > 1)                                      // the ground burns on
+        {
+            Ring(cell, 78, 30, Fire);
+            for (int i = 0; i < 40; i++)
+                _grains.Add(new() { Shape = Shape.Ember, Cell = cell, At = ground + new Vector2(Between(-17, 17), Between(-7, 7)), Speed = new(Between(-.12f, .12f), -Between(.2f, .8f)),
+                    Age = -_dice.Next(70), Life = _dice.Next(26, 60), Size = _dice.Next(3) == 0 ? 2 : 1, Colours = Fire });
+        }
+        for (int i = 0; i < Many(46); i++)
+            _grains.Add(new() { Shape = Shape.Ember, Cell = cell, At = ground + new Vector2(Between(-10, 10), Between(-5, 1)), Speed = Toward(Between(-2.75f, -.4f), Between(1, 4.2f * More(1.3f))),
                 Fall = .10f, Drag = .985f, Floor = Ground + Between(-6, 10), Life = _dice.Next(34, 90), Size = _dice.Next(3) == 0 ? 2 : 1, Colours = Fire });
-        for (int i = 0; i < 9; i++)
+        for (int i = 0; i < Many(9); i++)
             _grains.Add(new() { Shape = Shape.Chip, Cell = cell, At = ground + Around(8), Speed = Toward(Between(-2.6f, -.55f), Between(1.4f, 3.2f)),
                 Fall = .13f, Floor = Ground + Between(-4, 10), Life = _dice.Next(45, 80), Size = _dice.Next(2) + 1, Colours = Earth });
-        for (int i = 0; i < 9; i++)
+        for (int i = 0; i < Many(9); i++)
         {
             float side = Between(-1, 1);
             _grains.Add(new() { Shape = Shape.Smoke, Cell = cell, At = ground + new Vector2(side * 16, Between(-8, 5)), Speed = new(side * .9f, Between(-.55f, -.12f)), Drag = .95f,
-                Life = _dice.Next(50, 95), Size = Between(1.3f, 2.4f), Look = _dice.Next(4), Colours = i % 3 == 0 ? Sand : Soot });
+                Life = (int)(_dice.Next(50, 95) * More(1.4f)), Size = Between(1.3f, 2.4f) * More(1.35f), Look = _dice.Next(4), Colours = i % 3 == 0 ? Sand : Soot });
         }
     }
 
@@ -227,8 +241,8 @@ public partial class SpellLights(Func<Vector2, Vector2> pointOf, Func<float> dot
         _lamps.Add(new() { Cell = _onStage ? foot : cell, Height = 1.6f, Colour = BoltLight, Strength = _onStage ? 4 : 2.4f, Reach = 6, Life = 30, Flicker = .45f });
         if (!_onStage)
             Ring(cell, 40, 16, Spark);
-        for (int i = 0; i < 26; i++)
-            _grains.Add(new() { Shape = Shape.Ember, Cell = cell, At = foot + Around(4), Speed = Toward(Between(-3, -.15f), Between(1.2f, 4.4f)),
+        for (int i = 0; i < Many(26); i++)
+            _grains.Add(new() { Shape = Shape.Ember, Cell = cell, At = foot + Around(4), Speed = Toward(Between(-3, -.15f), Between(1.2f, 4.4f * More(1.3f))),
                 Fall = .14f, Drag = .97f, Floor = foot.Y + Between(-4, 8), Life = _dice.Next(14, 44), Colours = Spark });
         for (int i = 0; i < 4; i++)
             _grains.Add(new() { Shape = Shape.Smoke, Cell = cell, At = foot + new Vector2(Between(-8, 8), -2), Speed = new(Between(-.3f, .3f), Between(-.45f, -.2f)), Drag = .97f,
@@ -243,10 +257,10 @@ public partial class SpellLights(Func<Vector2, Vector2> pointOf, Func<float> dot
         for (int i = 0; i < 2; i++)                         // twigs in the air
         {
             var from = foot + new Vector2(Between(-6, 6), -Between(25, BoltHeight));
-            Branch(cell, from, from + new Vector2((_dice.Next(2) * 2 - 1) * Between(18, 46), Between(14, 48)), 5);
+            Branch(cell, from, from + new Vector2((_dice.Next(2) * 2 - 1) * Between(18, 46) * More(1.5f), Between(14, 48)), (int)(5 * More(1.4f)));
         }
         for (int i = 0; i < 2; i++)                         // and along the ground
-            Branch(cell, foot, foot + new Vector2((_dice.Next(2) * 2 - 1) * Between(14, 40), Between(-9, 12)), 4);
+            Branch(cell, foot, foot + new Vector2((_dice.Next(2) * 2 - 1) * Between(14, 40) * More(1.5f), Between(-9, 12)), (int)(4 * More(1.3f)));
     }
 
     void Branch(Vector2 cell, Vector2 from, Vector2 to, int life)
@@ -262,9 +276,9 @@ public partial class SpellLights(Func<Vector2, Vector2> pointOf, Func<float> dot
     {
         _lamps.Add(new() { Cell = cell, Height = .9f, Colour = HealLight, Strength = .85f, Reach = 2.8f, Life = 75 });
         _grains.Add(new() { Shape = Shape.Beam, Cell = cell, At = new(0, Ground + 2), Life = 62, Colours = Life_ });
-        Ring(cell, 17, 34, Life_);
-        for (int i = 0; i < 22; i++)
-            _grains.Add(new() { Shape = Shape.Mote, Cell = cell, At = new(Between(-11, 11), Ground + Between(-8, 3)), Speed = new(0, -Between(.25f, .85f)), Age = -_dice.Next(34),
+        Ring(cell, 17 * More(1.6f), 34, Life_);
+        for (int i = 0; i < Many(22); i++)
+            _grains.Add(new() { Shape = Shape.Mote, Cell = cell, At = new(Between(-11, 11), Ground + Between(-8, 3)), Speed = new(0, -Between(.25f, .85f * More(1.5f))), Age = -_dice.Next(34),
                 Life = _dice.Next(34, 62), Size = i % 2 == 0 ? 2 : 1, Look = _dice.Next(60), Colours = Life_ });
     }
 
@@ -363,8 +377,8 @@ public partial class SpellLights(Func<Vector2, Vector2> pointOf, Func<float> dot
                 case Shape.Branch:
                     var line = g.Path.Select(Pixel).ToArray();
                     float fade = 1 - g.Old * .6f;
-                    on.DrawPolyline(line, new Color(.28f, .46f, 1, fade), size * 1.6f);
-                    on.DrawPolyline(line, new Color(.92f, .97f, 1, fade), size * .7f);
+                    on.DrawPolyline(line, new Color(.28f, .46f, 1, fade), size * 1.6f * More(1.2f));
+                    on.DrawPolyline(line, new Color(.92f, .97f, 1, fade), size * .7f * More(1.15f));
                     break;
             }
         }
@@ -386,17 +400,18 @@ public partial class SpellLights(Func<Vector2, Vector2> pointOf, Func<float> dot
     /// <summary>A soft column of light that grows out of the ground and thins out again.</summary>
     static void PaintBeam(Painter on, Grain g, Vector2 foot, float size)
     {
-        const int half = 11, high = 58;
+        const int half = 11;
+        float high = 58 * More(1.7f);
         float strength = Mathf.Sin(Mathf.Pow(g.Old, .55f) * Mathf.Pi), wide = half * (.55f + .45f * strength);
         for (int x = -half; x < half; x++)
         {
             float side = Mathf.Abs(x + .5f) / wide;
             if (side >= 1)
                 continue;
-            float stripe = .75f + .25f * Mathf.Sin(x * 1.9f + g.Age * .07f), a = .27f * strength * (1 - side * side) * stripe;
+            float stripe = .75f + .25f * Mathf.Sin(x * 1.9f + g.Age * .07f), a = .27f * More(1.35f) * strength * (1 - side * side) * stripe;
             const int steps = 8;
             for (int k = 0; k < steps; k++)
-                on.DrawRect(new Rect2(foot + new Vector2(x, -(k + 1) * high / (float)steps) * size, size, high / (float)steps * size),
+                on.DrawRect(new Rect2(foot + new Vector2(x, -(k + 1) * high / steps) * size, size, high / steps * size),
                     Life_[1] with { A = a * (1 - k / (float)steps) });
         }
     }
