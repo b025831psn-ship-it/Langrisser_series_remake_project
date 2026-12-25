@@ -400,7 +400,8 @@ public partial class Director(Theatre stage) : Node
         var from = view.Center;
         var goal = new Vector2(to.X + .5f, to.Y + .5f + up / view.Row);
         var off = goal - from;
-        bool near = Math.Abs(off.X) <= comfort.X && Math.Abs(off.Y) <= comfort.Y && (up > 0 || Seen(to) && view.Inside(from, false).DistanceTo(from) < .01f);      // after a talk at the edge it comes back
+        bool covered = up > 0 && view.PointOf(new Vector2(to.X, to.Y)).X < TalkWindow.BesideFace(GetViewport().GetVisibleRect().Size.X) - 20;
+        bool near = !covered && Math.Abs(off.X) <= comfort.X && Math.Abs(off.Y) <= comfort.Y && (up > 0 || Seen(to) && view.Inside(from, false).DistanceTo(from) < .01f);      // after a talk at the edge it comes back
         return (from, near ? from : view.Inside(goal, beyond: up > 0));
     }
 
