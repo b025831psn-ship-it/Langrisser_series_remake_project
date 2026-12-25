@@ -50,6 +50,7 @@ public partial class Overlay(MapScene scene, Func<IMapView> view) : Control
             var at = (map.PointOf(s.Cell) + new Vector2(s.Corner.X - 12, s.Corner.Y - 24) * dot).Round();
             DrawTextureRect(s.Picture, new Rect2(at, s.Picture.GetSize() * dot), false);
         }
+        map.DrawSky(this);
     }
 
     /// <summary>A star of the map's dots that grows and shrinks, three on a cell one after the other. Not in the original.</summary>

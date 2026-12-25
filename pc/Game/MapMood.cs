@@ -5,14 +5,13 @@ namespace Langrisser.Game;
 
 /// <summary>Time of day, weather, wind, birds and lamps over the map. All of it lies apart from the stage, which only lends its light and its materials.</summary>
 /// <param name="middle">What the view looks at.</param>
-/// <param name="figures">Where somebody stands: birds take another way.</param>
-public partial class MapMood(Weather mood, StageInfo info, string folder, Texture2D layers, Func<Vector2> middle, Func<IEnumerable<Vector2>> figures) : Node3D
+public partial class MapMood(Weather mood, StageInfo info, string folder, Texture2D layers, Func<Vector2> middle) : Node3D
 {
     static readonly Vector3 World = new(1, Mathf.Sqrt2, Mathf.Sqrt2);
     const float RainStrength = .34f;
     const float LampReach = 5.6f, LampStrength = 7;
 
-    public MapMood() : this(null!, null!, null!, null!, null!, null!) { }
+    public MapMood() : this(null!, null!, null!, null!, null!) { }
 
     public Vector3 Figures => mood.Figures;
     public Color Sky => mood.Sky;
@@ -207,98 +206,75 @@ public partial class MapMood(Weather mood, StageInfo info, string folder, Textur
 
     // ------------------------------------------------------------ birds
 
-    /// <summary>Four pictures of 13 x 9 dots with a dark rim as the figures have, flying to the right: wings up, level, down, level.</summary>
-    static readonly string[][] Wings =
-    [
-        ["...ww........", "....www......", "....wwww.....", ".gwwwwwwwwy..", "..ggwwwww....", ".............", ".............", ".............", "............."],
-        [".............", ".............", "...wwwww.....", ".gwwwwwwwwy..", "..ggggwww....", "....ggg......", ".............", ".............", "............."],
-        [".............", ".............", ".............", ".gwwwwwwwwy..", "..gwwwwww....", "....gggg.....", "...ggg.......", "..gg.........", "............."],
-        [".............", ".............", "...wwwww.....", ".gwwwwwwwwy..", "..ggggwww....", "....ggg......", ".............", ".............", "............."],
-    ];
-    static ImageTexture? _wings;
-
     const int Flock = 4;
-    const float Between = 24, First = 3, FlightHeight = 4.5f, FlightSpeed = 5.2f;
-    readonly List<(MeshInstance3D Bird, MeshInstance3D Shadow, Vector3 Place)> _birds = [];
+    const float Between = 24, First = 2, FlightHeight = 4.5f, FlightSpeed = 4.3f;
+    readonly List<(MeshInstance3D Shadow, Vector3 Place)> _birds = [];
+    readonly List<(Vector3 At, int Frame)> _flying = [];
+    static readonly float[] Ways = [.5f, -2.5f, 2];          // cells below the middle of the view, one flight after the other
+    static Texture2D BirdPictures => GD.Load<Texture2D>("res://look/birds.png");     // tools/birds.py
     double _flight = -1;
     Vector3 _start;
     int _way = 1, _flights;
 
-    static ImageTexture WingPictures()
-    {
-        var image = Image.CreateEmpty(4 * 13, 9, false, Image.Format.Rgba8);
-        for (int f = 0; f < 4; f++)
-            for (int y = 0; y < 9; y++)
-                for (int x = 0; x < 13; x++)
-{
-                    bool Solid(int i, int j) => i is >= 0 and < 13 && j is >= 0 and < 9 && Wings[f][j][i] != '.';
-                    bool rim = Solid(x - 1, y) || Solid(x + 1, y) || Solid(x, y - 1) || Solid(x, y + 1);
-                    image.SetPixel(13 * f + x, y, Wings[f][y][x] switch { 'w' => new("dfe3ea"), 'g' => new("8d99b0"), 'y' => new("c98a2c"), _ => rim ? new("1d2433") : Colors.Transparent });
-                }
-        return ImageTexture.CreateFromImage(image);
-    }
-
+    /// <summary>Only their shadows belong to the stage.</summary>
     void AddBirds()
     {
-        _wings ??= WingPictures();
-        const float wide = .74f, tall = wide * 9 / 13;
         for (int i = 0; i < Flock; i++)
         {
-            MeshInstance3D Wing(string look, Mesh shape)
+            var look = new ShaderMaterial { Shader = Look("bird_shadow") };
+            look.SetShaderParameter("picture", BirdPictures);
+            var shadow = new MeshInstance3D
             {
-                var m = new ShaderMaterial { Shader = Look(look) };
-                m.SetShaderParameter("picture", _wings!);
-                if (look == "bird")
-                    m.SetShaderParameter("bright", mood.Birds!.Value);
-                var wing = new MeshInstance3D { Mesh = shape, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
-                AddChild(wing);
-                return wing;
-            }
-            var bird = Wing("bird", new QuadMesh { Size = new Vector2(wide, tall) });
-            bird.RotationDegrees = new Vector3(-45, 0, 0);          // towards the camera
+                Mesh = new PlaneMesh { Size = new Vector2(1, 1.41421f) * 23 / 24 }, MaterialOverride = look,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false,
+            };
+            AddChild(shadow);
             float side = (i + 1) / 2 * (i % 2 == 0 ? 1 : -1);
-            _birds.Add((bird, Wing("bird_shadow", new PlaneMesh { Size = new Vector2(wide, tall * 1.41421f) }),
-                new Vector3(-Math.Abs(side) * 1.15f + .3f * Mathf.Sin(i * 5), .25f * Mathf.Cos(i * 3), side * 1.05f)));
+            _birds.Add((shadow, new Vector3(-Math.Abs(side) * 1.3f + .35f * Mathf.Sin(i * 5), .25f * Mathf.Cos(i * 3), side * 1.3f)));
         }
-    }
-
-    const float Climb = .13f;
-
-    /// <summary>So many cells above or below the middle of the view they pass over the fewest figures.</summary>
-    float FreeWay(Vector2 m)
-    {
-        const float width = 1.6f, sight = 9;
-        var there = figures().Where(f => Math.Abs(f.X - m.X) < sight).ToList();
-        return new[] { -3.2f, -1.6f, 0, 1.6f, 3 }.MinBy(way => there.Count(f => Math.Abs(f.Y - (m.Y + way) + _way * (f.X - m.X) * Climb / 1.41421f) < width));
     }
 
     void MoveBirds()
     {
-        const float wayOut = 17;
+        const float wayOut = 14, climb = .13f;
+        _flying.Clear();
         double flight = Math.Floor((_time - First) / Between);
         if (_time < First)
             return;
         if (flight != _flight)
         {
             _flight = flight;
-            _way = _flights++ % 2 == 0 ? 1 : -1;
+            _way = _flights % 2 == 0 ? 1 : -1;
             var m = middle();
-            _start = new Vector3(m.X - _way * wayOut, FlightHeight, (m.Y + FreeWay(m)) * 1.41421f + wayOut * Climb + FlightHeight);
+            _start = new Vector3(m.X - _way * wayOut, FlightHeight, (m.Y + Ways[_flights++ % Ways.Length]) * 1.41421f + wayOut * climb + FlightHeight);
         }
-        float since = (float)(_time - First - flight * Between);
-        foreach (var ((bird, shadow, place), i) in _birds.Select((b, i) => (b, i)))
+        float since = (float)(_time - First - flight * Between), along = since * FlightSpeed;
+        bool seen = along < 2 * wayOut + 6;
+        foreach (var ((shadow, place), i) in _birds.Select((b, i) => (b, i)))
         {
-            float along = since * FlightSpeed;
-            var at = _start + new Vector3(_way * (along + place.X), place.Y + .25f * Mathf.Sin(since * 1.6f + i), place.Z - along * Climb);
-            bool seen = along < 2 * wayOut + 6;
-            (bird.Visible, shadow.Visible) = (seen, seen);
-            bird.Position = at;
+            shadow.Visible = seen;
+            if (!seen)
+                continue;
+            var at = _start + new Vector3(_way * (along + place.X), place.Y + .25f * Mathf.Sin(since * 1.6f + i), place.Z - along * climb);
+            const float beats = 2.4f;               // a second; after five of them the wings are held out for a while
+            float time = Mathf.PosMod(since + i * 1.37f, 3.4f) * beats;
+            int frame = time < 5 ? (int)((time + .25f) * 8) % 8 : 8;
+            _flying.Add((at, frame));
             shadow.Position = at - mood.SunFrom * ((at.Y - .06f) / mood.SunFrom.Y);
-            bird.Scale = shadow.Scale = new Vector3(_way, 1, 1);
-            float beat = since * 9 + i * 2.3f;
-            float frame = Mathf.PosMod(since * .5f + i * .37f, 1) > .72f ? 1 : Mathf.PosMod(Mathf.Floor(beat), 4);      // now and then they glide
-            ((ShaderMaterial)bird.MaterialOverride).SetShaderParameter("frame", frame);
+            shadow.Scale = new Vector3(_way, 1, 1);
             ((ShaderMaterial)shadow.MaterialOverride).SetShaderParameter("frame", frame);
+        }
+    }
+
+    /// <summary>The birds fly higher than all heads: they are drawn over the figures and their numbers (the user's wish, 2026-12-25).</summary>
+    public void DrawBirds(CanvasItem on, Camera3D camera)
+    {
+        const int dots = 23;
+        foreach (var (at, frame) in _flying.Where(f => !camera.IsPositionBehind(f.At)))
+        {
+            var middle = camera.UnprojectPosition(at);
+            float dot = (camera.UnprojectPosition(at + Vector3.Right) - middle).Length() / 24;
+            on.DrawTextureRectRegion(BirdPictures, new Rect2(middle - Vector2.One * dots * dot / 2, new Vector2(_way, 1) * dots * dot), new Rect2(dots * frame, 0, dots, dots), mood.Birds!.Value);
         }
     }
 

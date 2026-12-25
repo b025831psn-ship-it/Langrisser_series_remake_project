@@ -129,11 +129,17 @@ public partial class StageView : Node3D, IMapView
         const int bridge = 10;                  // under the sky, but without shadows of clouds
         _mood?.QueueFree();
         var weather = Settings.Now.MapMood ? Weather.Of(_scene.Battle.Save.Scenario, _info.Indoor && _info.Map != bridge) : null;
-        _mood = weather == null ? null : new MapMood(weather, _info, Folder, _layerPicture, () => _center, () => _scene.Visible.Select(_scene.PlaceOf));
+        _mood = weather == null ? null : new MapMood(weather, _info, Folder, _layerPicture, () => _center);
         MapMood.Shine(weather, _mood, _sun, _air, _surfaces);
         (_sunEnergy, _airEnergy) = (_sun.LightEnergy, _air.AmbientLightEnergy);
         if (_mood != null)
             AddChild(_mood);
+    }
+
+    public void DrawSky(CanvasItem on)
+    {
+        if (_dim <= 0)
+            _mood?.DrawBirds(on, _camera);
     }
 
     float _dim;

@@ -192,6 +192,8 @@ public interface IMapView
     float DotSize { get; }
     /// <summary>Pixels of the window from one row of the map to the next, in the middle of the view.</summary>
     float Row { get; }
+    /// <summary>What flies over the map and all who stand on it, drawn last on the layer of the signs.</summary>
+    void DrawSky(CanvasItem on) { }
 
     /// <summary>By how many pixels a cell sticks out of what the window shows of the map; the status bar covers the lowest part.</summary>
     Vector2 Beyond(Cell cell, Vector2 window)
