@@ -6,6 +6,7 @@ uniform vec4 range_color : source_color = vec4(0.0);        // alpha: how strong
 uniform vec3 ground_tint = vec3(0.0);                       // what a spell adds, as the Saturn's colour offset does
 uniform sampler2D patches : source_color, filter_nearest, repeat_disable, hint_default_transparent;    // cells whose picture an event has changed
 uniform float dim = 0.0;
+uniform float pale_tone = 0.925;                           // darker at night (MapMood.cs), or half the map would glare
 vec4 patch_at(vec3 world) {
 	vec3 p = world / vec3(1.0, 1.41421, 1.41421);
 	vec2 cell = vec2(p.x, p.z - p.y) / layers_size;
@@ -18,7 +19,7 @@ vec3 laid_over(vec3 a, vec3 world) {
 	if (any(lessThan(cell, vec2(0.0))) || any(greaterThan(cell, vec2(1.0)))) return pow(max(pow(max(a, vec3(0.0)), vec3(1.0 / 2.2)) - dim, vec3(0.0)), vec3(2.2));
 	vec3 l = texture(layers, cell).rgb;
 	vec3 seen = pow(max(a, vec3(0.0)), vec3(1.0 / 2.2));    // the original mixes the colours as they are seen
-	seen = mix(seen, vec3(0.925), 0.5 * step(0.5, l.r));
+	seen = mix(seen, vec3(pale_tone), 0.5 * step(0.5, l.r));
 	seen = mix(seen, pow(threat_color.rgb, vec3(1.0 / 2.2)), threat_color.a * step(0.5, l.b));
 	seen = mix(seen, pow(range_color.rgb, vec3(1.0 / 2.2)), range_color.a * step(0.5, l.g));
 	return pow(max(seen - dim, vec3(0.0)), vec3(2.2));

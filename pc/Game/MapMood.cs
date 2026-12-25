@@ -19,6 +19,9 @@ public sealed record Weather
     /// <summary>How much pale cells and ranges shine by themselves, so that the dark does not swallow them.</summary>
     public float Marks { get; init; }
 
+    /// <summary>How bright the cells are that cannot be chosen, as they are seen.</summary>
+    public float Pale { get; init; } = .925f;
+
     public float Breeze { get; init; }
     public int Leaves { get; init; }
     public int Fireflies { get; init; }
@@ -54,7 +57,7 @@ public partial class MapMood(Weather mood, StageInfo info, string folder, Textur
         // the evening before the night in Loren's house
         [1] = new()
         {
-            Sun = new("ff9a4c"), SunStrength = 2.15f, SunFrom = new(-16, 9.5f, 6), Shade = new("9484cc"), ShadeStrength = .70f,
+            Sun = new("ffa956"), SunStrength = 2.1f, SunFrom = new(-16, 9.5f, 6), Shade = new("9490d0"), ShadeStrength = .70f,
             Figures = new(1.05f, .97f, .9f), WaterLight = new(.95f, .72f, .78f), WaterGlow = new(.17f, .07f, .02f), Marks = .15f,
             Breeze = .6f, Leaves = 36, Birds = new(.16f, .12f, .16f),
             Rooms = [new(4.6f, 17.4f), new(18.6f, 16.4f), new(19.6f, 26.4f), new(2.6f, 28.4f)],
@@ -80,7 +83,7 @@ public partial class MapMood(Weather mood, StageInfo info, string folder, Textur
         // the night in the small fort by the lake
         [86] = new()
         {
-            Sun = new("86a8ff"), SunStrength = .62f, SunFrom = new(11, 16, 8), Shade = new("5a76dc"), ShadeStrength = .56f, Marks = 1,
+            Sun = new("86a8ff"), SunStrength = .62f, SunFrom = new(11, 16, 8), Shade = new("5a76dc"), ShadeStrength = .56f, Marks = 1, Pale = .56f,
             Figures = new(.88f, .93f, 1.05f), WaterLight = new(.30f, .38f, .5f), WaterGlow = new(.015f, .03f, .055f),
             Breeze = .4f, Fireflies = 90,
             Fires = [new(19.5f, 1.6f), new(25.5f, 1.6f), new(19.5f, 7.6f), new(25.4f, 8.5f), new(19.5f, 14.6f), new(22.5f, 15.6f), new(28.5f, 8.9f), new(31.5f, 8.9f), new(25.5f, 12.6f),
@@ -110,6 +113,7 @@ public partial class MapMood(Weather mood, StageInfo info, string folder, Textur
             m.SetShaderParameter("water_light", mood.WaterLight);
             m.SetShaderParameter("water_glow", mood.WaterGlow);
             m.SetShaderParameter("marks_glow", mood.Marks);
+            m.SetShaderParameter("pale_tone", mood.Pale);
             m.SetShaderParameter("panes", mood.Panes.Select(p => new Vector4(p.X, p.Y, Weather.PaneSize.X, Weather.PaneSize.Y)).ToArray());
             m.SetShaderParameter("pane_count", mood.Panes.Length);
             m.SetShaderParameter("lamps", fires.Select(f => new Vector4(f.X, f.Y, f.Z, 1)).ToArray());
@@ -331,7 +335,7 @@ public partial class MapMood(Weather mood, StageInfo info, string folder, Textur
             _flight = flight;
             _way = _flights++ % 2 == 0 ? 1 : -1;
             var m = middle();
-            _start = new Vector3(m.X - _way * wayOut, FlightHeight, m.Y * 1.41421f + (_flights % 2 == 0 ? 5.5f : 2.5f) + FlightHeight);
+            _start = new Vector3(m.X - _way * wayOut, FlightHeight, m.Y * 1.41421f + (_flights % 2 == 0 ? 1.5f : -.5f) + FlightHeight);
         }
         float since = (float)(_time - First - flight * Between);
         foreach (var ((bird, shadow, place), i) in _birds.Select((b, i) => (b, i)))
