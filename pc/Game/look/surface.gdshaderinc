@@ -31,6 +31,15 @@ varying vec3 wp;
 float h1(vec2 i) { return fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5); }
 float n1(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
+uniform bool paths_end = false;             // beyond the edge a mirrored road would turn back or run beside itself: it scatters into grass
+uniform sampler2D roads : filter_nearest, repeat_disable, hint_default_black;     // one dot for each cell
+uniform vec2 grass = vec2(0.0);             // a cell of nothing but grass
+vec2 without_roads(vec2 uv, vec3 world) {
+	if (!paths_end) return uv;
+	vec2 cells = vec2(textureSize(roads, 0)), at = uv * cells;
+	bool goes = textureLod(roads, uv, 0.0).r > .5 && h1(floor(at * 48.0)) < smoothstep(.1, 1.6, past(world.xz / vec2(1.0, 1.41421)));
+	return goes ? (grass + clamp(fract(at), .02, .98)) / cells : uv;
+}
 void vertex() {
 	height = VERTEX.y;
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -38,10 +47,10 @@ void vertex() {
 }
 void fragment() {
 	if (height < low_cut) discard;
-	vec2 size = vec2(textureSize(picture, 0)), uv = UV;
+	vec2 size = vec2(textureSize(picture, 0)), from = without_roads(UV, wp), uv = from;
 	vec2 dx = dFdx(UV), dy = dFdy(UV);
 	if (crisp > 0.5) {   // every dot solid, its border blended over one screen pixel
-		vec2 p = UV * size, w = max(abs(dFdx(p)) + abs(dFdy(p)), vec2(1e-4));
+		vec2 p = from * size, w = max((abs(dx) + abs(dy)) * size, vec2(1e-4));
 		vec2 line = floor(p + 0.5);
 		if (max(w.x, w.y) < 1.0) uv = (line + clamp((p - line) / w, -0.5, 0.5)) / size;
 	}
@@ -69,8 +78,8 @@ void fragment() {
 #endif
 	if (bump > 0.0) {
 		vec2 e = 1.0 / vec2(textureSize(relief, 0));
-		float gu = texture(relief, UV + vec2(e.x, 0)).r - texture(relief, UV - vec2(e.x, 0)).r;
-		float gv = texture(relief, UV + vec2(0, e.y)).r - texture(relief, UV - vec2(0, e.y)).r;
+		float gu = textureGrad(relief, from + vec2(e.x, 0), dx, dy).r - textureGrad(relief, from - vec2(e.x, 0), dx, dy).r;
+		float gv = textureGrad(relief, from + vec2(0, e.y), dx, dy).r - textureGrad(relief, from - vec2(0, e.y), dx, dy).r;
 		vec3 N = normalize(NORMAL), px = dFdx(VERTEX), py = dFdy(VERTEX);
 		vec3 q1 = cross(py, N), q0 = cross(N, px);
 		vec3 T = q1 * dx.x + q0 * dy.x, B = q1 * dx.y + q0 * dy.y;

@@ -331,6 +331,8 @@ public partial class StageView : Node3D, IMapView
             var quads = corners.Length / 6 * 4 == p.Length / 3;     // cliffs and boulders are curved shapes whose parts share their corners
             if (quads && part.Name is ("cut" or "rock" or "around"))
                 KeepInside(u, pictureSizes[part.Name]);
+            if (replaced && Valley && part.Name == "cut")
+                corners = WithoutSideFloors(p, corners);
             if (replaced)
                 AddBeyond(part.Name, p, n, u, corners);
             var shape = new Shape(p, n, u, corners);
