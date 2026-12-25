@@ -22,6 +22,11 @@ public sealed class Pose
     public float Flash { get; set; }
 }
 
+/// <summary>A light over the map.</summary>
+/// <param name="Cell">Where it would stand on the ground.</param>
+/// <param name="Height">How high over it, in cells, as is the reach.</param>
+public readonly record struct SpellShine(Vector2 Cell, float Height, Color Colour, float Strength, float Reach);
+
 /// <summary>What both ways of showing the map draw: the battle and what is laid over it.</summary>
 public sealed class MapScene(Battle battle, Figures figures)
 {
@@ -106,6 +111,9 @@ public sealed class MapScene(Battle battle, Figures figures)
     public Vector2 Shake { get; set; }
     /// <summary>What a spell adds to the colours of the ground, 1 being full brightness.</summary>
     public Vector3 Tint { get; set; }
+    /// <summary>Not in the original: what a spell lights up, and how much darker everything else is meanwhile (0 to 1).</summary>
+    public IReadOnlyList<SpellShine> Shines { get; set; } = [];
+    public float Gloom { get; set; }
     public bool ShowsCursor => Cursor != null && !MenuOpen && !CursorHidden && !Casting;
     public bool ShowsRange => Led is { OnMap: true } && PlacingOn.Count == 0 && !Story && !CursorHidden && !MenuOpen && !Casting;
 

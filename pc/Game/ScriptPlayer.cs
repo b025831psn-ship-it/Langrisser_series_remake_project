@@ -42,7 +42,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" or "learn" or "wear" or "become" or "might" or "movie" or "finale" or "smash" or "last" or "scenery" or "dive" or "talk" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "cast" or "hp" or "level" or "show" or "put" or "learn" or "wear" or "become" or "might" or "movie" or "finale" or "smash" or "last" or "scenery" or "lights" or "seed" or "dive" or "talk" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -129,9 +129,14 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                     break;
                 case "units": ListUnits(); break;
                 case "spell": await ShowSpell((int)n[0], (int)n[1], (int)n[2], n.Length > 3); break;
+                case "cast": await Cast((int)n[0], (int)n[1], new Cell((int)n[2], (int)n[3]), n.Length > 4 ? (int)n[4] : 0); break;
+                case "hp": game.Flow!.Battle.Units[(int)n[0] / 10][(int)n[0] % 10].Hp = (int)n[1]; break;
+                case "level": game.Flow!.Battle.Units[(int)n[0]].Level = (byte)n[1]; break;
                 case "strike": await Strike(rest); break;
                 case "fight": ShowFight([.. n.Select(f => (int)f)]); break;
                 case "scenery": Settings.Change(Settings.Now with { FightScenery = n[0] != 0 }); break;
+                case "seed": SpellPictures.Seed = (int)n[0]; break;
+                case "lights": Settings.Change(Settings.Now with { SpellLights = n[0] != 0 }); break;
                 case "dive": Settings.Change(Settings.Now with { Dives = n[0] != 0 }); break;
                 case "dives": CountDives(); break;
                 case "play": PlayRecords(rest); break;
@@ -223,7 +228,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         GD.Print($"map {game.Flow.Battle.Save.Map}");
         for (int i = 0; i < units.Length; i++)
             foreach (var m in units[i].All.Where(m => m.Alive && units[i].OnMap))
-                GD.Print($"{10 * i + m.Index}: unit {units[i].Id} side {units[i].Side} class {m.Class} at {m.X},{m.Y}");
+                GD.Print($"{10 * i + m.Index}: unit {units[i].Id} side {units[i].Side} class {m.Class} type {game.Flow!.Battle.TroopType(m)} at {m.X},{m.Y}");
     }
 
     /// <summary>Only the scene of a fight between two figures, by unit and as if they stood side by side; nothing comes of it.</summary>
@@ -244,6 +249,29 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         for (int i = 0; film && !show.IsCompleted; i++)
             await Shot($"spell{spell:D2}_{i:D3}.png");
         await show;
+    }
+
+    /// <summary>Really casts a spell (26 and more: calls a monster; 20: sends the unit of the fifth number), member by the
+    /// numbers of "units", with what it does to all it reaches, but without the events that could follow.</summary>
+    async Task Cast(int spell, int caster, Cell at, int sent)
+    {
+        await Settle();
+        var flow = game.Flow!;
+        var m = flow.Battle.Units[caster / 10][caster % 10];
+        m.Unit.Mp = 99;
+        m.State &= ~MemberState.Acted;      // he may have cast one just before
+        foreach (var u in flow.Battle.Units)
+            u.Status = 0;                       // a stronger protection would not take the place of a weaker one
+        var director = new Director(game.Theatre!);
+        AddChild(director);
+        GD.Print($"cast {spell} from {Engine.GetProcessFrames()}");
+        if (spell == Spells.Teleport)
+            await director.Depart(m, flow.Battle.Units[sent]);
+        await director.Play(spell >= Spells.Count ? flow.Summon(m.Unit, spell - Spells.Count).Take(1)
+            : spell == Spells.Teleport ? flow.Send(m, flow.Battle.Units[sent], at).Take(1)
+            : Enumerable.Repeat<Show>(Spells.Cast(flow.Battle, spell, m, at, byPlayer: true), 1).Concat(Aftermath.ClearFallen(flow.Battle)));
+        director.QueueFree();
+        GD.Print($"cast {spell} to {Engine.GetProcessFrames()}: {string.Join(" ", flow.Battle.Units.SelectMany(u => u.All).Where(x => x.Exists && x.Hp < 10).Select(x => $"{x.X},{x.Y}:{x.Hp}"))}");
     }
 
     async void PlayRecords(string name)
