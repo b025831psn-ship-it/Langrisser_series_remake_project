@@ -28,13 +28,13 @@ public sealed record Weather
     public bool Rain { get; init; }
     public float Mist { get; init; }
     /// <summary>The colour of birds; none if null.</summary>
-    public Vector3? Birds { get; init; }
+    public Color? Birds { get; init; }
     /// <summary>Windows and rooms are lit, and fires burn.</summary>
     public bool Lit { get; init; }
     /// <summary>For caves and halls; only there, as the others only under the sky.</summary>
     public bool Inside { get; init; }
 
-    static readonly Vector3 White = new(.86f, .9f, .96f), Black = new(.17f, .15f, .2f);
+    static readonly Color White = new(1, .99f, .97f), Black = new(.29f, .26f, .34f);
 
     static readonly Weather Fair = new() { Breeze = 1, Leaves = 44, Birds = White };
     static readonly Weather Windy = Fair with { Breeze = 1.4f, Leaves = 60 };
