@@ -113,6 +113,7 @@ public partial class StageView : Node3D, IMapView
         _surfaces.Clear();
         _trees.Clear();
         (_patches, _patchPicture, _tiles, _roof) = (null, null, null, null);
+        _wentBeyond = false;
         BuildGround();
     }
 
@@ -570,16 +571,24 @@ public partial class StageView : Node3D, IMapView
         }
     }
 
-    /// <summary>Like the original's, the view ends where the map ends; only somebody who talks at its lower edge is lifted higher.</summary>
-    public Vector2 Inside(Vector2 cell, bool beyond)
+    /// <summary>Like the original's, the view ends where the map ends; only for somebody who talks it goes further: so that
+    /// he is lifted above the window at the lower edge, and at the left one stands beside his portrait and not behind it.</summary>
+    public Vector2 Inside(Vector2 cell, bool beyond) => Inside(cell, beyond, talker: cell.X);
+
+    /// <param name="talker">The column that has to be seen beside the portrait.</param>
+    Vector2 Inside(Vector2 cell, bool beyond, float talker)
     {
         var (ground, screen) = (_scene.Battle.Ground, GetViewport().GetVisibleRect().Size);
         var first = new Vector2(screen.X, screen.Y - StatusBar.Height) / 2 * CellsPerPixel;
         const float slant = .6f;            // so much more the leaning camera sees below
         var last = new Vector2(ground.Width, ground.Height - slant) - first;
+        float left = first.X;
         if (beyond)
+        {
             last.Y = ground.Height - 2;
-        return new Vector2(Between(cell.X, first.X, last.X), Between(cell.Y, first.Y, last.Y));
+            left = Math.Min(left, talker + (screen.X / 2 - TalkWindow.BesideFace(screen.X)) * CellsPerPixel);
+        }
+        return new Vector2(first.X > last.X ? Math.Min((first.X + last.X) / 2, Math.Max(left, cell.X)) : Between(cell.X, left, last.X), Between(cell.Y, first.Y, last.Y));
         static float Between(float at, float low, float high) => low > high ? (low + high) / 2 : Mathf.Clamp(at, low, high);
     }
 
@@ -753,12 +762,24 @@ public partial class StageView : Node3D, IMapView
         return at.Z > -beyond && Math.Abs(at.X) < (at.Z > 0 ? near : beside) && at.Z < near;
     }
 
+    /// <summary>The view shows more than it may when nobody talks.</summary>
+    bool _wentBeyond;
+
     public void Focus(Vector2 cell, bool beyond = false)
     {
         _hidden.ForEach(tree => tree.Visible = true);
         _hidden.Clear();
         (_yaw, _upright, _camera.Fov, _camera.Near, _air.BackgroundColor) = (0, 1, UsualFov, UsualNear, Beyond);
-        _center = Inside(cell, beyond);
+        var middle = Inside(cell, beyond, talker: 1.5f);        // the first column inside the map's frame
+        if (!beyond && _wentBeyond)             // back from there without a jump: not further out than it is
+        {
+            if (cell.X < middle.X && _center.X < middle.X)
+                middle.X = Math.Max(cell.X, _center.X);
+            if (cell.Y > middle.Y && _center.Y > middle.Y)
+                middle.Y = Math.Min(cell.Y, _center.Y);
+        }
+        _center = middle;
+        _wentBeyond = middle != Inside(middle, false);
         float a = Mathf.DegToRad(Pitch);
         // the status bar covers the lower part: the middle of what is left lies higher
         var target = new Vector3(_center.X, 0, (_center.Y + StatusBar.Height / 2f * CellsPerPixel) * Stretch);

@@ -8,6 +8,8 @@ namespace Langrisser.Game;
 /// Plays one scenario on the screen from the world map to the settlement without a person, and takes pictures of what comes up:
 /// `godot --path pc/Game res://tour.tscn -- --plain --scenario N --tour SEED FOLDER`. Not part of the game; tools/tour.sh runs many.
 /// Seeds: every third knows other decisions of the story; odd ones first look for places where something happens.
+/// With --words it takes a picture of every talk and arrival after the first turn instead of fights and spells, and prints HIDDEN
+/// when the speaker is not to be seen beside his window.
 /// Prints one line for each picture, STUCK if nothing goes on any more, and at the end what came up and what has no picture yet.
 /// </summary>
 public partial class Tour : Node
@@ -21,6 +23,7 @@ public partial class Tour : Node
     readonly Queue<string> _last = new();
     readonly HashSet<string> _seen = [];
     Show? _now;
+    readonly bool _words = OS.GetCmdlineUserArgs().Contains("--words");
     int _seed, _pictures, _fights, _spells, _faces;
     bool _over;
     string _folder = "";
@@ -131,6 +134,11 @@ public partial class Tour : Node
             if (_last.Count > 6)
                 _last.Dequeue();
         }
+        if (_words)
+        {
+            await WatchWords(director, show, after);
+            return;
+        }
         switch (show)
         {
             case Say { Speaker: var who } s when !after && _faces < MostFaces && _seen.Add($"face {who.Id} {who.Face}"):
@@ -203,6 +211,42 @@ public partial class Tour : Node
         }
         // whoever holds the pace lets go when his picture is taken; what lasts longer than the picture is hurried on
     }
+
+    async Task WatchWords(Director director, Show show, bool after)
+    {
+        var stage = _game.Theatre!;
+        director.FightScenes = false;
+        bool later = _game.Flow?.Battle is { Save.Turn: > 1 };
+        switch (show)
+        {
+            case Say s when !after && later && _faces < MostWords && _seen.Add($"text {s.Text}"):
+                _faces++;
+                Pace.Held = true;
+                During(async () =>
+                {
+                    while (!stage.Talk.IsReading || stage.Talk.Speaking)
+                        await Pace.Frame(this);
+                    string hidden = "";
+                    if (s.Speaker.At is { } at)
+                    {
+                        var body = _game.View.PointOf(new Vector2(at.X, at.Y)) - new Vector2(0, 12 * _game.View.DotSize);
+                        if (!GetViewport().GetVisibleRect().HasPoint(body) || stage.Talk.Box.HasPoint(body) || stage.Talk.Face.HasPoint(body)
+                            && body.X < TalkWindow.BesideFace(GetViewport().GetVisibleRect().Size.X) - 20)     // hair and hats may touch him
+                            hidden = $" HIDDEN at {body}";
+                        if (!_game.Flow!.Battle.Units.Any(u => u.OnMap && u.All.Any(m => m.Exists && m.X == at.X && m.Y == at.Y)))
+                            hidden += " NOBODY there";
+                    }
+                    await Shot($"talk {stage.Texts.Name(s.Speaker.Id)} text {s.Text}{hidden}");
+                });
+                break;
+            case Appear or ChangeTiles or ChangeMap when after && later && !stage.Curtain.Visible && _spells < MostWords:
+                _spells++;
+                await Shot($"after {show.GetType().Name}{(show is Appear p ? $" {stage.Texts.Name(p.Unit.Id)}" : "")}");
+                break;
+        }
+    }
+
+    const int MostWords = 60;
 
     bool Few(string kind)
     {
