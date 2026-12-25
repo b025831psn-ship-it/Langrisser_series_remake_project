@@ -171,8 +171,8 @@ public sealed class MapScene(Battle battle, Figures figures)
     /// <summary>0x0601A58C: the unit under the cursor turns to the player and steps on the spot, as far as it has not acted.</summary>
     public bool LooksOut(Member m) => ShowsRange && m.Unit == Led && !m.Has(MemberState.Acted);
 
-    /// <summary>Grey because it has acted.</summary>
-    public bool IsDone(Member m) => !Story && m.Has(MemberState.Acted) && PoseOf(m).Cell == null;
+    /// <summary>Grey because it has acted; whoever is petrified is so in a story, too (0x06018980 of Langrisser I).</summary>
+    public bool IsDone(Member m) => m.Has(MemberState.Petrified) || !Story && m.Has(MemberState.Acted) && PoseOf(m).Cell == null;
 
     public static WindowColour SideOf(Unit u) => (u.Side & 12) != 0 ? WindowColour.Enemy : u.Side == 1 ? WindowColour.Player : WindowColour.Friend;
 }

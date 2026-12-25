@@ -117,7 +117,7 @@ public partial class SpellLayer(GameTables tables, Func<SpellPiece, (Vector2 Mid
         Spells.Again when onStage => "24",
         Spells.Meteor when onStage => "25",
         Spells.Zone when onStage => "09",
-        Spells.Blast => "08",
+        Spells.Blast or SpellShow.Petrify => "08",
         Spells.Meteor => "10",
         Spells.Blizzard => "11",
         Spells.Tornado => "12",

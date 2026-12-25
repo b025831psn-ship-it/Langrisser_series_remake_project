@@ -13,6 +13,8 @@ public sealed class Title(Control screen, Texts texts)
     /// </summary>
     const double Patience = 599 * Pace.Picture;
     static bool _seen, _fightsNext;
+    /// <summary>In dots of the original: its menu stands at x = 213 in Langrisser II, at 32 in I (0x06010EF8), left of the picture.</summary>
+    const float ToTheLeft = 213 - 32, Height = 224;
 
     /// <summary>Whether to play at all, and if so from which saved game; none is a new one.</summary>
     public async Task<(bool Play, SavedGame? From)> Show(GameTables tables, bool fromBlack = false)
@@ -39,7 +41,7 @@ public sealed class Title(Control screen, Texts texts)
         do
         {
             var choice = windows.Ask("", [new("처음부터"), new("불러오기", Saves.Any), new("끝내기")], mayCancel: false, start: Saves.Any ? 1 : 0,
-                near: new Vector2(size.X / 2 + 213, size.Y * .68f), quiet: true, onTitle: true);
+                near: new Vector2(size.X / 2 + 213 - (tables.IsFirst ? ToTheLeft * size.Y / Height : 0), size.Y * .68f), quiet: true, onTitle: true);
             if (!_seen && await Task.WhenAny(choice, Pace.Seconds(windows, Patience)) != choice)
             {
                 windows.QueueFree();                // the menu goes, its answer never comes

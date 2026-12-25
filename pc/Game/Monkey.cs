@@ -201,6 +201,17 @@ public partial class Monkey : Node
             Tap(Key.Space);
             return;
         }
+        // before the battle the commanders are put on their flags, which nobody hits by chance
+        if (_game is { Flow: null, Theatre.Scene: { MenuOpen: false, PlacingOn.Count: > 0 } placing } && d < 60)
+        {
+            var c = placing.PlacingOn.ElementAt(_dice.Next(placing.PlacingOn.Count));
+            Say($"flag {c.X},{c.Y}");
+            _game.View.Focus(new Vector2(c.X, c.Y));
+            var at = OnScreen(_game.View.PointOf(new Vector2(c.X, c.Y)) - new Vector2(0, 6 * _game.View.DotSize));
+            Move(at);
+            Press(MouseButton.Left, at);
+            return;
+        }
         if (_game.Theatre is { } t && _game.Flow is { } flow && d < 85)
         {
             // somewhere on the map: on somebody, on a coloured cell, on a button of the bar, anywhere
@@ -405,5 +416,6 @@ public partial class Monkey : Node
     }
 
     void Report() => GD.Print($"seed {_seed}: {_done - 1} actions, {_games} battles entered, highest turn {_highestTurn}; "
-        + string.Join(", ", _counts.OrderByDescending(c => c.Value).Select(c => $"{c.Key} {c.Value}")));
+        + string.Join(", ", _counts.OrderByDescending(c => c.Value).Select(c => $"{c.Key} {c.Value}"))
+        + $"\n    at the end: {Picture()}\n    {string.Join("\n    ", _last)}");
 }

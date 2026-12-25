@@ -62,9 +62,10 @@ public partial class SpellLights(Func<Vector2, Vector2> pointOf, Func<float> dot
     /// <param name="Trails">Its small lights leave sparks behind them.</param>
     sealed record Look(Color[] Colours, Color Light, float Gloom, float Core = .07f, float Glow = .22f, bool Trails = true);
 
-    static Look LookOf(int spell) => spell switch
+    static Look LookOf(int spell, bool onStage = false) => spell switch
     {
-        Spells.MagicArrow => new(Fire, FireLight, .34f, .16f, .40f),
+        SpellShow.Petrify when onStage => LookOf(Spells.Blast),
+        Spells.MagicArrow or SpellShow.Petrify => new(Fire, FireLight, .34f, .16f, .40f),
         Spells.Blast => new(Spark, BoltLight, .42f, .30f, .45f),
         Spells.Thunder => new(Spark, BoltLight, .62f, .38f, .42f, false),
         Spells.Fireball => new(Fire, FireLight, .46f, .22f, .50f),
@@ -138,7 +139,7 @@ public partial class SpellLights(Func<Vector2, Vector2> pointOf, Func<float> dot
         (_spell, _onStage, _running, _step, _gloomGoal) = (spell, onStage, true, 0, 0);
         _dice = new Random(spell * 31 + (onStage ? 1 : 0));
         _struck.Clear();
-        _look = LookOf(spell);
+        _look = LookOf(spell, onStage);
         var (core, glow) = spell == Spells.Meteor && onStage ? (.5f, .7f) : (_look.Core, _look.Glow);
         SetShine(_shining, core, glow);
         SetShine(_sparkling, .95f, .5f);

@@ -233,7 +233,7 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
         string troop = stage.Texts.Troop(stage.Scene.Battle.TroopType(m));
         string Sentence(string whose) => Texts.Fill(stage.Texts.System(unit), whose + " ", troop);
         if (own)
-            return await OrderWindows.Say(stage.Windows, Sentence(m.Has(MemberState.Sleep) ? "잠든" : stage.Texts.System(done)), WindowColour.Player, 5, 30);
+            return await OrderWindows.Say(stage.Windows, Sentence(m.Has(MemberState.Petrified) ? "석화된" : m.Has(MemberState.Sleep) ? "잠든" : stage.Texts.System(done)), WindowColour.Player, 5, 30);
         return m.Unit.Side == 3 ? await OrderWindows.Say(stage.Windows, Sentence(stage.Texts.System(friend)), WindowColour.Friend, 7, 26)
             : await OrderWindows.Say(stage.Windows, Sentence(stage.Texts.System(enemy)), WindowColour.Enemy, 9, 22);
     }

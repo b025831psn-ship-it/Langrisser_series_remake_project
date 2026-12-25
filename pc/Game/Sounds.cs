@@ -38,6 +38,12 @@ public partial class Sounds : Node
     /// <summary>By the number of the spell; both strengths of a spell have the same name, and Quick and Again are the other way round.</summary>
     static readonly int[] CallOf = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 10, 10, 11, 12, 13, 13, 14, 14, 15, 16, 17, 18, 20, 19, 21];
 
+    /// <summary>
+    /// Pieces of Langrisser II that are much quieter than those of the other side are played louder, in dB. The original plays
+    /// all alike; the user wants it so (2026-12-25).
+    /// </summary>
+    static readonly Dictionary<int, float> Raised = new() { [3] = 3.5f, [11] = 4, [18] = 4 };
+
     static Sounds? _here;
 
     Table? _table;
@@ -48,6 +54,8 @@ public partial class Sounds : Node
     int _playing = -1, _speaks = NoVoice;
     /// <summary>0x0601660C: from the first voice of an event to its end, or to the next piece, the music is lower.</summary>
     bool _lower;
+    /// <summary>How loud the piece is when nobody speaks.</summary>
+    float Full => Assets.IsFirst ? 0 : Raised.GetValueOrDefault(_playing);
     /// <summary>The music is dying away.</summary>
     bool _ending;
     /// <summary>The piece of the side whose turn begins; it follows when the other side's has died away.</summary>
@@ -118,10 +126,10 @@ public partial class Sounds : Node
                 return;
             _places[_playing] = _music.GetPlaybackPosition();
             Start(next, _places.GetValueOrDefault(next));
-            _music.VolumeDb = comesFrom;
+            _music.VolumeDb = comesFrom + Full;
             return;
         }
-        float goal = _lower ? _table.Notes.MusicWhileVoice : 0;
+        float goal = Full + (_lower ? _table.Notes.MusicWhileVoice : 0);
         _music.VolumeDb = Mathf.MoveToward(_music.VolumeDb, goal, (float)delta * 40);
     }
 
@@ -185,7 +193,7 @@ public partial class Sounds : Node
             return;
         (_playing, _lower, _ending, _after) = (number, false, false, null);
         Timeline.Note($"music {number}");
-        _music.VolumeDb = 0;
+        _music.VolumeDb = Full;
         _music.Stop();
         // pieces the PC-FX release lacks are the Saturn's
         string name = number.ToString();

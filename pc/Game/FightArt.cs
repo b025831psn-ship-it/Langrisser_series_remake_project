@@ -27,7 +27,7 @@ public sealed class FightArt(GameTables tables)
     public int MovementsOf(int unitId, int cls, bool commander)
     {
         int id = unitId > 199 ? unitId - 200 : unitId;
-        if (commander && id is >= 1 and < 22)
+        if (commander && !tables.IsFirst && id is >= 1 and < 22)      // Langrisser I has no figures of its heroes' own: both tables are one
             for (int at = U16(Table(HeroFigures) + 2 * (id - 1)); _file[at] != 255; at += 8)
                 if (_file[at] == cls)
                     return U16(at + 1);

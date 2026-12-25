@@ -32,8 +32,28 @@ public sealed partial class SpellShow
             yield return w;
     }
 
+    /// <summary>
+    /// 0x06044D24 of Langrisser I's program: the light of the blast goes to the target, but its picture has the size nothing
+    /// there (0x06048446), so that all wait and see nothing; then it bursts twice.
+    /// </summary>
+    IEnumerable<Wait> TurnToStone()
+    {
+        Begin();
+        Spot off = new(16, 8);
+        _blastTime = 0xFF;                  // nothing counts it down here
+        Add(new BlastLight(MiddleOf(From) - off, MiddleOf(_at) - off, seen: false));
+        yield return AllGone;
+        Begin();
+        Explode(1);
+        yield return Frames(7);
+        Explode(1, new(12, 12));
+        yield return Frames(7);
+        foreach (var w in Finish())
+            yield return w;
+    }
+
     /// <summary>0x060484D8: is drawn to the target more and more strongly and shoots past it until it is near enough.</summary>
-    sealed class BlastLight(Spot place, Spot goal) : Moving
+    sealed class BlastLight(Spot place, Spot goal, bool seen = true) : Moving
     {
         Spot _place = place;
         int _x, _y, _speed = 4, _pull = 1, _count, _age;
@@ -51,7 +71,8 @@ public sealed partial class SpellShow
                 return false;
             _age++;
             _place += new Spot(Part(show, _x), Part(show, _y));
-            show.Draw(_place, 16, 16, (_age & 3) << 2);
+            if (seen)
+                show.Draw(_place, 16, 16, (_age & 3) << 2);
             _x += Math.Sign(goal.X - _place.X) * _pull;
             _y += Math.Sign(goal.Y - _place.Y) * _pull;
             if (++_count > 15)

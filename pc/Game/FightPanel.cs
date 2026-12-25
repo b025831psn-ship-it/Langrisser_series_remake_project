@@ -90,7 +90,7 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
         if (_magic)
             Write("마법", 18 * Column, MiddleTop, 4 * Column, HorizontalAlignment.Center, OrderWindows.LargeText);
         if (spell is { } n && right == null)
-            Write(texts.Spell(n), 22 * Column, MiddleTop, 17 * Column, HorizontalAlignment.Center, OrderWindows.LargeText);
+            Write(texts.Spell(n == SpellShow.Petrify ? Spells.Stone : n), 22 * Column, MiddleTop, 17 * Column, HorizontalAlignment.Center, OrderWindows.LargeText);
     }
 
     /// <summary>The middle of the HP that begin in this column.</summary>

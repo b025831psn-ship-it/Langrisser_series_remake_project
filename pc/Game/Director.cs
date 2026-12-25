@@ -230,6 +230,9 @@ public partial class Director(Theatre stage) : Node
             case MoveCursor c:
                 await GoTo(c.To, Comfort);
                 break;
+            case Freed f:                                   // 0x0602604C of Langrisser I
+                await GoTo(new Cell(f.Member.X, f.Member.Y), Comfort);
+                break;
             case HideCursor h:
                 Scene.CursorHidden = h.Hidden;
                 break;
@@ -766,6 +769,7 @@ public partial class Director(Theatre stage) : Node
         int sound = (spell, h.Withstood, h.Worked) switch
         {
             (Spells.Sleep or Spells.Mute, true, _) => withstood,
+            (Spells.Stone, true, _) when Battle.Tables.IsFirst => withstood,
             (Spells.Mute or Spells.Quick or Spells.Resist, false, true) => changed,
             (Spells.Decline, _, true) => weaker,
             _ => -1,

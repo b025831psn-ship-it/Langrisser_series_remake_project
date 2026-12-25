@@ -110,7 +110,15 @@ public sealed record Weather
         (Demons, [20, 21, 22, 24, 36, 47, 55, 68, 74, 78, 89]),
     }.SelectMany(g => g.Item2.Select(n => (n, g.Item1))).ToDictionary(x => x.n, x => x.Item2);
 
-    static readonly Dictionary<int, Weather> OfFirst = Enumerable.Range(1, 20).ToDictionary(n => n, _ => Fair);
+    /// <summary>
+    /// Langrisser I, after its briefings, talks and maps: 1 the castle burns; 2 "whom we saw by day"; 3 "so late at night";
+    /// 11 "how high the sky is"; 14 after the evening of 13; 15 the dragons break through at the coast. 12, the emperor's hall, stays as it is.
+    /// </summary>
+    static readonly Dictionary<int, Weather> OfFirst = new()
+    {
+        [1] = Dusk, [2] = Fair, [3] = Night, [4] = Fog, [5] = Windy, [6] = Wet, [7] = Morning, [8] = Fair, [9] = Windy, [10] = Fog,
+        [11] = Fair, [13] = Dusk, [14] = Night, [15] = Sea, [16] = Cave, [17] = Gloomy, [18] = Gloomy, [19] = Demons, [20] = Demons,
+    };
 
     /// <param name="indoor">A story may go from the open into a cave.</param>
     public static Weather? Of(int scenario, bool indoor) => (Assets.IsFirst ? OfFirst : Of_).GetValueOrDefault(scenario) is { } w && w.Inside == indoor ? w : null;
@@ -123,10 +131,23 @@ public sealed record Weather
 public sealed record StageLamps(Vector2[] Fires, Vector2[] Rooms, Vector2[] Panes)
 {
     static readonly StageLamps None = new([], [], []);
-    public static StageLamps Of(int stage) => All.GetValueOrDefault(stage, None);
+    public static StageLamps Of(int stage) => Assets.IsFirst ? OfFirst.GetValueOrDefault(stage - StageInfo.First, None) : All.GetValueOrDefault(stage, None);
     public const int MostFires = 16, MostPanes = 32;           // as in look/mood.gdshaderinc
 
     static Vector2[] At(params float[] xy) => [.. xy.Chunk(2).Select(p => new Vector2(p[0], p[1]))];
+
+    /// <summary>Of Langrisser I: baskets of stone; rooms without a roof, pools of lava, and torches that are painted burning.</summary>
+    static readonly Dictionary<int, StageLamps> OfFirst = new()
+    {
+        [1] = new(At(13.5f, 12.2f, 16.5f, 12.2f, 21.5f, 6.2f, 21.5f, 11.2f), [], []),
+        [3] = new([], At(5.5f, 4, 6.5f, 10.5f, 4.5f, 22.5f, 3.5f, 27, 20.5f, 8, 27.5f, 8, 20.5f, 13.8f, 27.5f, 13.8f, 18, 20, 26.5f, 19), []),
+        [14] = new([], At(18.5f, 3, 27, 5.5f, 18.5f, 8.5f, 16.5f, 14.5f, 22.5f, 14.5f, 28.5f, 14.5f), []),
+        [16] = new([], At(4.5f, 27.5f, 28.5f, 6, 22.3f, 3.7f, 27.5f, 15.5f, 17.5f, 15.5f, 11.5f, 24.5f, 6.7f, 21.3f, 4.7f, 6.1f, 19, 9), []),
+        [17] = new(At(4.5f, 4.2f, 21.5f, 4.2f), [], []),
+        [18] = new(At(9.5f, 3.2f, 23.5f, 3.2f, 12.5f, 6.2f, 20.5f, 6.2f, 6.5f, 8.2f, 26.5f, 8.2f, 4.5f, 15.2f, 22.5f, 15.2f), [], []),
+        [19] = new(At(4.5f, 10.2f, 26.5f, 10.2f, 11.5f, 11.2f, 13.5f, 11.2f, 17.5f, 11.2f, 19.5f, 11.2f), At(5.5f, 2.5f, 10.5f, 2.5f, 20.5f, 2.5f, 25.5f, 2.5f, 11.5f, 28.5f, 19.5f, 28.5f), []),
+        [20] = new(At(12.5f, 13.2f, 20.5f, 13.2f, 9.5f, 15.2f, 23.5f, 15.2f), At(13.5f, 3.5f, 19.5f, 3.5f, 6, 5.5f, 27, 5.5f, 14.5f, 11.5f, 18.5f, 11.5f, 12.5f, 20.5f, 20.5f, 20.5f, 6.5f, 23.5f, 26.5f, 23.5f, 13.5f, 26.5f, 19.5f, 26.5f, 6.5f, 28.5f, 26.5f, 28.5f), []),
+    };
 
     static readonly Dictionary<int, StageLamps> All = new()
     {

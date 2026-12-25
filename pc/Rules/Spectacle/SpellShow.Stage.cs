@@ -14,7 +14,7 @@ public sealed partial class SpellShow
         Spells.Charm => StageCharm(),
         Spells.Protection1 or Spells.Protection2 => StageRing(41),
         Spells.Attack1 or Spells.Attack2 => StageRing(37),
-        Spells.Blast => StageBlast(),
+        Spells.Blast or Petrify => StageBlast(),            // Petrify: 0x06045D80 of Langrisser I
         Spells.Meteor => StageMeteor(),
         Spells.Blizzard => StageBlizzard(),
         Spells.Tornado => StageTornado(),

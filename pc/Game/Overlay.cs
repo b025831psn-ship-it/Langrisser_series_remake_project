@@ -95,12 +95,13 @@ public partial class Overlay(MapScene scene, Func<IMapView> view) : Control
         if (m.IsCommander)
             Sign(Letters.OrderMarks + m.Unit.Order, 0, 0);
         const UnitStatus spells = (UnitStatus)0x1E0F;
-        if (m.Has(MemberState.Sleep | MemberState.Mute) || (m.Unit.Status & spells) != 0
+        bool stone = m.Has(MemberState.Petrified);
+        if (stone || m.Has(MemberState.Sleep | MemberState.Mute) || (m.Unit.Status & spells) != 0
             || m.Unit.CharmedFrom != 0 && !m.Unit.Status.HasFlag(UnitStatus.Vampire))
             Sign(Letters.SpellMarks + pictures / 8 % 3, 2, 0);
-        if (scene.ShowsRange && m.Unit == scene.Led)
+        if (!stone && scene.ShowsRange && m.Unit == scene.Led)
             Sign(Letters.SoldierMark + pictures / (m.IsCommander ? 20 : 14) % 2, 0, 2);
-        if (m.Has(MemberState.Acted))
+        if (!stone && m.Has(MemberState.Acted))
             Sign(Letters.Acted, 1, 2);
         Sign(Letters.FigureHp + Math.Clamp(scene.HpOf(m), 0, 10), 2, 2);
     }

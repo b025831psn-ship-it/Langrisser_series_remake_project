@@ -32,6 +32,7 @@ public sealed partial class SpellShow
         Vanish => TeleportAway(),
         Appear => TeleportHere(),
         Summon => RiseMonster(),
+        Petrify => TurnToStone(),
         _ => [],
     };
 
