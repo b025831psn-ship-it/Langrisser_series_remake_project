@@ -45,7 +45,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "duel" or "spell" or "cast" or "hp" or "level" or "show" or "put" or "learn" or "wear" or "become" or "might" or "movie" or "finale" or "smash" or "last" or "scenery" or "sparks" or "lights" or "seed" or "dive" or "descend" or "mood" or "glide" or "talk" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "duel" or "spell" or "cast" or "hp" or "level" or "show" or "put" or "learn" or "wear" or "become" or "might" or "movie" or "finale" or "smash" or "last" or "scenery" or "sparks" or "sky" or "lights" or "seed" or "dive" or "descend" or "mood" or "glide" or "talk" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -151,6 +151,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "duel": await ShowFight([.. n.Select(f => (int)f)]); break;       // the same, and waits for its end
                 case "scenery": Settings.Change(Settings.Now with { FightScenery = n[0] != 0 }); break;
                 case "sparks": Settings.Change(Settings.Now with { FightLights = n[0] != 0 }); break;
+                case "sky": Scenery.FollowsMap = n[0] != 0; break;      // fights in the map's time and weather
                 case "seed": SpellPictures.Seed = (int)n[0]; break;
                 case "lights": Settings.Change(Settings.Now with { SpellLights = n[0] != 0 }); break;
                 case "dive": Settings.Change(Settings.Now with { Dives = n[0] != 0 }); break;

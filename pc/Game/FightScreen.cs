@@ -161,9 +161,11 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
     void ShowScenery(Fight fight)
     {
         _scenery.Hide();
+        SelfModulate = Colors.White;
         if (!Settings.Now.FightScenery)
             return;
         _scenery.Show(fight.Stage, _left!, _right!, Size, fight);
+        SelfModulate = _scenery.Figures;
         PlaceScenery();
     }
 

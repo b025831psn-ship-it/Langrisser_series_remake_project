@@ -20,6 +20,10 @@ public sealed record Mood(float Horizon, float Far, Color Haze, float HazeStreng
     /// <summary>Feet throw up drops instead of dust.</summary>
     public bool Wet { get; init; }
     public float ShadowStrength { get; init; } = .42f;
+    /// <summary>Below this nothing bright is sky, for streets that lead up to it.</summary>
+    public float SkyEnd { get; init; } = 200;
+    /// <summary>The weather of the map, if it lies over the picture.</summary>
+    public FightSky? Sky { get; init; }
 
     static readonly Color Air = new(.72f, .82f, .92f), Warm = new(1.22f, 1.17f, 1.05f), Cool = new(.68f, .73f, .84f), Sunny = new(1, .86f, .6f),
         Earth = new(.78f, .66f, .50f), Grass = new(.80f, .82f, .62f, .7f), Stone = new(.86f, .83f, .77f);
@@ -39,7 +43,7 @@ public sealed record Mood(float Horizon, float Far, Color Haze, float HazeStreng
         0 => Outside(48, 1, Grass),
         1 => Outside(46, .5f, Earth) with { Haze = new(.52f, .46f, .62f), SunColour = new Color(.9f, .6f, .7f) * .4f },
         2 => Outside(62, .9f, Earth),
-        3 => Outside(56, .15f, Stone, 160) with { Shadow = new(.35f, .30f) },
+        3 => Outside(56, .15f, Stone, 160) with { Shadow = new(.35f, .30f), SkyEnd = 29 },
         4 => new(62, .55f, new(.66f, .78f, .74f), .36f, new(1.08f, 1.12f, 1.0f), new(.48f, .58f, .58f), new(158, 24), new Color(.75f, .95f, .85f) * .5f, new(.12f, .32f), Grass)
             { Clouds = .5f, Mist = .4f, Shafts = new Color(.15f, .19f, .14f), Specks = (34, new Color(.85f, 1, .75f, .6f), new Vector2(3, -2)) },
         5 => Outside(16, .4f, Grass),
@@ -117,6 +121,11 @@ public partial class Scenery : Control
     static ColorRect NewHalf() => new() { Material = new ShaderMaterial { Shader = Look }, MouseFilter = MouseFilterEnum.Ignore };
     static ColorRect NewShaft() => new() { Material = new ShaderMaterial { Shader = ShaftLook }, MouseFilter = MouseFilterEnum.Ignore };
 
+    /// <summary>Fights in the time of day and the weather of the map (the user's choice, 2026-12-25); goes with Settings.MapMood.</summary>
+    public static bool FollowsMap { get; set; } = true;
+    /// <summary>What the figures' colours are multiplied with.</summary>
+    public Color Figures => Visible && _moods.Select(m => m.Sky?.Figures).FirstOrDefault(f => f != null) is { } f ? f : Colors.White;
+
     float Dot => Size.X / Stage.Width;
     /// <summary>What goes over the figures; it has to be added after them.</summary>
     public Control Front => _front;
@@ -147,7 +156,8 @@ public partial class Scenery : Control
         _puffs.Clear();
         _before.Clear();
         Size = _front.Size = new Vector2(screen.X, StageHeight * screen.X / Stage.Width);
-        _moods = [Mood.Of(stage.LeftBackground), Mood.Of(stage.RightBackground)];
+        var sky = FollowsMap ? Weather.Now?.Fights : null;
+        _moods = [.. new[] { stage.LeftBackground, stage.RightBackground }.Select(Mood.Of).Select(m => sky?.Over(m) ?? m)];
         Set(0, left, 0, stage.Split ? Stage.Middle : Stage.Width, 0, stage.LeftMirrored);
         if (stage.Split)
             Set(1, right, Stage.Middle, Stage.Middle, Stage.Middle, stage.RightMirrored);
@@ -188,6 +198,7 @@ public partial class Scenery : Control
             ("haze", Rgb(mood.Haze)), ("haze_strength", mood.HazeStrength), ("light", Rgb(mood.Light)), ("shade", Rgb(mood.Shade)), ("sun", sun),
             ("sun_colour", Rgb(mood.SunColour)), ("clouds", mood.Clouds), ("mist", mood.Mist), ("water_from", mood.Water.From), ("water_to", mood.Water.To),
             ("glint", Rgb(mood.Water.Glint)), ("lamps", lamps), ("lamp_colour", Rgb(mood.Lamp)),
+            ("sky_mix", mood.Sky?.Mix ?? 0), ("sky_high", Rgb(mood.Sky?.High ?? default)), ("sky_low", Rgb(mood.Sky?.Low ?? default)), ("sky_end", mood.SkyEnd), ("veil", mood.Sky?.Veil ?? 0), ("stars", mood.Sky is { Stars: true } ? 1 : 0),
         })
             look.SetShaderParameter(name, value);
         var shaft = (ShaderMaterial)_shafts[n].Material;
@@ -405,6 +416,8 @@ public partial class Scenery : Control
         int sides = _stage.Split ? 2 : 1;
         for (int n = 0; n < sides; n++)
         {
+            if (_moods[n].Sky is { Rain: true })
+                PaintRain(n * Stage.Middle, Stage.Width / sides, _moods[n].Horizon);
             var (count, colour, way) = _moods[n].Specks;
             float left = n * Stage.Middle, width = Stage.Width / sides;
             var dice = new Random(n + 5);
@@ -417,6 +430,31 @@ public partial class Scenery : Control
                 float size = near > .95f ? Dot : Dot / 2;
                 _specks.DrawRect(new Rect2((new Vector2(x, y) * 2).Round() / 2 * Dot, new Vector2(size, size)), colour with { A = colour.A * glow * edge });
             }
+        }
+    }
+
+    /// <summary>Thin streaks over everything and small rings where drops meet the ground; faint, so that nobody is lost behind them.</summary>
+    void PaintRain(float left, float width, float horizon)
+    {
+        const float slant = .22f, fall = 300, high = StageHeight + 24;
+        var dice = new Random(11);
+        for (int i = 0; i < width / 3; i++)
+        {
+            float near = .55f + .6f * dice.NextSingle(), y = Mathf.PosMod(dice.NextSingle() * high + fall * near * _time, high) - 12, length = 9 * near;
+            // another place each time it begins again
+            float x = left + Mathf.PosMod(dice.NextSingle() * width + 37 * Mathf.Floor((dice.NextSingle() * high + fall * near * _time) / high) - slant * y, width);
+            var foot = (new Vector2(x, y) * 2).Round() / 2;
+            _specks.DrawLine(foot * Dot, (foot + new Vector2(slant * length, -length)) * Dot, new Color(.82f, .90f, 1, .20f + .18f * near), Dot * (near > .9f ? .5f : .34f));
+        }
+        for (int i = 0; i < width / 9; i++)
+        {
+            float age = _time * 2.6f + dice.NextSingle(), turn = Mathf.Floor(age);
+            age -= turn;
+            var place = new Random(i * 977 + (int)turn);
+            float y = Mathf.Lerp(Mathf.Max(horizon, 30) + 3, 128, place.NextSingle()), r = (1 + 2.2f * age) * (.5f + .5f * y / 128);
+            var at = new Vector2(left + place.NextSingle() * width, y);
+            foreach (float side in new[] { -1f, 1f })
+                _specks.DrawRect(new Rect2(((at + new Vector2(side * r, -1.4f * Mathf.Sin(age * Mathf.Pi))) * 2).Round() / 2 * Dot, Vector2.One * Dot * .5f), new Color(.85f, .93f, 1, .55f * (1 - age)));
         }
     }
 }

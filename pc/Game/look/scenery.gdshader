@@ -31,6 +31,13 @@ uniform vec3 lamp_colour = vec3(1.0, .6, .25);
 uniform vec4 flashes[8];             // the same for whatever burns in the fight
 uniform vec3 flash_colours[8];
 
+uniform float sky_mix = 0.0;         // how much of the painted sky another one takes the place of (FightSky.cs)
+uniform vec3 sky_high = vec3(0.0);
+uniform vec3 sky_low = vec3(0.0);
+uniform float sky_end = 200.0;
+uniform float veil = 0.0;
+uniform float stars = 0.0;
+
 const vec2 STAGE = vec2(320.0, 136.0);
 const float EYE_LEVEL = 104.0;       // the row that does not move: the feet of the middle rank
 
@@ -70,6 +77,7 @@ void fragment() {
 		c = sum / 12.0;
 	}
 
+	vec3 painted = c;
 	// air between here and there; blue things in the picture were painted further away already
 	float blue = clamp((c.b - max(c.r, c.g * .92)) * 4.0, 0.0, 1.0);
 	c = mix(c, haze, haze_strength * (beyond * (1.0 - .6 * blue) * smoothstep(-10.0, horizon, s.y) * far + (1.0 - beyond) * exp(-ground * 7.0) * .75));
@@ -87,6 +95,22 @@ void fragment() {
 	vec3 lighting = mix(shade, light, lit);
 	c *= mix(lighting, mix(vec3(1.0), light, .5), beyond * .8);
 	c = mix(c, c * c * (3.0 - 2.0 * c), .22);
+	if (sky_mix > 0.0) {
+		float bright = dot(painted, vec3(.3, .59, .11));
+		float open_ = beyond * step(s.y, sky_end) * max(smoothstep(.02, .09, painted.b - max(painted.r, painted.g * .97)), smoothstep(.55, .72, bright) * step(painted.r - .04, painted.b));
+		c *= mix(vec3(1.0), light, beyond * .5 * sky_mix);          // hills and houses behind lie in the same light
+		vec3 air = mix(sky_high, sky_low, smoothstep(-6.0, horizon, s.y));
+		air *= .82 + .55 * bright;                                  // the painted clouds stay
+		if (stars > 0.0) {
+			vec2 cell = floor(s * 2.0);
+			air += vec3(.75, .85, 1.0) * step(.994, hash(cell)) * (.35 + .65 * noise(vec2(time * 1.5 + cell.x, cell.y))) * smoothstep(horizon, horizon * .4, s.y) * smoothstep(.62, .4, bright);
+			float moon = length(floor(s * 2.0) / 2.0 - sun);
+			air = mix(air, vec3(.93, .95, .86) - .16 * step(.55, noise(s * .55)), step(moon, 6.0));
+		}
+		c = mix(c, air, open_ * sky_mix);
+	}
+	c = mix(c, haze, veil * (1.0 - beyond));
+	painted = mix(c, painted, sky_mix * .7);       // fire shows the true colours again
 
 	// the sun, or whatever shines behind
 	float d = length((s - sun) * vec2(1.0, 1.25));
@@ -104,19 +128,22 @@ void fragment() {
 	for (int i = 0; i < 4; i++) if (lamps[i].w > 0.0) {
 		float flicker = .86 + .14 * noise(vec2(time * 6.0, float(i) * 17.0));
 		float e = length((s - lamps[i].xy) * vec2(1.0, 1.15)) / lamps[i].z;
-		c += (c * 1.5 + .05) * lamp_colour * lamps[i].w * flicker * exp(-e * e * 2.2);
+		c += (painted * 1.5 + .05) * lamp_colour * lamps[i].w * flicker * exp(-e * e * 2.2);
 	}
 	vec3 burst = vec3(0.0);
 	for (int i = 0; i < 8; i++) if (flashes[i].w > 0.0) {
 		float e = length((s - flashes[i].xy) * vec2(1.0, 1.9)) / flashes[i].z;
 		burst = max(burst, flash_colours[i] * flashes[i].w * exp(-e * e * 2.0));
 	}
-	c += (c * 1.5 + .03) * burst * (1.0 - .7 * beyond);
+	c += (painted * 1.5 + .03) * burst * (1.0 - .7 * beyond);
 
 	if (mist > 0.0) {
 		float m = cloud(vec2(s.x * .018 + time * .06, s.y * .05 - time * .015));
 		float band = exp(-pow((s.y - horizon - 4.0) / 16.0, 2.0));
 		c = mix(c, haze, mist * smoothstep(.3, .75, m) * band);
 	}
-	COLOR = vec4(clamp(c + tint, 0.0, 1.0), COLOR.a * seen(SCREEN_UV, SCREEN_PIXEL_SIZE));
+	// a spell's colour lies on dark ground more thinly, so that the ground stays to be seen under it
+	vec3 thin = c * (1.0 + clamp(tint, -1.0, 0.0)) + max(tint, 0.0) * mix(.35, .8, clamp(dot(light, vec3(.3, .59, .11)), 0.0, 1.0));
+	c = sky_mix > 0.0 ? thin : c + tint;
+	COLOR = vec4(clamp(c, 0.0, 1.0), COLOR.a * seen(SCREEN_UV, SCREEN_PIXEL_SIZE));
 }
