@@ -9,6 +9,8 @@ uniform float clouds = 0.0;
 uniform vec3 tone = vec3(0.0, 0.007, 0.22);   // the map's own water colour (linear)
 uniform vec4 area = vec4(0.0, 0.0, 27.0, 44.0);
 uniform float drop = 0.22;
+uniform bool sea_above = false;
+uniform bool sea_below = false;
 uniform vec4 inner = vec4(1.0, 1.0, 26.0, 43.0);   // x0 z0 x1 z1 of the playable part; beside it the picture is mirrored
 uniform vec4 shine_at[8];                                   // place in the world and reach
 uniform vec3 shine_colour[8];
@@ -33,7 +35,7 @@ void fragment() {
 			e = clamp(e, inner.xy + .35, inner.zw - .35); }       // the bank's picture ends in a line of foam
 		float d = texture(shore, e / area.zw).r * 2.0;            // cells from the bank
 		bool out_ = q.x < inner.x || q.x > inner.z || e.y < inner.y || q.y > inner.w;
-		if (out_ && edge_look == 0) d = 2.0;
+		if (edge_look == 0 ? out_ : (sea_above && q.y < inner.y) || (sea_below && q.y > inner.w)) d = 2.0;
 		float wob = (n(q * 3.0 + TIME * .25) - .5) * .16;
 		vec3 tone_ = max(tone.r, max(tone.g, tone.b)) < .012 ? max(tone, vec3(.002, .014, .020)) : tone;
 		 float lt = clamp(max(tone_.b, max(tone_.r, tone_.g)) / .22, 0.0, 1.2); vec3 deep = tone_ * .77 + vec3(.004, .025, 0.0) * lt, shallow = tone_ * 1.05 + vec3(.012, .105, .04) * lt;

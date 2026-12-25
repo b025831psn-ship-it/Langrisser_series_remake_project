@@ -11,14 +11,35 @@ public partial class StageView
     /// <summary>0: dim ground as before, 1: into the dark, 2: into mist.</summary>
     static readonly int EdgeLook = OS.GetCmdlineUserArgs() is var a && Array.IndexOf(a, "--edge") is >= 0 and var i ? int.Parse(a[i + 1]) : 0;
 
+    /// <summary>Rooms and caves end in the dark. The bridge map of scenario 8 counts as indoors for its light but has open sky.</summary>
+    bool LandBeyond => !_info.Indoor || _info.Map == 10;
+
+    /// <summary>Above the ships of maps 18 and 28 and below the second lies nothing but the sea, not one more ship.</summary>
+    bool SeaAbove => _info.Map is 18 or 28;
+    bool SeaBelow => _info.Map == 28;
+
     const float SeenBeyond = 7;
     readonly Dictionary<string, ShaderMaterial> _beyond = [];
 
     void SetEdge(ShaderMaterial m)
     {
         m.SetShaderParameter("edge_look", EdgeLook);
+        m.SetShaderParameter("edge_dark", _edgeDark);
         m.SetShaderParameter("inside", new Vector4(_info.Inner[0], _info.Inner[1], _info.Inner[2], _info.Inner[3]));
-        m.SetShaderParameter("indoor", _info.Indoor);
+        m.SetShaderParameter("sea_above", SeaAbove);
+        m.SetShaderParameter("sea_below", SeaBelow);
+        m.SetShaderParameter("indoor", !LandBeyond);
+    }
+
+    float _edgeDark = 1;
+
+    /// <summary>Down among the figures the land beyond is seen up to the horizon and must not be dark.</summary>
+    void DarkenEdge(float much)
+    {
+        if (much == _edgeDark)
+            return;
+        _edgeDark = much;
+        _surfaces.ForEach(m => m.SetShaderParameter("edge_dark", much));
     }
 
     ShaderMaterial BeyondLook(string part)
@@ -38,7 +59,7 @@ public partial class StageView
     {
         foreach (float? x in new float?[] { null, _info.Inner[0], _info.Inner[2] })
             foreach (float? z in new float?[] { null, _info.Inner[1], _info.Inner[3] })
-                if (x != null || z != null)
+                if ((x != null || z != null) && !(SeaAbove && z == _info.Inner[1]) && !(SeaBelow && z == _info.Inner[3]))
                     yield return (x, z);
     }
 
@@ -52,14 +73,14 @@ public partial class StageView
     {
         int count = p.Length / 3;
         var body = part == "ground" ? null : Bodies(p, corners);
-        var middle = new Dictionary<int, (float Low, float High, float Top)>();
+        var middle = new Dictionary<int, (float Low, float High, float Top, float Foot)>();
         if (body != null)
             for (int k = 0; k < count; k++)
             {
-                var (low, high, top) = middle.GetValueOrDefault(body[k], (999, -999, -999));
-                middle[body[k]] = (Math.Min(low, p[3 * k + 2]), Math.Max(high, p[3 * k + 2]), Math.Max(top, p[3 * k + 1]));
+                var (low, high, top, foot) = middle.GetValueOrDefault(body[k], (999, -999, -999, 999));
+                middle[body[k]] = (Math.Min(low, p[3 * k + 2]), Math.Max(high, p[3 * k + 2]), Math.Max(top, p[3 * k + 1]), Math.Min(foot, p[3 * k + 1]));
             }
-        const float standing = .35f;
+        const float standing = .35f, deep = -1;             // a valley's walls are land, not things that stand on it
         foreach (var (x, z) in Sides())
         {
             var (places, slants) = (new Vector3[count], new Vector3[count]);
@@ -69,7 +90,7 @@ public partial class StageView
                 var (px, py, pz, nx, nz) = (p[3 * k], p[3 * k + 1], p[3 * k + 2], n[3 * k], n[3 * k + 2]);
                 if (x is { } line)
                     (px, nx) = (2 * line - px, -nx);
-                bool whole = body != null && middle[body[k]].Top > standing;
+                bool whole = body != null && middle[body[k]] is { Top: > standing, Foot: > deep };
                 if (z is { } row)
                     if (whole)
                         pz += 2 * row - middle[body![k]].Low - middle[body[k]].High;

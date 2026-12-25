@@ -292,9 +292,9 @@ public partial class StageView : Node3D, IMapView
             var quads = part.Value.GetProperty("i").GetArrayLength() / 6 * 4 == p.Length / 3;     // cliffs and boulders are curved shapes whose parts share their corners
             if (quads && part.Name is ("cut" or "rock" or "around"))
                 KeepInside(u, pictureSizes[part.Name]);
-            if (EdgeLook > 0 && !_info.Indoor)
+            if (EdgeLook > 0 && LandBeyond)
             {
-                if (part.Name == "edge")
+                if (part.Name is "edge" or "around")
                     continue;                               // the land beyond is made of the map's own
                 AddBeyond(part.Name, p, n, u, [.. part.Value.GetProperty("i").EnumerateArray().Select(x => x.GetInt32())]);
             }
@@ -394,7 +394,7 @@ public partial class StageView : Node3D, IMapView
             };
             // the art is slanted: what stands higher is drawn further up, and its place in the stage lies nearer by as much
             _trees[new Vector2I(Mathf.FloorToInt(tree.Position.X), Mathf.FloorToInt(z - Mathf.Max(bottom, 0)))] = tree;
-            if (EdgeLook > 0 && !_info.Indoor)
+            if (EdgeLook > 0 && LandBeyond)
                 AddTreesBeyond(tree);
             _ground.AddChild(tree);
         }
@@ -717,6 +717,7 @@ public partial class StageView : Node3D, IMapView
         {
             foreach (var tree in hiding)
                 tree.Visible = t < .32f;                    // they go while the picture is drawn out
+            DarkenEdge(1 - Mathf.SmoothStep(0, .3f, t));
             Take(shots(t));
         };
     }
@@ -840,6 +841,7 @@ public partial class StageView : Node3D, IMapView
     {
         _hidden.ForEach(tree => tree.Visible = true);
         _hidden.Clear();
+        DarkenEdge(1);
         (_yaw, _upright, _camera.Fov, _camera.Near, _air.BackgroundColor) = (0, 1, UsualFov, UsualNear, Beyond);
         var middle = Inside(cell, beyond, talker: 1.5f);        // the first column inside the map's frame
         if (!beyond && _wentBeyond)             // back from there without a jump: not further out than it is
