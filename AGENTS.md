@@ -8,7 +8,7 @@
 2. `private/memory/INDEX.md`: 주제별 상세 노트의 목록. 맡은 일에 해당하는 노트만 골라 읽는다.
 3. `README.md`: 도구와 빌드 방법. `docs/`: 원작 프로그램 분석.
 
-`private/`와 `pc/data/`는 git에 없고 이 PC에만 있다. 둘 중 하나라도 보이지 않으면 추측으로 진행하지 말고 사용자에게 알린다.
+`private/`와 `pc/data/`는 git에 없고 이 PC에만 있다. 작업 폴더에서는 링크로 이어져 있다. 보이지 않으면 먼저 지금 위치가 저장소 맨 위인지 보고, 전체 경로로 다시 확인한다. 그래도 없으면 추측으로 진행하지 말고 사용자에게 알린다.
 
 ## 절대 규칙
 
@@ -37,6 +37,8 @@ dotnet run -c Release --project pc/Rules.Fuzz -- 700
 ```
 
 - 규칙이나 `pc/data/golden`을 바꿨으면 시험 세 묶음을 모두, 화면만 바꿨으면 빌드와 자동 게임을 돌린다. 자세한 기준은 `private/memory/pc-merging.md`.
+- 새 작업 폴더에서는 먼저 한 번 `dotnet build pc/Game/Game.csproj`와 `godot --headless --path pc/Game --import`를 돌린다.
+- PowerShell에서 `godot`에 게임용 인자를 넘길 때는 `--`를 따옴표로 감싼다: `'--'`.
 - 고도는 `--headless`로 돌린다. 창을 띄워야 하면 먼저 사용자에게 말한다.
 - 사진과 결과물은 `out/`에 둔다(git에서 무시됨).
 
@@ -45,4 +47,5 @@ dotnet run -c Release --project pc/Rules.Fuzz -- 700
 - 사용자는 프로그래밍 경험이 없다. 한국어로, 전문 용어 없이 짧게 쓴다.
 - 고를 것이 있으면 장단점과 추천을 함께 적고 사용자가 고르게 한다. 무조건 동의하지 말고 근거 있는 의견을 낸다.
 - 확인은 직접 한다. 확인하지 못한 것은 못 했다고 쓴다. 화면을 바꿨으면 전체 화면을 직접 보고 원작과 비교한 뒤 보여 준다.
+- 이미 정해진 것(`HANDOVER.md` 5번)은 다시 묻지 않는다.
 - 새로 정해진 것과 다음 사람이 알아야 할 사실은 `private/HANDOVER.md`나 해당 노트에 바로 적는다. 대화가 끝나면 노트만 남는다.
