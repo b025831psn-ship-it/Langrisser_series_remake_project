@@ -89,10 +89,6 @@ public partial class FightLights(Func<float> dot) : Node2D
     Fight? _fight;
     double _time;
 
-    /// <summary>The second, stronger sample: more and larger sparks, and light that is seen at full speed.</summary>
-    bool _strong;
-    float Stronger(float by) => _strong ? by : 1;
-
     /// <summary>Draws the fight's burning effects.</summary>
     public Action<CanvasItem>? DrawFires { get; set; }
     public Func<Vector2, Color> DustAt { get; set; } = _ => Colors.White;
@@ -113,9 +109,8 @@ public partial class FightLights(Func<float> dot) : Node2D
     {
         End();
         (_fight, _dice, Visible) = (fight, new Random(7), true);
-        _strong = Settings.Now.StrongFightLights;
-        SetShine(_burning, _strong ? .06f : .03f, _strong ? .34f : .24f);
-        SetShine(_sparkling, _strong ? 1 : .85f, _strong ? .7f : .42f);
+        SetShine(_burning, .06f, .34f);
+        SetShine(_sparkling, 1, .7f);
     }
 
     public void End()
@@ -335,7 +330,7 @@ public partial class FightLights(Func<float> dot) : Node2D
         var at = new Vector2(enemy.ScreenX - side * enemy.Width * .3f, shot.ScreenY + GroundShift);
         var (colours, light) = ColoursOf(shot);
         bool magic = colours != Gleam, heavy = Heavy(shot);
-        if (_strong && !magic)                              // so quick that a small gleam goes unseen
+        if (!magic)                                         // so quick that a small gleam goes unseen
         {
             Spray(at, left ? 0 : Mathf.Pi, 1.2f, heavy ? 9 : 4, 1, heavy ? 3 : 2.2f, Steel, floor, 24);
             Shine(at, floor, heavy ? 46 : 32, heavy ? .3f : .2f, SteelLight, heavy ? 18 : 13);
@@ -411,9 +406,8 @@ public partial class FightLights(Func<float> dot) : Node2D
             case EffectKind.Arrow when known && e is Projectile { IsStuck: false, IsDeflected: false } a && at.DistanceTo(was) < 40:
                 // the air it cuts through: from its last place to this one, at its end
                 Add(new() { Shape = Shape.Line, At = was, To = at, Life = 10, Strength = .42f, Colours = Gleam });
-                if (_strong)
-                    for (int i = 0; i < 2; i++)
-                        Add(new() { Shape = Shape.Line, At = was + new Vector2(0, i / 2f), To = at + new Vector2(0, i / 2f), Life = 10, Strength = .42f, Colours = Gleam });
+                for (int i = 0; i < 2; i++)
+                    Add(new() { Shape = Shape.Line, At = was + new Vector2(0, i / 2f), To = at + new Vector2(0, i / 2f), Life = 10, Strength = .42f, Colours = Gleam });
                 if (Heavy(e))
                     Add(new() { Shape = Shape.Line, At = was + new Vector2(0, .5f), To = at + new Vector2(0, .5f), Life = 15, Strength = .42f, Colours = Gleam });
                 break;
@@ -434,22 +428,22 @@ public partial class FightLights(Func<float> dot) : Node2D
     // ------------------------------------------------------------ what it is made of
 
     void Shine(Vector2 at, float ground, float reach, float strength, Color colour, int life) =>
-        _lamps.Add(new() { At = at, Ground = ground, Reach = reach * Stronger(1.25f), Strength = strength * Stronger(1.5f), Colour = colour, Life = (int)(life * Stronger(1.3f)) });
+        _lamps.Add(new() { At = at, Ground = ground, Reach = reach * 1.25f, Strength = strength * 1.5f, Colour = colour, Life = (int)(life * 1.3f) });
 
     void Spray(Vector2 at, float angle, float spread, int count, float slow, float fast, Color[] colours, float floor, int life)
     {
-        count = (int)(count * Stronger(1.8f));
+        count = (int)(count * 1.8f);
         for (int i = 0; i < count; i++)
-            Add(new() { Shape = Shape.Spark, At = at, Speed = Toward(angle + Between(-spread, spread), Between(slow, fast) * Stronger(1.2f)), Fall = .085f, Drag = .965f, Floor = floor + Between(-2, 4),
-                Life = (int)(life * Stronger(1.3f) * Between(.5f, 1.15f)), Size = _dice.Next(_strong ? 2 : 5) == 0 ? 1 : .5f, Colours = colours });
+            Add(new() { Shape = Shape.Spark, At = at, Speed = Toward(angle + Between(-spread, spread), Between(slow, fast) * 1.2f), Fall = .085f, Drag = .965f, Floor = floor + Between(-2, 4),
+                Life = (int)(life * 1.3f * Between(.5f, 1.15f)), Size = _dice.Next(2) == 0 ? 1 : .5f, Colours = colours });
     }
 
     void Scatter(Shape shape, Vector2 at, float angle, float spread, int count, float slow, float fast, Color[] colours, float floor, int z)
     {
-        count = (int)(count * Stronger(1.6f));
+        count = (int)(count * 1.6f);
         for (int i = 0; i < count; i++)
             Add(new() { Shape = shape, At = at, Speed = Toward(angle + Between(-spread, spread), Between(slow, fast)), Fall = .12f, Drag = .985f, Floor = floor + Between(-2, 4),
-                Life = _dice.Next(26, 52), Size = _dice.Next(_strong ? 2 : 3) == 0 ? 1 : .5f, Colours = colours, Z = z - 1 });
+                Life = _dice.Next(26, 52), Size = _dice.Next(2) == 0 ? 1 : .5f, Colours = colours, Z = z - 1 });
     }
 
     void Chips(Vector2 at, float floor, int count, Color[] colours, int z) => Scatter(Shape.Chip, at, -Mathf.Pi / 2, 1.1f, count, .9f, 2.5f, colours, floor, z);
@@ -484,19 +478,19 @@ public partial class FightLights(Func<float> dot) : Node2D
     void Star(Vector2 at, float size, int life, Color[] colours, float strength)
     {
         const int many = 4;                                 // where everybody strikes at once the figures have to stay visible
-        if (_strong && _grains.Count(g => g.Shape is Shape.Star or Shape.Arc && g.At.DistanceSquaredTo(at) < 30 * 30) >= many)
+        if (_grains.Count(g => g.Shape is Shape.Star or Shape.Arc && g.At.DistanceSquaredTo(at) < 30 * 30) >= many)
             (size, strength) = (size * .5f, strength * .5f);
-        Add(new() { Shape = Shape.Star, At = at, Size = size * Stronger(1.7f), Life = (int)(life * Stronger(1.4f)), Colours = colours, Strength = strength });
+        Add(new() { Shape = Shape.Star, At = at, Size = size * 1.7f, Life = (int)(life * 1.4f), Colours = colours, Strength = strength });
     }
 
     void Ring(Vector2 at, float reach, int life, Color[] colours, float strength) =>
-        Add(new() { Shape = Shape.Ring, At = at, Size = reach * Stronger(1.3f), Life = (int)(life * Stronger(1.2f)), Colours = colours, Strength = strength });
+        Add(new() { Shape = Shape.Ring, At = at, Size = reach * 1.3f, Life = (int)(life * 1.2f), Colours = colours, Strength = strength });
 
     void Line(Vector2 from, Vector2 to, int life, Color[] colours, float strength) =>
-        Add(new() { Shape = Shape.Line, At = from, To = to, Life = (int)(life * Stronger(1.4f)), Colours = colours, Strength = Mathf.Min(1, strength * Stronger(1.4f)), Size = 2 });
+        Add(new() { Shape = Shape.Line, At = from, To = to, Life = (int)(life * 1.4f), Colours = colours, Strength = Mathf.Min(1, strength * 1.4f), Size = 2 });
 
     void Arc(Vector2 at, float side, float reach, int life, Color[] colours, float strength) =>
-        Add(new() { Shape = Shape.Arc, At = at, Turn = side, Size = reach * Stronger(1.35f), Life = (int)(life * Stronger(1.4f)), Colours = colours, Strength = Mathf.Min(1, strength * Stronger(1.6f)) });
+        Add(new() { Shape = Shape.Arc, At = at, Turn = side, Size = reach * 1.35f, Life = (int)(life * 1.4f), Colours = colours, Strength = Mathf.Min(1, strength * 1.6f) });
 
     // ------------------------------------------------------------ light on the others
 

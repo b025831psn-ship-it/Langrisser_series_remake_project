@@ -120,6 +120,8 @@ public partial class StageView : Node3D, IMapView
         BuildGround();
     }
 
+    /// <summary>The stage of scenario 8: under the sky, but without shadows of clouds.</summary>
+    const int Bridge = 10;
     MapMood? _mood;
 
     /// <summary>The settings were changed, or another map is there.</summary>
@@ -128,9 +130,8 @@ public partial class StageView : Node3D, IMapView
     /// <summary>Time of day, weather, wind and lamps of this scenario; with none everything is as without them.</summary>
     void SetMood()
     {
-        const int bridge = 10;                  // under the sky, but without shadows of clouds
         _mood?.QueueFree();
-        var weather = Settings.Now.MapMood ? Weather.Of(_scene.Battle.Save.Scenario, _info.Indoor && _info.Map != bridge) : null;
+        var weather = Settings.Now.MapMood ? Weather.Of(_scene.Battle.Save.Scenario, _info.Indoor && _info.Map != Bridge) : null;
         Weather.Now = weather;
         _mood = weather == null ? null : new MapMood(weather, _info, Folder, _layerPicture, () => _center);
         MapMood.Shine(weather, _mood, _sun, _air, _surfaces);
@@ -297,8 +298,7 @@ public partial class StageView : Node3D, IMapView
         };
         materials["mountain"].SetShaderParameter("low_cut", .06f);
         _walls = materials["cut"];
-        const int bridge = 10;                  // the stage of scenario 8
-        materials["cut"].SetShaderParameter("falls", _info.Map == bridge ? 1f : 0f);
+        materials["cut"].SetShaderParameter("falls", _info.Map == Bridge ? 1f : 0f);
         var pictureSizes = new[] { "cut", "rock", "around" }.ToDictionary(n => n, n => materials[n].GetShaderParameter("picture").As<Texture2D>().GetSize());
 
         using var json = JsonDocument.Parse(File.ReadAllBytes(Assets.File($"{Folder}/scene.json")));
@@ -523,6 +523,7 @@ public partial class StageView : Node3D, IMapView
         m.SetShaderParameter("clouds", _info.Indoor ? 0f : 1f);
         if (picture is "cut" or "ground" && _info.Water is { } water && water.Color[2] > 40)
             m.SetShaderParameter("sea", new Vector3(water.Color[0], water.Color[1], water.Color[2]) / 255);
+        m.SetShaderParameter("bridge_map", _info.Map == Bridge);
         m.SetShaderParameter("tint", tint ?? new Color(1.22f, 1.2f, 1.2f) * _info.Gain);
         return WithLayers(m);
     }
@@ -754,6 +755,7 @@ public partial class StageView : Node3D, IMapView
         {
             m.SetShaderParameter("range_color", colour);
             m.SetShaderParameter("ground_tint", _scene.Tint);
+            m.SetShaderParameter("choosing", _scene.Open != null);
         }
     }
 

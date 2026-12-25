@@ -150,7 +150,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "fight": _ = ShowFight([.. n.Select(f => (int)f)]); break;
                 case "duel": await ShowFight([.. n.Select(f => (int)f)]); break;       // the same, and waits for its end
                 case "scenery": Settings.Change(Settings.Now with { FightScenery = n[0] != 0 }); break;
-                case "sparks": Settings.Change(Settings.Now with { FightLights = n[0] != 0, StrongFightLights = n[0] > 1 }); break;
+                case "sparks": Settings.Change(Settings.Now with { FightLights = n[0] != 0 }); break;
                 case "sky": Scenery.FollowsMap = n[0] != 0; break;      // fights in the map's time and weather
                 case "seed": SpellPictures.Seed = (int)n[0]; break;
                 case "lights": Settings.Change(Settings.Now with { SpellLights = n[0] != 0 }); break;
@@ -186,6 +186,9 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                     break;
                 case "wait": await Wait(n[0]); break;
                 case "shot": await Shot(rest); break;
+                case "later":           // a picture some seconds from now, while the next actions go on: seconds, file
+                    _ = Later(rest.Split(','));
+                    break;
                 case "auto" or "campaign": return;
                 case "quit": GetTree().Quit(); return;
                 default: GD.PushError($"unknown action: {action}"); break;
@@ -511,6 +514,12 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
     {
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         GetViewport().GetTexture().GetImage().SavePng(file);
+    }
+
+    async Task Later(string[] what)
+    {
+        await Wait(double.Parse(what[0]));
+        await Shot(what[1]);
     }
 
     async Task Wait(double seconds) =>

@@ -1,8 +1,8 @@
 // A layer of mist over land and water. Figures count as nearer than it and stay clear; it opens over pale cells and ranges.
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never;
-#include "layers.gdshaderinc"
 #include "edge.gdshaderinc"
+#include "layers.gdshaderinc"
 uniform sampler2D depth : hint_depth_texture, filter_nearest;
 uniform vec3 color : source_color = vec3(.78, .84, .9);
 uniform float strength = .5;
@@ -22,5 +22,6 @@ void fragment() {
 	a *= mix(1.0, .55, smoothstep(.25, .75, SCREEN_UV.y));               // thicker in the distance
 	if (indoor) a *= smoothstep(-.1, 1.5, -past(wp.xz / vec2(1.0, 1.41421)));      // none in the dark around the rooms
 	if (indoor && there <= 0.0) a = 0.0;                                  // nor where nothing stands behind it at all
-	ALBEDO = color * (1.0 - dim); ALPHA = a * strength * (1.0 - .8 * step(.1, marked(wp)));
+	vec3 ground = (INV_VIEW_MATRIX * vec4(behind.xyz / behind.w, 1.0)).xyz;      // what is seen through it: there the marks lie
+	ALBEDO = color * (1.0 - dim); ALPHA = a * strength * (1.0 - .8 * smoothstep(0.0, .1, marked(ground)));
 }
