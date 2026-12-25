@@ -16,9 +16,11 @@ void fragment() {
 	vec2 at = floor(wp.xz * vec2(12.0, 8.5)) / vec2(12.0, 8.5) * vec2(.17, .2) + vec2(TIME * .055 * drift, wp.y * 3.1);
 	float k = n(at) * .5 + n(at * 2.3 + vec2(-TIME * .05, 4.0)) * .3 + n(at * 5.1 + TIME * .07) * .2;
 	float a = smoothstep(.34, .74, k);
-	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth, SCREEN_UV).r, 1.0);
+	float there = texture(depth, SCREEN_UV).r;
+	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, there, 1.0);
 	a *= smoothstep(0.0, .9, VERTEX.z - behind.z / behind.w);          // no hard edge where it meets a wall
 	a *= mix(1.0, .55, smoothstep(.25, .75, SCREEN_UV.y));               // thicker in the distance
 	if (indoor) a *= smoothstep(-.1, 1.5, -past(wp.xz / vec2(1.0, 1.41421)));      // none in the dark around the rooms
+	if (indoor && there <= 0.0) a = 0.0;                                  // nor where nothing stands behind it at all
 	ALBEDO = color * (1.0 - dim); ALPHA = a * strength * (1.0 - .8 * step(.1, marked(wp)));
 }
