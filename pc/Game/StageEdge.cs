@@ -123,19 +123,7 @@ public partial class StageView
             }
             if (kept.Count == 0)
                 continue;
-            var arrays = new Godot.Collections.Array();
-            arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = places.ToArray();
-            arrays[(int)Mesh.ArrayType.Normal] = slants.ToArray();
-            arrays[(int)Mesh.ArrayType.TexUV] = pictures.ToArray();
-            arrays[(int)Mesh.ArrayType.Index] = kept.ToArray();
-            var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-            _ground.AddChild(new MeshInstance3D
-            {
-                Mesh = mesh, MaterialOverride = BeyondLook(part),
-                CastShadow = part == "ground" || Valley ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.DoubleSided,
-            });
+            AddShape(new Shape([.. places], [.. slants], [.. pictures], [.. kept]), BeyondLook(part), shadow: part != "ground" && !Valley);
         }
     }
 

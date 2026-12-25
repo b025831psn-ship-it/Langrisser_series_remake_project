@@ -90,6 +90,7 @@ public partial class StageView : Node3D, IMapView
     {
         _roofs.Clear();
         _hidden.Clear();
+        _pictures.Clear();
         Folder = StageInfo.FolderOf(_scene.Battle.Save.Map);
         _info = StageInfo.Load(Folder);
         var ground = _scene.Battle.Ground;
@@ -101,6 +102,7 @@ public partial class StageView : Node3D, IMapView
         AddWater();
         SetMood();
         TilesChanged(from y in Enumerable.Range(0, ground.Height) from x in Enumerable.Range(0, ground.Width) select new Cell(x, y));
+        GC.Collect();                           // what was read is several times as large as what is kept
     }
 
     public void MapChanged()
@@ -302,44 +304,124 @@ public partial class StageView : Node3D, IMapView
         _landAround = json.RootElement.TryGetProperty("edge", out var around) && around.GetProperty("p").GetArrayLength() > 0;
         foreach (var part in json.RootElement.EnumerateObject())
         {
-            float[] Floats(string key) => [.. part.Value.GetProperty(key).EnumerateArray().Select(x => x.GetSingle())];
-            float[] p = Floats("p"), n = Floats("n"), u = Floats("u");
-            if (p.Length == 0)
+            T[] Numbers<T>(string key, Func<JsonElement, T> read)
+            {
+                var list = part.Value.GetProperty(key);
+                var all = new T[list.GetArrayLength()];
+                int at = 0;
+                foreach (var number in list.EnumerateArray())
+                    all[at++] = read(number);
+                return all;
+            }
+            float[] Floats(string key) => Numbers(key, x => x.GetSingle());
+            if (part.Value.GetProperty("p").GetArrayLength() == 0)
                 continue;
+            bool replaced = EdgeLook > 0 && LandBeyond;
+            if (replaced && part.Name is "edge" or "around")
+                continue;                                   // the land beyond is made of the map's own
+            float[] p = Floats("p"), u = Floats("u");
             if (part.Name == "tree")
             {
                 AddTrees(p, u);
                 continue;
             }
-            var quads = part.Value.GetProperty("i").GetArrayLength() / 6 * 4 == p.Length / 3;     // cliffs and boulders are curved shapes whose parts share their corners
+            var n = Floats("n");
+            var corners = Numbers("i", x => x.GetInt32());
+            var quads = corners.Length / 6 * 4 == p.Length / 3;     // cliffs and boulders are curved shapes whose parts share their corners
             if (quads && part.Name is ("cut" or "rock" or "around"))
                 KeepInside(u, pictureSizes[part.Name]);
-            if (EdgeLook > 0 && LandBeyond)
+            if (replaced)
+                AddBeyond(part.Name, p, n, u, corners);
+            var shape = new Shape(p, n, u, corners);
+            if (part.Name is not ("ground" or "edge"))
+                MeasureRoofs(p, corners);
+            AddShape(shape, materials[part.Name], shadow: part.Name is not ("ground" or "edge"));
+            if (EdgeLook == 0 && part.Name is ("ground" or "edge"))
+                AddMirrored(p, n, shape.Arrays(shape.Corners), materials["edge"]);
+        }
+    }
+
+    /// <summary>
+    /// Corners of triangles. The stage was made with counter-clockwise front faces, Godot's are clockwise.
+    /// </summary>
+    sealed class Shape
+    {
+        public readonly Vector3[] Places, Slants;
+        public readonly Vector2[] Pictures;
+        public readonly int[] Corners;
+
+        public Shape(Vector3[] places, Vector3[] slants, Vector2[] pictures, int[] corners) =>
+            (Places, Slants, Pictures, Corners) = (places, slants, pictures, corners);
+
+        public Shape(float[] p, float[] n, float[] u, int[] corners)
+        {
+            (Places, Slants, Pictures, Corners) = (new Vector3[p.Length / 3], new Vector3[p.Length / 3], new Vector2[p.Length / 3], new int[corners.Length]);
+            for (int k = 0; k < Places.Length; k++)
             {
-                if (part.Name is "edge" or "around")
-                    continue;                               // the land beyond is made of the map's own
-                AddBeyond(part.Name, p, n, u, [.. part.Value.GetProperty("i").EnumerateArray().Select(x => x.GetInt32())]);
+                Places[k] = new Vector3(p[3 * k], p[3 * k + 1], p[3 * k + 2]);
+                Slants[k] = new Vector3(n[3 * k], n[3 * k + 1], n[3 * k + 2]);
+                Pictures[k] = new Vector2(u[2 * k], u[2 * k + 1]);
             }
+            for (int t = 0; t < corners.Length; t += 3)
+                (Corners[t], Corners[t + 1], Corners[t + 2]) = (corners[t], corners[t + 2], corners[t + 1]);
+        }
+
+        public Godot.Collections.Array Arrays(int[] corners)
+        {
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = p.Chunk(3).Select(v => new Vector3(v[0], v[1], v[2])).ToArray();
-            arrays[(int)Mesh.ArrayType.Normal] = n.Chunk(3).Select(v => new Vector3(v[0], v[1], v[2])).ToArray();
-            arrays[(int)Mesh.ArrayType.TexUV] = u.Chunk(2).Select(v => new Vector2(v[0], v[1])).ToArray();
-            // the stage was made with counter-clockwise front faces, Godot's are clockwise
-            arrays[(int)Mesh.ArrayType.Index] = part.Value.GetProperty("i").EnumerateArray().Select(x => x.GetInt32())
-                .Chunk(3).SelectMany(t => new[] { t[0], t[2], t[1] }).ToArray();
-            if (part.Name is not ("ground" or "edge"))
-                MeasureRoofs(p, part.Value.GetProperty("i").EnumerateArray().Select(x => x.GetInt32()));
+            arrays[(int)Mesh.ArrayType.Vertex] = Places;
+            arrays[(int)Mesh.ArrayType.Normal] = Slants;
+            arrays[(int)Mesh.ArrayType.TexUV] = Pictures;
+            arrays[(int)Mesh.ArrayType.Index] = corners;
+            return arrays;
+        }
+
+        /// <summary>The part of it made of these triangles, with no corners but its own.</summary>
+        public Shape Part(List<int> triangles)
+        {
+            var known = new Dictionary<int, int>();
+            var mine = new int[triangles.Count];
+            for (int t = 0; t < mine.Length; t++)
+            {
+                if (!known.TryGetValue(triangles[t], out mine[t]))
+                    known[triangles[t]] = mine[t] = known.Count;
+            }
+            var (places, slants, pictures) = (new Vector3[known.Count], new Vector3[known.Count], new Vector2[known.Count]);
+            foreach (var (from, to) in known)
+                (places[to], slants[to], pictures[to]) = (Places[from], Slants[from], Pictures[from]);
+            return new(places, slants, pictures, mine);
+        }
+    }
+
+    /// <summary>Large shapes are cut into squares of cells: only what the camera or the light sees of them is drawn.</summary>
+    void AddShape(Shape shape, Material look, bool shadow)
+    {
+        const int square = 8, small = 500;
+        IEnumerable<Shape> pieces = [shape];
+        if (shape.Corners.Length > 3 * small)
+        {
+            var squares = new Dictionary<Vector2I, List<int>>();
+            for (int t = 0; t < shape.Corners.Length; t += 3)
+            {
+                var middle = (shape.Places[shape.Corners[t]] + shape.Places[shape.Corners[t + 1]] + shape.Places[shape.Corners[t + 2]]) / 3;
+                var at = new Vector2I(Mathf.FloorToInt(middle.X / square), Mathf.FloorToInt(middle.Z / square));
+                if (!squares.TryGetValue(at, out var list))
+                    squares[at] = list = [];
+                list.AddRange([shape.Corners[t], shape.Corners[t + 1], shape.Corners[t + 2]]);
+            }
+            pieces = squares.Values.Select(shape.Part);
+        }
+        foreach (var piece in pieces)
+        {
             var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            using (var arrays = piece.Arrays(piece.Corners))
+                mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
             _ground.AddChild(new MeshInstance3D
             {
-                Mesh = mesh, MaterialOverride = materials[part.Name],
-                CastShadow = part.Name is "ground" or "edge" ? GeometryInstance3D.ShadowCastingSetting.Off
-                    : GeometryInstance3D.ShadowCastingSetting.DoubleSided,
+                Mesh = mesh, MaterialOverride = look,
+                CastShadow = shadow ? GeometryInstance3D.ShadowCastingSetting.DoubleSided : GeometryInstance3D.ShadowCastingSetting.Off,
             });
-            if (EdgeLook == 0 && part.Name is ("ground" or "edge"))
-                AddMirrored(p, n, arrays, materials["edge"]);
         }
     }
 
@@ -422,12 +504,18 @@ public partial class StageView : Node3D, IMapView
         }
     }
 
+    /// <summary>Many surfaces share the stage's few large pictures.</summary>
+    readonly Dictionary<string, Texture2D> _pictures = [];
+
+    Texture2D Picture(string name, bool height = false) =>
+        _pictures.TryGetValue(name, out var p) ? p : _pictures[name] = Assets.Texture($"{Folder}/{name}.webp", true, height ? Image.Format.R8 : null);
+
     /// <summary>A picture of the stage and how high its paint stands, which the light then catches.</summary>
     ShaderMaterial Surface(string picture, Color? tint = null)
     {
         var m = new ShaderMaterial { Shader = Look("surface") };
-        m.SetShaderParameter("picture", Assets.Texture($"{Folder}/{picture}.webp", true));
-        m.SetShaderParameter("relief", Assets.Texture($"{Folder}/{picture}_h.webp", true));
+        m.SetShaderParameter("picture", Picture(picture));
+        m.SetShaderParameter("relief", Picture($"{picture}_h", height: true));
         m.SetShaderParameter("bump", picture == "ground" ? 4.7f : 3.4f);
         m.SetShaderParameter("crisp", 1f);
         m.SetShaderParameter("calm", .1f);
@@ -805,7 +893,7 @@ public partial class StageView : Node3D, IMapView
     /// <summary>How high walls, roofs and rocks stand in each cell, measured in cells.</summary>
     readonly Dictionary<Vector2I, float> _roofs = [];
 
-    void MeasureRoofs(float[] p, IEnumerable<int> corners)
+    void MeasureRoofs(float[] p, int[] corners)
     {
         foreach (var t in corners.Chunk(3))
         {
