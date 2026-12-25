@@ -35,21 +35,23 @@ public partial class Movies : CanvasLayer
     /// <summary>A movie covers everything, so nothing behind it needs to be drawn.</summary>
     public static bool Showing { get; private set; }
 
-    static string PathOf(int number) => Assets.File($"movies/{number:D2}.ogv");
+    const string Usual = "movies";
+    static string PathOf(int number, string folder) => Assets.File($"{folder}/{number:D2}.ogv");
 
     /// <summary>Shows a movie over everything and returns whether the player broke it off. The music ends with its beginning.</summary>
     /// <param name="anyButton">The opening ends with any button, all others only with the start button: Enter or Escape.</param>
-    public static async Task<bool> Play(Node over, int number, bool anyButton = false)
+    /// <param name="folder">Movies that must not come up in the story, which names some that the Saturn does not play, lie elsewhere.</param>
+    public static async Task<bool> Play(Node over, int number, bool anyButton = false, string folder = Usual)
     {
         Sounds.Hush();
         Sounds.Music(-1);
-        if (Pace.Automatic && !EvenAlone || !File.Exists(PathOf(number)))
+        if (Pace.Automatic && !EvenAlone || !File.Exists(PathOf(number, folder)))
             return false;
         if (EvenAlone)
             GD.Print($"movie {number}");
         var screen = new Movies(anyButton);
         over.AddChild(screen);
-        var player = screen.Fill(number);
+        var player = screen.Fill(number, folder);
         Input.MouseMode = Input.MouseModeEnum.Hidden;
         player.Play();
         Showing = true;
@@ -85,14 +87,14 @@ public partial class Movies : CanvasLayer
         return black;
     }
 
-    VideoStreamPlayer Fill(int number)
+    VideoStreamPlayer Fill(int number, string folder)
     {
         var back = Black();
         AddChild(back);
         var middle = new AspectRatioContainer { Ratio = Shape };
         middle.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         back.AddChild(middle);
-        var player = new VideoStreamPlayer { Stream = new VideoStreamTheora { File = PathOf(number) }, Expand = true, TextureFilter = CanvasItem.TextureFilterEnum.Nearest };  // the movies are in dots
+        var player = new VideoStreamPlayer { Stream = new VideoStreamTheora { File = PathOf(number, folder) }, Expand = true, TextureFilter = CanvasItem.TextureFilterEnum.Nearest };  // the movies are in dots
         player.Finished += () => _done.TrySetResult(false);
         middle.AddChild(player);
         _words.HorizontalAlignment = HorizontalAlignment.Center;
@@ -103,7 +105,7 @@ public partial class Movies : CanvasLayer
         _words.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _words.OffsetBottom = -UnderWords;
         back.AddChild(_words);
-        _spoken = Texts.Spoken(number);
+        _spoken = folder == Usual ? Texts.Spoken(number) : [];
         return _player = player;
     }
 

@@ -61,9 +61,9 @@ public partial class Main : Node
     {
         try
         {
-            while (true)
+            for (bool fromBlack = await StartUp.Run(_screen); ; fromBlack = false)
             {
-                var (play, from) = await new Title(_screen, _texts).Show(_tables);
+                var (play, from) = await new Title(_screen, _texts).Show(_tables, fromBlack);
                 if (!play)
                     break;
                 var next = from ?? await NewGame();

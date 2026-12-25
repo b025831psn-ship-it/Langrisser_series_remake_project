@@ -240,6 +240,11 @@ def art(files, out, source):
     for path in glob.glob(f"{source}/translation-ko/extra/csv/*.csv"):       # 99_title.csv: the scenes outside the scenarios
         shutil.copyfile(path, f"{out}/text/scenario{os.path.basename(path).split('_')[0]}.csv")
     shutil.copyfile(f"{source}/other-art/pictures/{TITLE_PICTURE}.png", f"{out}/title.png")
+    # from power-on to the title: made by other-art/src/start_up.py; the opening of I is that of OUT_DIR/lang1
+    if os.path.isdir(f"{source}/other-art/start"):
+        shutil.copytree(f"{source}/other-art/start", f"{out}/start", dirs_exist_ok=True)
+        if os.path.exists(f"{out}/lang1/movies/17.ogv"):
+            shutil.copyfile(f"{out}/lang1/movies/17.ogv", f"{out}/start/17.ogv")
     os.makedirs(f"{out}/backdrops", exist_ok=True)
     # behind the saved games and the settlement, the last pages, "the end" and the portraits beside the staff
     for name in ("00", "01", "02", "03", "04", "05", "13", "worldmap", "06", "07", "08", "09", *map(str, range(36, 68))):
