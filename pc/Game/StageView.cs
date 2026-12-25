@@ -100,6 +100,7 @@ public partial class StageView : Node3D, IMapView
         _air.BackgroundColor = Beyond;
         AddStage();
         AddWater();
+        SetMood();
         TilesChanged(from y in Enumerable.Range(0, ground.Height) from x in Enumerable.Range(0, ground.Width) select new Cell(x, y));
     }
 
@@ -114,6 +115,21 @@ public partial class StageView : Node3D, IMapView
         _trees.Clear();
         (_patches, _patchPicture, _tiles, _roof) = (null, null, null, null);
         BuildGround();
+    }
+
+    MapMood? _mood;
+
+    /// <summary>Time of day, weather, wind and lamps of this scenario; with none everything is as without them.</summary>
+    void SetMood()
+    {
+        _mood?.QueueFree();
+        _mood = null;
+        SetLight();
+        if (MapMood.Of(_scene.Battle.Save.Scenario) is not { } mood)
+            return;
+        _mood = new MapMood(mood, _info, Folder, _layerPicture, () => _center);
+        _mood.Shine(_sun, _air, _surfaces);
+        AddChild(_mood);
     }
 
     float _dim;
@@ -237,23 +253,28 @@ public partial class StageView : Node3D, IMapView
     {
         _sun = new DirectionalLight3D
         {
-            LightColor = new Color("ffe2b0"), LightEnergy = 1.55f, ShadowEnabled = true, ShadowBias = .03f,
+            ShadowEnabled = true, ShadowBias = .03f,
             ShadowNormalBias = .6f, ShadowBlur = 2.2f, DirectionalShadowMaxDistance = 110,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits, LightAngularDistance = 0,
         };
         AddChild(_sun);
-        _sun.LookAtFromPosition(SunOffset, Vector3.Zero);
         _air = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = _night,
             AmbientLightSource = Godot.Environment.AmbientSource.Color,
-            AmbientLightColor = new Color("93a9e0"), AmbientLightEnergy = .56f,
             TonemapMode = Godot.Environment.ToneMapper.Linear,
             GlowEnabled = true, GlowIntensity = .25f, GlowStrength = .9f, GlowHdrThreshold = .85f, GlowBloom = 0,
             GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Additive,
             SsaoRadius = .8f, SsaoIntensity = 3.2f, SsaoPower = 1.4f, SsaoLightAffect = .35f,
         };
         AddChild(new WorldEnvironment { Environment = _air });
+    }
+
+    void SetLight()
+    {
+        (_sun.LightColor, _sun.LightEnergy, _sun.ShadowOpacity) = (new Color("ffe2b0"), 1.55f, 1);
+        _sun.LookAtFromPosition(SunOffset, Vector3.Zero);
+        (_air.AmbientLightColor, _air.AmbientLightEnergy) = (new Color("93a9e0"), .56f);
     }
 
     void AddStage()
@@ -499,6 +520,7 @@ public partial class StageView : Node3D, IMapView
             look.SetShaderParameter("mirror", facing == Facing.Left ? 1 : 0);
             look.SetShaderParameter("grey", _scene.IsDone(m) ? 1 : 0);
             look.SetShaderParameter("flash", _scene.PoseOf(m).Flash);
+            look.SetShaderParameter("tint", _mood?.Figures ?? Vector3.One);
             look.SetShaderParameter("rows", _scene.PoseOf(m).Risen);
             s.Position = Feet(_scene.PlaceOf(m)) + new Vector3(0, Lift * _upright, 0);
             s.Scale = new Vector3(1, _upright, 1);
@@ -563,6 +585,7 @@ public partial class StageView : Node3D, IMapView
             _layerPicture.Update(_layers);
         }
         var colour = _scene.Struck != null ? MapScene.StruckColour : led == null ? Colors.Transparent : RangeColours[(int)MapScene.SideOf(led)] with { A = _scene.RangeStrength };
+        _mood?.Follow(colour, MapScene.ThreatColour, _dim);
         foreach (var m in _surfaces)
         {
             m.SetShaderParameter("range_color", colour);

@@ -8,7 +8,7 @@ namespace Langrisser.Game;
 /// Plays a list of actions for checks without a person: `Game -- --script "start; cell 20,32; shot a.png"`.
 /// Actions: start (only as the first; on to the player's first turn, with all soldiers hired), settle (waits until the player can move), hurry 0/1 (nobody has to click texts away),
 /// open (the same up to the opening scene), story (up to the world map before the scenario), prepare (up to the preparation; with `--scenario N` that of another scenario), cell x,y (as if that cell were clicked), over x,y (mouse over that cell), line n (of the open menu),
-/// put member,x,y (stands somebody elsewhere), learn unit,spell, wear unit,thing,thing, become member,class, times FILE (writes down when everything begins and ends, see <see cref="Timeline"/>), smash x,y,x,y... (as a meteor smashes these cells), units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot; then, if wanted, the terrain under each, their distance and the first random number), scenery 0/1 (light and dust in fights), dive 0/1 (the camera's way into fights),
+/// put member,x,y (stands somebody elsewhere), learn unit,spell, wear unit,thing,thing, become member,class, times FILE (writes down when everything begins and ends, see <see cref="Timeline"/>), smash x,y,x,y... (as a meteor smashes these cells), units (prints who is on the map by those numbers), fight a,b (the scene of a fight between members a and b: ten times the unit plus the slot; then, if wanted, the terrain under each, their distance and the first random number), scenery 0/1 (light and dust in fights), dive 0/1 (the camera's way into fights), mood 0/1 (time of day, weather and wind of the map), glide x,y,seconds,
 /// spell n,a,b (only the pictures of spell n, cast by member a at where member b stands; with a fourth number every picture is kept), strike FILE and magic FILE (the first possible attack or spell, by mouse, with a picture of the forecast), click x,y and point x,y (window pixels), key NAME, look x,y, zoom n, view, turn,
 /// movie n (as the story shows it), finale n (what follows the last chapter with ending n, 80 to 94; with a second number the story flag 3E, 3F or 56 to set, in decimal),
 /// dives (whether walls are in the way of the camera that dives into fights, for the whole map),
@@ -38,11 +38,13 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
             PrepareCampaign(int.Parse(campaign.Split(' ')[1]));
         else if (actions.FirstOrDefault() is "start" or "open" or "story" or "prepare")       // before the title asks
             (Pace.Automatic, Windows.Automatic) = (true, (_, _) => 0);
+        if (actions.FirstOrDefault() == "start")
+            RenderingServer.RenderLoopEnabled = false;
         await Wait(.5);
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" or "learn" or "wear" or "become" or "movie" or "finale" or "smash" or "last" or "scenery" or "dive" or "talk" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "show" or "put" or "learn" or "wear" or "become" or "movie" or "finale" or "smash" or "last" or "scenery" or "dive" or "mood" or "glide" or "talk" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -85,6 +87,19 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                     Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = Enum.Parse<JoyButton>(rest) }); break;
                 case "look": game.View.Focus(new Vector2(n[0], n[1]), n.Length > 2); break;     // a third number: as far down as for somebody who talks
                 case "zoom": game.View.Zoom((int)n[0]); break;
+                case "mood":            // time of day, weather and wind of the map
+                    MapMood.On = n[0] != 0;
+                    if (game.Theatre != null)
+                        game.View.MapChanged();
+                    break;
+                case "glide":           // the view moves to a cell: x, y, seconds
+                    var begin = game.View.Center;
+                    for (double since = 0; since < n[2]; since += GetProcessDeltaTime())
+                    {
+                        game.View.Focus(begin.Lerp(new Vector2(n[0], n[1]), Mathf.SmoothStep(0, 1, (float)(since / n[2]))));
+                        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    }
+                    break;
                 case "over": Move(GetViewport().GetScreenTransform() * (game.View.PointOf(new Vector2(n[0], n[1])) - new Vector2(0, 8 * game.View.DotSize))); break;
                 case "line":
                     await Line((int)n[0]);

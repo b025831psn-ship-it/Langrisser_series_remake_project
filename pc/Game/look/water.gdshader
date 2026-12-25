@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded;
 #include "layers.gdshaderinc"
+#include "mood.gdshaderinc"
 uniform float better = 0.0;
 uniform float dots = 24.0;
 uniform sampler2D shore : filter_linear;
@@ -43,6 +44,7 @@ void fragment() {
 		c = mix(c, vec3(.55, .72, .80), f1 * .6 * mix(.04, 1.0, lt));
 		c = mix(c, vec3(.45, .65, .78), f2 * .55 * mix(.04, 1.0, lt));
 		if (clouds > 0.0) { float m = n(wp.xz * vec2(.16, .13) + TIME * .05) * .65 + n(wp.xz * .37 - TIME * .03) * .35; c *= mix(1.0, .78, smoothstep(.46, .66, m)); }
+		c = mooded_water(c, wp, k, TIME);
 		if (out_) c *= vec3(.26, .29, .34);      // as dim as the land around the map
 		ALBEDO = laid_over(c, wp);
 	}

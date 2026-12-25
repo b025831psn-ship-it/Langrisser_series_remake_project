@@ -23,3 +23,11 @@ vec3 laid_over(vec3 a, vec3 world) {
 	seen = mix(seen, pow(range_color.rgb, vec3(1.0 / 2.2)), range_color.a * step(0.5, l.g));
 	return pow(max(seen - dim, vec3(0.0)), vec3(2.2));
 }
+// How much of a mark lies here: 0 to 1. Pale cells count little, they are bright enough.
+float marked(vec3 world) {
+	vec3 p = world / vec3(1.0, 1.41421, 1.41421);
+	vec2 cell = vec2(p.x, p.z - p.y) / layers_size;
+	if (any(lessThan(cell, vec2(0.0))) || any(greaterThan(cell, vec2(1.0)))) return 0.0;
+	vec3 l = step(vec3(0.5), textureLod(layers, cell, 0.0).rgb);
+	return max(max(.15 * l.r, threat_color.a * l.b), range_color.a * l.g);
+}

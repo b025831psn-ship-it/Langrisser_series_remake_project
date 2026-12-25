@@ -1,4 +1,5 @@
 #include "layers.gdshaderinc"
+#include "mood.gdshaderinc"
 uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D relief : filter_linear_mipmap;
 uniform vec4 tint = vec4(1.0);
@@ -19,7 +20,7 @@ float n1(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
 void vertex() {
 	height = VERTEX.y;
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	VERTEX.x += sway * COLOR.r * sin(TIME * 1.7 + wp.x * 1.3 + wp.z * .7);
+	VERTEX.x += sway * COLOR.r * swing(wp, TIME);
 }
 void fragment() {
 	if (height < low_cut) discard;
@@ -42,7 +43,9 @@ void fragment() {
 		float k = n1(wp.xz * vec2(.16, .13) + TIME * .05) * .65 + n1(wp.xz * .37 - TIME * .03) * .35;
 		a *= mix(1.0, .70, clouds * smoothstep(.46, .66, k));
 	}
+	a = windy(a, wp, TIME);
 	ALBEDO = laid_over(a, wp); ROUGHNESS = 1.0;
+	EMISSION = lit_panes(c.rgb, wp) + ALBEDO * marked(wp) * marks_glow;
 #ifdef SEE_THROUGH
 	ALPHA = 0.4;
 #endif
