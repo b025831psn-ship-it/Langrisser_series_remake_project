@@ -8,8 +8,8 @@ namespace Langrisser.Game;
 /// </summary>
 public partial class StageView
 {
-    /// <summary>0: dim ground as before, 1: into the dark, 2: into mist.</summary>
-    static readonly int EdgeLook = OS.GetCmdlineUserArgs() is var a && Array.IndexOf(a, "--edge") is >= 0 and var i ? int.Parse(a[i + 1]) : 0;
+    /// <summary>1: the land goes on and sinks into the dark. 0 (started with --edge 0) shows the dim ground of before, for comparing.</summary>
+    static readonly int EdgeLook = OS.GetCmdlineUserArgs() is var a && Array.IndexOf(a, "--edge") is >= 0 and var i ? int.Parse(a[i + 1]) : 1;
 
     /// <summary>Rooms and caves end in the dark. The bridge map of scenario 8 counts as indoors for its light but has open sky.</summary>
     bool LandBeyond => !_info.Indoor || _info.Map == 10;

@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded;
 #include "layers.gdshaderinc"
 #include "edge.gdshaderinc"
+#include "mood.gdshaderinc"
 uniform float better = 0.0;
 uniform float dots = 24.0;
 uniform sampler2D shore : filter_linear;
@@ -51,9 +52,9 @@ void fragment() {
 		c = mix(c, vec3(.55, .72, .80), f1 * .6 * mix(.04, 1.0, lt));
 		c = mix(c, vec3(.45, .65, .78), f2 * .55 * mix(.04, 1.0, lt));
 		if (clouds > 0.0) { float m = n(wp.xz * vec2(.16, .13) + TIME * .05) * .65 + n(wp.xz * .37 - TIME * .03) * .35; c *= mix(1.0, .78, smoothstep(.46, .66, m)); }
+		c = at_edge(mooded_water(c, wp, k, TIME), wp);
 		if (out_ && edge_look == 0) c *= vec3(.26, .29, .34);      // as dim as the land around the map
-		vec4 mist = at_edge(c, wp, TIME);
-		ALBEDO = mix(laid_over(c, wp), mist.rgb * (1.0 - dim), mist.a) * (1.0 - gloom);
+		ALBEDO = laid_over(c, wp) * (1.0 - gloom);
 		float ripple = .55 + 1.6 * smoothstep(.45, .8, k);       // light lies on the crests
 		for (int i = 0; i < 8; i++) if (shine_at[i].w > 0.0) {
 			float far = clamp(1.0 - distance(wp, shine_at[i].xyz) / shine_at[i].w, 0.0, 1.0);

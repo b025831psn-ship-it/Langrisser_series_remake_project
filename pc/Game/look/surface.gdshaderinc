@@ -1,5 +1,6 @@
 #include "layers.gdshaderinc"
 #include "edge.gdshaderinc"
+#include "mood.gdshaderinc"
 uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D relief : filter_linear_mipmap;
 uniform vec4 tint = vec4(1.0);
@@ -9,6 +10,7 @@ uniform float calm = 0.0;
 uniform float clouds = 0.0;
 uniform float sway = 0.0;
 uniform float low_cut = -9.0;
+uniform vec3 sea = vec3(-1.0);               // flat water painted beside ships and quays: the real water shows there
 uniform float falls = 0.0;                  // 1: where the broken bridge of scenario 8 shows the valley, nothing stands any more; 2: nor in the fire
 bool valley(vec3 c) { c = pow(c, vec3(1.0 / 2.2)); return c.g < .36 && c.g > c.b + .03 && c.r < .29 && c.g > c.r - .015; }
 bool fire(vec3 c) { c = pow(c, vec3(1.0 / 2.2)); return c.r > .6 && c.b < .35 && c.r > c.g + .2; }
@@ -20,7 +22,7 @@ float n1(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
 void vertex() {
 	height = VERTEX.y;
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	VERTEX.x += sway * COLOR.r * sin(TIME * 1.7 + wp.x * 1.3 + wp.z * .7);
+	VERTEX.x += sway * COLOR.r * swing(wp, TIME);
 }
 void fragment() {
 	if (height < low_cut) discard;
@@ -32,7 +34,7 @@ void fragment() {
 		if (max(w.x, w.y) < 1.0) uv = (line + clamp((p - line) / w, -0.5, 0.5)) / size;
 	}
 	vec4 c = textureGrad(picture, uv, dx, dy);
-	if (c.a < 0.5) discard;
+	if (c.a < 0.5 || sea.b > 0.0 && distance(pow(c.rgb, vec3(1.0 / 2.2)), sea) < .07) discard;
 	vec4 other = patch_at(wp);
 	if (falls > 1.5 && height > .08 && wp.z > 0.0)              // the uppermost row never burns: treetops above it go with their trees
 		other = patch_at(wp + vec3(0.0, 0.0, max(1.5 - (wp.z - wp.y), 0.0)));
@@ -43,9 +45,9 @@ void fragment() {
 		float k = n1(wp.xz * vec2(.16, .13) + TIME * .05) * .65 + n1(wp.xz * .37 - TIME * .03) * .35;
 		a *= mix(1.0, .70, clouds * smoothstep(.46, .66, k));
 	}
-	vec4 mist = at_edge(a, wp, TIME);
-	ALBEDO = laid_over(a, wp) * (1.0 - mist.a); ROUGHNESS = 1.0;
-	EMISSION = mist.rgb * mist.a * (1.0 - dim);
+	a = at_edge(windy(a, wp, TIME), wp);
+	ALBEDO = laid_over(a, wp); ROUGHNESS = 1.0;
+	EMISSION = lit_panes(c.rgb, wp) + ALBEDO * marked(wp) * marks_glow;
 #ifdef SEE_THROUGH
 	ALPHA = 0.4;
 #endif

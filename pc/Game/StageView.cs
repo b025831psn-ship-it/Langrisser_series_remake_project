@@ -15,7 +15,6 @@ public partial class StageView : Node3D, IMapView
     /// </summary>
     static readonly float Stretch = Mathf.Sqrt2;
     const float MinDistance = 16, MaxDistance = 38;
-    static readonly Vector3 SunOffset = new(-12, 16, 9);
 
     /// <summary>0x0607077C: what the command range of player, friends and enemies is painted with.</summary>
     static readonly Color[] RangeColours = [new(.25f, .25f, .82f), new(0, .97f, 0), new(.97f, 0, 0)];
@@ -100,6 +99,7 @@ public partial class StageView : Node3D, IMapView
         _air.BackgroundColor = Beyond;
         AddStage();
         AddWater();
+        SetMood();
         TilesChanged(from y in Enumerable.Range(0, ground.Height) from x in Enumerable.Range(0, ground.Width) select new Cell(x, y));
     }
 
@@ -116,6 +116,24 @@ public partial class StageView : Node3D, IMapView
         (_patches, _patchPicture, _tiles, _roof) = (null, null, null, null);
         _wentBeyond = false;
         BuildGround();
+    }
+
+    MapMood? _mood;
+
+    /// <summary>The settings were changed, or another map is there.</summary>
+    public static void MoodChanged() => _shown?.SetMood();
+
+    /// <summary>Time of day, weather, wind and lamps of this scenario; with none everything is as without them.</summary>
+    void SetMood()
+    {
+        const int bridge = 10;                  // under the sky, but without shadows of clouds
+        _mood?.QueueFree();
+        var weather = Settings.Now.MapMood ? Weather.Of(_scene.Battle.Save.Scenario, _info.Indoor && _info.Map != bridge) : null;
+        _mood = weather == null ? null : new MapMood(weather, _info, Folder, _layerPicture, () => _center, () => _scene.Visible.Select(_scene.PlaceOf));
+        MapMood.Shine(weather, _mood, _sun, _air, _surfaces);
+        (_sunEnergy, _airEnergy) = (_sun.LightEnergy, _air.AmbientLightEnergy);
+        if (_mood != null)
+            AddChild(_mood);
     }
 
     float _dim;
@@ -239,17 +257,15 @@ public partial class StageView : Node3D, IMapView
     {
         _sun = new DirectionalLight3D
         {
-            LightColor = new Color("ffe2b0"), LightEnergy = SunEnergy, ShadowEnabled = true, ShadowBias = .03f,
+            ShadowEnabled = true, ShadowBias = .03f,
             ShadowNormalBias = .6f, ShadowBlur = 2.2f, DirectionalShadowMaxDistance = 110,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits, LightAngularDistance = 0,
         };
         AddChild(_sun);
-        _sun.LookAtFromPosition(SunOffset, Vector3.Zero);
         _air = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = _night,
             AmbientLightSource = Godot.Environment.AmbientSource.Color,
-            AmbientLightColor = new Color("93a9e0"), AmbientLightEnergy = AirEnergy,
             TonemapMode = Godot.Environment.ToneMapper.Linear,
             GlowEnabled = true, GlowIntensity = .25f, GlowStrength = .9f, GlowHdrThreshold = .85f, GlowBloom = 0,
             GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Additive,
@@ -410,6 +426,8 @@ public partial class StageView : Node3D, IMapView
         m.SetShaderParameter("crisp", 1f);
         m.SetShaderParameter("calm", .1f);
         m.SetShaderParameter("clouds", _info.Indoor ? 0f : 1f);
+        if (picture is "cut" or "ground" && _info.Water is { } water && water.Color[2] > 40)
+            m.SetShaderParameter("sea", new Vector3(water.Color[0], water.Color[1], water.Color[2]) / 255);
         m.SetShaderParameter("tint", tint ?? new Color(1.22f, 1.2f, 1.2f) * _info.Gain);
         return WithLayers(m);
     }
@@ -513,6 +531,7 @@ public partial class StageView : Node3D, IMapView
             look.SetShaderParameter("mirror", facing == Facing.Left ? 1 : 0);
             look.SetShaderParameter("grey", _scene.IsDone(m) ? 1 : 0);
             look.SetShaderParameter("flash", _scene.PoseOf(m).Flash);
+            look.SetShaderParameter("tint", _mood?.Figures ?? Vector3.One);
             look.SetShaderParameter("rows", _scene.PoseOf(m).Risen);
             s.Position = Feet(_scene.PlaceOf(m)) + new Vector3(0, Lift * _upright, 0);
             s.Scale = new Vector3(1, _upright, 1);
@@ -528,7 +547,7 @@ public partial class StageView : Node3D, IMapView
     // ------------------------------------------------------------ the light of spells
 
     const int MostShines = 8, WithShadow = 2;
-    const float SunEnergy = 1.55f, AirEnergy = .56f;
+    float _sunEnergy, _airEnergy;            // without a spell
     readonly OmniLight3D[] _shines = new OmniLight3D[MostShines];
     bool _shone;
 
@@ -541,7 +560,7 @@ public partial class StageView : Node3D, IMapView
             return;
         _shone = any;
         float left = 1 - _scene.Gloom;
-        (_sun.LightEnergy, _air.AmbientLightEnergy) = (SunEnergy * left, AirEnergy * left);
+        (_sun.LightEnergy, _air.AmbientLightEnergy) = (_sunEnergy * left, _airEnergy * left);
         var at = new Vector4[MostShines];
         var colours = new Vector3[MostShines];
         for (int i = 0; i < MostShines; i++)
@@ -635,6 +654,7 @@ public partial class StageView : Node3D, IMapView
             _layerPicture.Update(_layers);
         }
         var colour = _scene.Struck != null ? MapScene.StruckColour : led == null ? Colors.Transparent : RangeColours[(int)MapScene.SideOf(led)] with { A = _scene.RangeStrength };
+        _mood?.Follow(colour, MapScene.ThreatColour, _dim, _scene.Open != null);
         foreach (var m in _surfaces)
         {
             m.SetShaderParameter("range_color", colour);
@@ -711,7 +731,7 @@ public partial class StageView : Node3D, IMapView
         var middle = (a + d) / 2;
         var hiding = _trees.Values.Where(tree => Hides(tree, middle)).ToList();
         _hidden.AddRange(hiding);
-        _air.BackgroundColor = _info.Indoor ? _night : _day;        // what lies beyond the edge of the map comes into view
+        _air.BackgroundColor = _info.Indoor ? _night : _mood?.Sky ?? _day;        // what lies beyond the edge of the map comes into view
         _camera.Near = .05f;
         return t =>
         {
