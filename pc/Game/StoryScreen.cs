@@ -47,9 +47,13 @@ public partial class StoryScreen(Battle battle, int fromMap, Figures figures, Te
     {
         base._Ready();
         _paper.Size = _over.Size = _shadow.Size = new Vector2(Across, Down) * Tile;
+        // a little larger than the paper that cuts it off, or a bright line stays at the edges on screens of other sizes
+        (_shadow.Position, _shadow.Size) = (-Vector2.One * Dot, _shadow.Size + 2 * Vector2.One * Dot);
         _shadow.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Sub };
         _shadow.Visible = false;
-        Page.AddChild(_paper);
+        AddChild(_paper);
+        MoveChild(_paper, 1);               // below the layer of the windows: subtracting there would make it transparent
+        _paper.Position = Page.Position;
         _paper.AddChild(_map);
         _over.Draw += () =>
         {
@@ -72,18 +76,18 @@ public partial class StoryScreen(Battle battle, int fromMap, Figures figures, Te
         Sounds.Music(Sounds.MusicStory);
         await Lighten(2);
         await Travel(Route.Of(battle.Tables, fromMap, battle.Save.Map));
-        await Pictures(76);
+        await Pictures(38);
         const float half = 124 / 255f;
         _shadow.Visible = true;
-        await Shadow(64, 0, half);
+        await Shadow(32, 0, half);
         await Heading();
-        string number = battle.Tables.Chapter(battle.Save.Scenario).ToString();
+        string number = Texts.Chapter(battle.Tables.Chapter(battle.Save.Scenario));
         var pages = texts.Pages("briefing", 1, number);
         // Korean lines are longer than the original's: where one would leave the map, the whole story begins further to the left
         float widest = pages.SelectMany(p => p.Split('\n')).Max(l => Skin.Font.GetStringSize(l, fontSize: LargeText).X) / Tile;
         foreach (var page in pages)
             await Tell(page, Math.Min(Left, (Across - widest) / 2));
-        await Shadow(32, .5f, 0);
+        await Shadow(17, .5f, 0);
         Sounds.EndMusic();
         await Darken(4);
         while (Sounds.MusicSounds && !Pace.Skipping)
@@ -96,31 +100,34 @@ public partial class StoryScreen(Battle battle, int fromMap, Figures figures, Te
         _shadow.Color = new Color(v, v, v);
     });
 
-    /// <summary>0x0601F3F8: the map moves two dots at a time, both ways at once; then somebody stands, goes and stands.</summary>
+    /// <summary>
+    /// 0x0601F3F8: the map moves two dots with every picture, both ways at once; then somebody stands, goes and stands. The
+    /// times were taken from the running original, whose wait of 2 is one picture.
+    /// </summary>
     async Task Travel(Route way)
     {
-        const int perStep = 2, stands = 120, walks = 128, rests = 32;
+        const int stands = 60, walks = 64, rests = 31, perFoot = 5, perFootStanding = 30;
         var from = new Vector2(0, MapTop);
         var far = (way.Map - from).Abs();
         int steps = (int)(Math.Max(far.X, far.Y) / 2);
-        await Over(steps * perStep, t => Scroll(new Vector2(Mathf.MoveToward(from.X, way.Map.X, (int)(t * steps) * 2),
+        await Over(steps, t => Scroll(new Vector2(Mathf.MoveToward(from.X, way.Map.X, (int)(t * steps) * 2),
             Mathf.MoveToward(from.Y, way.Map.Y, (int)(t * steps) * 2))));
         var off = way.To - way.From;
         bool goes = off != Vector2.Zero;
         _facing = !goes ? Facing.Down : Math.Abs(off.X) < Math.Abs(off.Y) ? off.Y > 0 ? Facing.Down : Facing.Up : off.X > 0 ? Facing.Right : Facing.Left;
-        await Stand(stands, slow: true);
+        await Stand(stands);
         await Over(walks, t =>
         {
-            _foot = (int)(t * walks / 10) % 2;
-            _hero = way.From + off * (int)(t * walks / 2) / (walks / 2);
+            _foot = (int)(t * walks / perFoot) % 2;
+            _hero = way.From + off * (int)(t * walks) / walks;
             _over.QueueRedraw();
         });
         _facing = Facing.Down;
-        await Stand(rests, slow: true);
+        await Stand(rests);
 
-        Task Stand(int pictures, bool slow) => Over(pictures, t =>
+        Task Stand(int pictures) => Over(pictures, t =>
         {
-            _foot = (int)(t * pictures / 60) % 2;
+            _foot = (int)(t * pictures / perFootStanding) % 2;
             _hero = _hero.X < -90 ? way.From : _hero;
             _over.QueueRedraw();
         });
@@ -141,7 +148,7 @@ public partial class StoryScreen(Battle battle, int fromMap, Figures figures, Te
         var heading = new Control { MouseFilter = MouseFilterEnum.Ignore };
         Page.AddChild(heading);
         Write(heading, "시나리오", Left + 10, Top + 1, LargeText);
-        Write(heading, battle.Tables.Chapter(battle.Save.Scenario).ToString().PadLeft(2), Left + 18.5f, Top + 1, LargeText);
+        Write(heading, Texts.Chapter(battle.Tables.Chapter(battle.Save.Scenario)).PadLeft(2), Left + 18.5f, Top + 1, LargeText);
         var party = battle.Units.Where(u => u.Side == 1 && u[0].Exists).ToList();
         for (int i = 0; i < Math.Min(party.Count, columns.Length); i++)
         {

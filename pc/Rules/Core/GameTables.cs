@@ -68,17 +68,24 @@ public sealed class GameTables
     }
 
     /// <summary>
-    /// The sum of one kind of effect over both pieces of equipment (0x0601D004, table 0x06070FDC).
+    /// A value with what both pieces of equipment add to it, one after the other (0x0601D004, table 0x06070FDC). A piece that
+    /// has this kind of effect brings the value to 99 at most, resistance to 100.
     /// Kinds: 0 AT, 1 DF, 2 movement, 3 command range, 4 A, 5 D, 6 spell range, 7 spell damage, 8 resistance, 9 summon.
     /// </summary>
-    public int ItemEffect(Unit u, int kind) => ItemEffect(u.Item1, kind) + ItemEffect(u.Item2, kind);
-    public int ItemEffect(int item, int kind)
+    public int WithItems(Unit u, int kind, int own) => WithItems(u.Item1, u.Item2, kind, own);
+    public int WithItems(int first, int second, int kind, int own) => WithItem(second, kind, WithItem(first, kind, own));
+
+    /// <summary>0x0601CF98</summary>
+    int WithItem(int item, int kind, int own) =>
+        ItemEffect(item, kind) is { } more ? Math.Min(kind == 8 ? 100 : 99, own + more) : own;
+
+    /// <summary>The first effect of this kind among the four of a piece of equipment, null without any.</summary>
+    public int? ItemEffect(int item, int kind)
     {
-        int sum = 0;
         if (item is > 0 and < 48)
             for (int i = 0; i < 4; i++)
                 if (U16(0x06070FDC + 16 * (item - 1) + 4 * i) == kind)
-                    sum += S16(0x06070FDC + 16 * (item - 1) + 4 * i + 2);
-        return sum;
+                    return S16(0x06070FDC + 16 * (item - 1) + 4 * i + 2);
+        return null;
     }
 }

@@ -82,27 +82,26 @@ public partial class ItemScreen(Battle battle, IReadOnlyList<Unit> party, Figure
             if (_tried is { } t and not Leave)
                 (first, second) = _weapon ? (able ? t : 0, second) : (first, able ? t : 0);
             s.Figure(figures.Icon(u[0], Facing.Right), 1, y);
-            s.Thing(first, 4, y + 1);
-            s.Thing(second, 6, y + 1);
+            // only what is worn is seen; a thing under the pointer changes no more than the figures
+            s.Thing(u.Item1, 4, y + 1);
+            s.Thing(u.Item2, 6, y + 1);
             s.Sign(1, 9, y + 1, Letters.Ink.Yellow);
-            s.Number(u.At + Effect(first, second, 0), 11, y + 1);
+            s.Number(battle.Tables.WithItems(first, second, 0, u.At), 11, y + 1);
             s.Sign(3, 9, y + 2, Letters.Ink.Yellow);
-            s.Number(u.Df + Effect(first, second, 1), 11, y + 2);
+            s.Number(battle.Tables.WithItems(first, second, 1, u.Df), 11, y + 2);
             if (!able)
                 s.Shade(10, y + 1, 2, 2);
         }
     }
 
-    int Effect(int first, int second, int kind) => battle.Tables.ItemEffect(first, kind) + battle.Tables.ItemEffect(second, kind);
-
     /// <summary>0x0603F9B4.</summary>
     void DrawOne(Sheet s)
     {
         var u = Who;
-        int With(int kind, int own) => own + battle.Tables.ItemEffect(u, kind);
+        int With(int kind, int own) => battle.Tables.WithItems(u, kind, own);
         s.Figure(figures.Icon(u[0], Facing.Right), 1, 1);
-        s.Line(texts.Name(u.Id), 1, from: 3);
-        s.Line(texts.Class(u[0].Class), 3, from: 3);
+        s.Line(texts.Name(u.Id), .85f, from: 3);
+        s.Line(texts.Class(u[0].Class), 2.7f, from: 3);          // clear of the values below
         s.Shift(.8f);
         s.Signs(2, 5, Letters.Ink.Yellow, 1, 2);
         s.Number(With(0, u.At), 6, 5);
@@ -158,9 +157,11 @@ public partial class ItemScreen(Battle battle, IReadOnlyList<Unit> party, Figure
                 continue;
             }
             s.Thing(thing, 2, y);
-            s.Write(texts.Item(thing), 4.4f, y, pale: !Trade.CanWear(battle, Who, thing));
-            if (prices != null)
-                s.Price(prices(thing), 28, y + 1);
+            bool pale = !Trade.CanWear(battle, Who, thing);
+            s.Write(texts.Item(thing), 4.4f, y, pale: pale);
+            if (prices == null)
+                continue;
+            s.Price(prices(thing), 28, y + 1, pale: pale);
         }
         s.Arrows(22);
     }
@@ -182,8 +183,8 @@ public partial class ItemScreen(Battle battle, IReadOnlyList<Unit> party, Figure
             string kind = texts.System(67 + slot);
             if (things.Count == 0)
             {
-                await Message(Texts.Fill(texts.System(77), kind));
-                slot++;
+                bool goesOn = await Message(Texts.Fill(texts.System(77), kind));
+                slot += goesOn ? 1 : -1;
                 continue;
             }
             things.AddRange([Leave, TakeOff]);

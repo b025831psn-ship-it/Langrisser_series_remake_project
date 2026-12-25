@@ -27,7 +27,7 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
     public FightPanel() : this(null!, null!) { }
 
     /// <summary>So many dots of the scene are not seen, to have a higher panel below.</summary>
-    public const int CutOff = 22;
+    public const int CutOff = 24;
     /// <summary>The feet are drawn so far below the ground's own height.</summary>
     public const int GroundShift = 10;
 
@@ -43,11 +43,11 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
     }
 
     const int StageHeight = 136, HpDigits = 0x06074418, HpSide = 3, Column = 40, Sign = 32;
-    const int NameSize = 48, GaugeTop = 42, NameTop = 67, HpTop = 104, MiddleTop = 130, ValuesTop = 198, ValueStep = 31;
-    const float FaceSize = 256, FaceEdge = 40, FaceTop = 37;
+    const int NameSize = 48, GaugeTop = 42, NameTop = 69, HpTop = 110, MiddleTop = 136, ValuesTop = 204, ValueStep = 31;
+    const float MiddleGap = 40, FaceSize = 256, FaceEdge = 40, FaceTop = 37;
 
     (PanelSide Side, int Gauge, int Name, int Hp, int Values)[] _sides = [];
-    int[] _hp = [];
+    int[] _hp = [], _exp = [];
     bool _magic;
     Texture2D? _cells, _signs, _letters;
 
@@ -63,7 +63,7 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
         foreach (var child in GetChildren())
             child.QueueFree();
         (Position, Size) = (PlaceOn(screen).Position, PlaceOn(screen).Size);
-        (_sides, _hp) = ([], []);
+        (_sides, _hp, _exp) = ([], [], []);
         QueueRedraw();
     }
 
@@ -75,18 +75,21 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
         _signs ??= Assets.Texture("screen/fight_signs.png");
         _letters ??= Assets.Texture("screen/fight_letters.png");
         _magic = spell != null;
-        int need = tables.ExpNeeded(left.Who.Class);
+        int need = Needed(left);
         _sides = [(left, 18 * Column - (need + 2) * Sign, 11, 13, 12)];
         if (right != null)
             _sides = [.. _sides, (right, 22 * Column, 29, 24, 23)];
-        _hp = [.. _sides.Select(s => s.Side.Hp)];
+        (_hp, _exp) = ([.. _sides.Select(s => s.Side.Hp)], [.. _sides.Select(s => s.Side.Who.Unit.Exp)]);
         for (int i = 0; i < _sides.Length; i++)
         {
             var who = _sides[i].Side.Who;
             Skin.AddPortrait(this, TalkWindow.PictureOf(scenario, who.Unit.Face << 8 | who.Unit.SmallFace), new Rect2(i == 0 ? FaceEdge : Size.X - FaceEdge - FaceSize, FaceTop, FaceSize, FaceSize));
             const float width = 400;
             float name = _sides[i].Name * Column;
-            Write(texts.Class(who.Class), i == 0 ? name : name - width, NameTop, width, i == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right, NameSize);
+            string cls = texts.Class(who.Class);
+            // the two longest would meet in the middle
+            float outward = Math.Max(0, Skin.Font.GetStringSize(cls, fontSize: NameSize).X + MiddleGap / 2 - (Size.X / 2 - 11 * Column));
+            Write(cls, i == 0 ? name - outward : name - width + outward, NameTop, width, i == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right, NameSize);
         }
         Write("지형", 18 * Column, ValuesTop + 2 * ValueStep, 4 * Column, HorizontalAlignment.Center, Sign, Skin.Yellow);
         if (_magic)
@@ -103,6 +106,16 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
         float left = 48 * Dot, top = Edge * Dot, step = (Size.Y - 2 * top) / lines;
         foreach (var (text, i) in caption.Split('\n').Select((t, i) => (t, i)))
             Write(text, left, top + i * step, Size.X - 2 * left, HorizontalAlignment.Left, NameSize);
+    }
+
+    /// <summary>0x06036A00: experience is the commander's, so the bar is as long as his class needs, whoever fights.</summary>
+    int Needed(PanelSide side) => tables.ExpNeeded(side.Who.Unit[0].Class);
+
+    /// <summary>0x060374AC: the bars once more after the fight, with what was gained in it.</summary>
+    public void SetExp(int side, int exp)
+    {
+        _exp[side] = exp;
+        QueueRedraw();
     }
 
     public void SetHp(int side, int hp)
@@ -123,13 +136,16 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
         const int across = 32, high = 16;
         const float left = 20 * Column - 2 * Sign;
         if (!_magic)
+        {
             DrawTextureRectRegion(_signs!, new Rect2(left, MiddleTop, 4 * Sign, 2 * Sign), new Rect2(0, 0, across, high));
+            Traces.Picture(this, _signs!, new Rect2(0, 0, across, high), new Rect2(left, MiddleTop, 4 * Sign, 2 * Sign), "VS");
+        }
         for (int row = 0; row < 2; row++)
             DrawTextureRectRegion(_signs!, new Rect2(left, ValuesTop + row * ValueStep, 4 * Sign, Sign), new Rect2(0, high + row * Letters.Dots, across, Letters.Dots));
         for (int i = 0; i < _sides.Length; i++)
         {
             var (side, gauge, _, hp, values) = _sides[i];
-            StatusBar.DrawGauge(this, _cells!, side.Who.Unit, tables.ExpNeeded(side.Who.Class), new Vector2(gauge, GaugeTop), Sign);
+            StatusBar.DrawGauge(this, _cells!, side.Who.Unit, Needed(side), new Vector2(gauge, GaugeTop), Sign, _exp[i]);
             float x = hp * Column + HpSide * (Column - Sign) / 2f;
             for (int k = 0; k < HpSide * HpSide; k++)
                 Put(tables.U8(HpDigits + HpSide * HpSide * Math.Clamp(_hp[i], 0, 10) + k), x + k % HpSide * Sign, HpTop + k / HpSide * Sign);
@@ -143,7 +159,9 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
         void Put(int tile, float x, float y)
         {
             const int inRow = 16;
-            DrawTextureRectRegion(_letters!, new Rect2(x, y, Sign, Sign), new Rect2(tile % inRow * Letters.Dots, tile / inRow * Letters.Dots, Letters.Dots, Letters.Dots));
+            Rect2 place = new(x, y, Sign, Sign), part = new(tile % inRow * Letters.Dots, tile / inRow * Letters.Dots, Letters.Dots, Letters.Dots);
+            DrawTextureRectRegion(_letters!, place, part);
+            Traces.Picture(this, _letters!, part, place, "#", Traces.Kind.Sign);
         }
     }
 

@@ -13,8 +13,8 @@ public partial class Questions(GameTables tables) : Control
 
     const int Enlarge = 2, FaceX = 160, FaceY = 48, EyesX = 112, EyesY = 80, MouthY = 112;     // in the pictures' dots
     const int FrameWidth = 640, FrameHeight = 448;
-    /// <summary>The steps are the original's; how long one of its drawings took was not measured.</summary>
-    const double Drawing = 2 / 60.0;
+    /// <summary>The original draws her with every picture (timed while it ran).</summary>
+    const double Drawing = 1 / 60.0;
     static readonly int[] Steps = [0, 1, 2, 1];
 
     readonly TextureRect _face = new() { MouseFilter = MouseFilterEnum.Ignore };
@@ -89,24 +89,25 @@ public partial class Questions(GameTables tables) : Control
                     q.Answer = await OrderWindows.AskOfThree(_windows, [.. q.Texts.Select(t => texts.Line("dialogue", t))], _talk.Corner);
                     break;
                 case AskYesNo q:
-                    await Talk(texts, scenario, q.Speaker, q.Text, q.Voices);
-                    q.Answer = await OrderWindows.AskYesNo(_windows, texts, BesideTalk);
+                    await Talk(texts, scenario, q.Speaker, q.Text, q.Voices, asks: true);
+                    q.Answer = await OrderWindows.AskYesNo(_windows, texts, _talk, BesideTalk);
                     break;
             }
         // the units again, now that the answers are in the hero's record
         return new Battle(tables, save, UnitLoader.Load(tables, save, file), new Ground(0, 0, [], []), new Rng(0));
     }
 
-    async Task Talk(Texts texts, int scenario, Speaker who, int text, IReadOnlyList<int> voices)
+    async Task Talk(Texts texts, int scenario, Speaker who, int text, IReadOnlyList<int> voices, bool asks = false)
     {
         int n = 0;
-        foreach (var page in texts.Pages("dialogue", text))
+        var pages = texts.Pages("dialogue", text).ToList();
+        foreach (var page in pages)
         {
             if (n < voices.Count)
                 Sounds.Voice(voices[n]);
             _talk.FirstRow = scenario == ScenarioFile.Questions || n == 0 ? 2 : 1;
             n++;
-            await _talk.Page(scenario, who, texts.Name(who.Id), page, voiced: Sounds.Speaking);
+            await _talk.Page(scenario, who, texts.Name(who.Id), page, voiced: Sounds.Speaking, asks: asks && n == pages.Count);
             Sounds.Hush();
         }
     }
@@ -122,8 +123,8 @@ public partial class Questions(GameTables tables) : Control
         (_talk.Down, _talk.FirstRow) = (8.5f, 2);
         _talk.Shows(texts.System(0x65), WindowColour.Player);
         var about = new CommanderWindow(battle, hero, texts) { At = new Vector2(14, 1) * OrderWindows.Tile, Faces = 1 };
-        _windows.AddChild(about);
-        bool likes = await OrderWindows.AskYesNo(_windows, texts, BesideTalk) == 0;
+        _windows.Layer.AddChild(about);
+        bool likes = await OrderWindows.AskYesNo(_windows, texts, _talk, BesideTalk) == 0;
         about.QueueFree();
         _talk.Close();
         _talk.Down = 10;

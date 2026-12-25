@@ -32,7 +32,7 @@ public static class Turns
 
     static void WearOff(Battle battle, Unit u)
     {
-        int chance = Math.Min(100, battle.Tables.ItemEffect(u, 8) + ((u.Status & UnitStatus.Resist) != 0 ? 50 : 0) + u.Resistance);
+        int chance = Math.Min(100, battle.Tables.WithItems(u, 8, 0) + ((u.Status & UnitStatus.Resist) != 0 ? 50 : 0) + u.Resistance);
         bool Ends(int resistance) => battle.Rng.Next(100) <= resistance;
         bool forGood = (u.Status & UnitStatus.Vampire) != 0 || u[0].Has(MemberState.Charmed);
         if (u.CharmedFrom != 0 && !forGood && Ends(chance))

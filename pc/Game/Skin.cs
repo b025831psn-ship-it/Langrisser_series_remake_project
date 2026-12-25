@@ -102,7 +102,11 @@ public static class Skin
         return box;
     }
 
-    public static Theme MakeTheme()
+    static Theme? _theme;
+    /// <summary>For the whole screen, and once more for every window in a <see cref="Layer"/>, which does not hand it down.</summary>
+    public static Theme Theme => _theme ??= MakeTheme();
+
+    static Theme MakeTheme()
     {
         var theme = new Theme { DefaultFont = Font, DefaultFontSize = TextSize };
         theme.SetStylebox("panel", "PanelContainer", Window(WindowColour.Player));
@@ -134,6 +138,15 @@ public static class Skin
         return size;
     }
 
+    /// <summary>Letters with their shadow; `at` is where their line begins.</summary>
+    public static void Write(CanvasItem on, Vector2 at, string text, int size, Color? colour = null, bool shadow = true)
+    {
+        if (shadow)
+            on.DrawString(Font, at + new Vector2(2, 2), text, fontSize: size, modulate: Colors.Black);
+        on.DrawString(Font, at, text, fontSize: size, modulate: colour ?? Colors.White);
+        Traces.Text(on, at, text, size);
+    }
+
     public static Label Label(string text, Color? colour = null, int size = TextSize)
     {
         var l = new Label { Text = text, MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -148,6 +161,39 @@ public static class Skin
         var p = new PanelContainer();
         p.AddThemeStyleboxOverride("panel", Window(colour));
         return p;
+    }
+
+    /// <summary>The original has one layer for all its windows: under an upper one only the map is seen. In such a layer a
+    /// window with <see cref="Covering"/> takes away what is below it.</summary>
+    public static CanvasGroup Layer() => new() { FitMargin = 40, ClearMargin = 40 };
+
+    /// <summary>Lets a window of a <see cref="Layer"/> hide whatever of it lies below.</summary>
+    public static T Covering<T>(T window) where T : PanelContainer
+    {
+        // a container would give a control its place inside the frame, but leaves other nodes alone
+        var nothing = new Node2D { ShowBehindParent = true, Material = new ShaderMaterial { Shader = Nothing } };
+        nothing.Draw += () => nothing.DrawRect(new Rect2(Vector2.One * Enlarge, window.Size - 2 * Enlarge * Vector2.One), Colors.White);
+        window.Resized += nothing.QueueRedraw;
+        window.Theme = Theme;
+        window.AddChild(nothing, @internal: Node.InternalMode.Front);
+        return window;
+    }
+
+    public static readonly Shader Nothing = new() { Code = "shader_type canvas_item; render_mode blend_disabled; void fragment() { COLOR = vec4(0.0); }" };
+
+    /// <summary>A small orange triangle: a list has a page before this one, or another after it.</summary>
+    public static ImageTexture PageArrow(bool back)
+    {
+        const int across = 4, down = 8;
+        Color light = new(.94f, .94f, .75f), orange = new(.97f, .69f, 0);
+        var image = Image.CreateEmpty(across, down, false, Image.Format.Rgba8);
+        for (int y = 0; y < down; y++)
+        {
+            int end = Math.Min(y, down - 1 - y);
+            for (int x = 0; x <= end; x++)
+                image.SetPixel(back ? across - 1 - x : x, y, x < end ? orange : y < down / 2 ? light : Colors.Black);
+        }
+        return ImageTexture.CreateFromImage(image);
     }
 
     static readonly Dictionary<string, string> SmallFaces =

@@ -40,14 +40,18 @@ public partial class SaturnView : Node2D, IMapView
     public void Focus(Vector2 cell, bool beyond = false)
     {
         var view = GetViewport().GetVisibleRect().Size;
-        var map = new Vector2(_scene.Battle.Ground.Width, _scene.Battle.Ground.Height);
+        view.Y -= StatusBar.Height;
         var half = view / 2 / (Dots * _scale);
-        _center = new Vector2(half.X * 2 >= map.X ? map.X / 2 : Mathf.Clamp(cell.X, half.X, map.X - half.X),
-            half.Y * 2 >= map.Y ? map.Y / 2 : Mathf.Clamp(cell.Y, half.Y, map.Y - half.Y));
+        var (first, last) = (_inner.Position, _inner.End);
+        _center = new Vector2(Between(cell.X, first.X + half.X, last.X - half.X), Between(cell.Y, first.Y + half.Y, last.Y - half.Y));
         Scale = Vector2.One * _scale;
-        _home = ((view - new Vector2(0, StatusBar.Height)) / 2 - _center * Dots * _scale).Round();
+        _home = (view / 2 - _center * Dots * _scale).Round();
         Shake();
+        static float Between(float at, float low, float high) => low > high ? (low + high) / 2 : Mathf.Clamp(at, low, high);
     }
+
+    /// <summary>The map without the bricks around it: the original's view ends there, only the lowest bricks lie behind the status bar.</summary>
+    Rect2 _inner;
 
     void Shake() => Position = _home - _scene.Shake * _scale;
 
@@ -85,7 +89,10 @@ public partial class SaturnView : Node2D, IMapView
     public void MapChanged()
     {
         var ground = _scene.Battle.Ground;
+        var inner = StageInfo.Load(StageInfo.FolderOf(_scene.Battle.Save.Map)).Inner;
+        _inner = new Rect2(inner[0], inner[1], inner[2] - inner[0], inner[3] - inner[1]);
         _tiles = Image.LoadFromFile(Assets.File($"maps/tiles{_scene.Battle.Save.Map:D2}.png"));
+        _tiles.Convert(Image.Format.Rgba8);
         _map = Image.CreateEmpty(ground.Width * Dots, ground.Height * Dots, false, _tiles.GetFormat());
         for (int i = 0; i < ground.Tile.Length; i++)
             Put(new Cell(i % ground.Width, i / ground.Width));
@@ -101,6 +108,8 @@ public partial class SaturnView : Node2D, IMapView
 
     void Put(Cell c)
     {
+        if (c.X < _inner.Position.X || c.X >= _inner.End.X || c.Y < _inner.Position.Y)
+            return;
         int tile = _scene.Battle.Ground.TileAt(c);
         _map.BlitRect(_tiles, new Rect2I(tile % TilesAcross * Dots, tile / TilesAcross * Dots, Dots, Dots), new Vector2I(c.X, c.Y) * Dots);
     }

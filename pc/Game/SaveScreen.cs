@@ -6,7 +6,7 @@ namespace Langrisser.Game;
 /// <summary>Three numbered places and one more line on a picture: what the screens for saving and loading have in common.</summary>
 public abstract partial class SlotScreen(int scenario, Texts texts, GameTables tables) : WholeScreen(BackdropOf(scenario))
 {
-    protected const int RowsApart = 3, Numbers = 6, Titles = 10;
+    protected const int RowsApart = 3, Numbers = 6, Titles = 10, Ends = 36;
 
     /// <summary>What stands in a line of the screen: a saved game's place with its number, or only words.</summary>
     protected readonly record struct Slot(int Place, int Number, float Row, string? Words = null);
@@ -50,6 +50,7 @@ public abstract partial class SlotScreen(int scenario, Texts texts, GameTables t
     {
         _lines.ForEach(l => l.QueueFree());
         _lines.Clear();
+        int size = Slots.Min(FittingSize);
         foreach (var slot in Slots)
         {
             int n = _lines.Count;
@@ -63,9 +64,10 @@ public abstract partial class SlotScreen(int scenario, Texts texts, GameTables t
             Page.AddChild(line);
             _lines.Add(line);
             const float inset = .5f;
+            float middle = inset + 1 - size / 2f / Tile;
             if (slot.Words != null)
             {
-                Write(line, slot.Words, Numbers - 4, inset, LargeText);
+                Write(line, slot.Words, Numbers - 4, middle, size);
                 continue;
             }
             if (slot.Number > 0)
@@ -75,14 +77,25 @@ public abstract partial class SlotScreen(int scenario, Texts texts, GameTables t
                 line.AddChild(number);
             }
             var game = Saves.Read(slot.Place);
-            float x = (slot.Number > 0 || game == null ? Titles : Numbers) - 4;
+            float x = Column(slot, game) - 4;
             foreach (var (text, colour) in Saves.Describe(slot.Place, game, texts, tables))
             {
-                Write(line, text, x, inset, LargeText, colour);
-                x += Skin.Font.GetStringSize(text, fontSize: LargeText).X / Tile;
+                Write(line, text, x, middle, size, colour);
+                x += Skin.Font.GetStringSize(text, fontSize: size).X / Tile;
             }
         }
         MoveTo(At);
+    }
+
+    static int Column(Slot slot, SavedGame? game) => slot.Number > 0 || game == null ? Titles : Numbers;
+
+    /// <summary>The size at which a line ends before the picture's frame; Korean titles are longer than the original's. All lines take the smallest.</summary>
+    int FittingSize(Slot slot)
+    {
+        if (slot.Words != null)
+            return LargeText;
+        var game = Saves.Read(slot.Place);
+        return Skin.Fitting(string.Concat(Saves.Describe(slot.Place, game, texts, tables).Select(t => t.Text)), (Ends - Column(slot, game)) * Tile, LargeText);
     }
 
     protected virtual void MoveTo(int i)

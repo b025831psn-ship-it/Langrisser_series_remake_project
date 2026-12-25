@@ -68,8 +68,8 @@ public partial class DiscardScreen(Battle battle, AskDiscard question, Texts tex
     {
         var text = Open(3, 6, 34, 8, s =>
         {
-            s.Write(Texts.Fill(texts.System(Goes), item), 1, 1);
-            s.Write(texts.System(Sure), 1, 3);
+            s.Write(Texts.Fill(texts.System(Goes), item), Sheet.Margin, 1);
+            s.Write(texts.System(Sure), Sheet.Margin, 3);
         }, silent: true);
         string[] answers = [texts.System(Yes), texts.System(No)];
         var menu = Open(26, 11, 10, 6, s =>

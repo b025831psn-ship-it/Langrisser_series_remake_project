@@ -15,13 +15,19 @@ public partial class Movies : CanvasLayer
     /// <summary>The original shows its movies on the whole television picture.</summary>
     const float Shape = 4 / 3f;
     /// <summary>0x060125BC: after the last picture the screen stays black for 21 pictures.</summary>
-    const double BlackAfter = 21 / 60.0;
+    const double BlackAfter = 21 * Pace.Picture;
 
     /// <summary>For checks: movies are also shown when nobody plays, with `--movies` after the script.</summary>
     static readonly bool EvenAlone = OS.GetCmdlineUserArgs().Contains("--movies");
 
+    /// <summary>The words under the picture, for the original only speaks them, in Japanese.</summary>
+    const int LetterSize = 48, LetterEdge = 12, UnderWords = 44;
+
     readonly TaskCompletionSource<bool> _done = new();
     readonly bool _anyButton;
+    readonly Label _words = Skin.Label("", size: LetterSize);
+    (double From, double To, string Text)[] _spoken = [];
+    VideoStreamPlayer? _player;
 
     public Movies() : this(false) { }
     Movies(bool anyButton) => (_anyButton, Layer) = (anyButton, Top);
@@ -86,10 +92,27 @@ public partial class Movies : CanvasLayer
         var middle = new AspectRatioContainer { Ratio = Shape };
         middle.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         back.AddChild(middle);
-        var player = new VideoStreamPlayer { Stream = new VideoStreamTheora { File = PathOf(number) }, Expand = true };
+        var player = new VideoStreamPlayer { Stream = new VideoStreamTheora { File = PathOf(number) }, Expand = true, TextureFilter = CanvasItem.TextureFilterEnum.Nearest };  // the movies are in dots
         player.Finished += () => _done.TrySetResult(false);
         middle.AddChild(player);
-        return player;
+        _words.HorizontalAlignment = HorizontalAlignment.Center;
+        _words.VerticalAlignment = VerticalAlignment.Bottom;
+        _words.AddThemeFontOverride("font", Skin.Font);         // nothing above a layer hands down the game's theme
+        _words.AddThemeColorOverride("font_outline_color", Colors.Black);
+        _words.AddThemeConstantOverride("outline_size", LetterEdge);
+        _words.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _words.OffsetBottom = -UnderWords;
+        back.AddChild(_words);
+        _spoken = Texts.Spoken(number);
+        return _player = player;
+    }
+
+    public override void _Process(double delta)
+    {
+        double now = _player is { Visible: true } ? _player.StreamPosition : -1;
+        string words = _spoken.FirstOrDefault(s => s.From <= now && now < s.To).Text ?? "";
+        if (words != _words.Text)
+            _words.Text = words;
     }
 
     public override void _Input(InputEvent e)

@@ -23,7 +23,7 @@ public partial class StoryWords(IReadOnlyList<string> lines) : Control
         {
             var at = new Vector2(0, Step * i * OrderWindows.Tile + size * .84f);
             DrawStringOutline(Skin.Font, at, lines[i], fontSize: size, size: 10, modulate: Colors.Black);
-            DrawString(Skin.Font, at, lines[i], fontSize: size);
+            Skin.Write(this, at, lines[i], size, shadow: false);
         }
     }
 }

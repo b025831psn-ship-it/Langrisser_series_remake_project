@@ -30,6 +30,8 @@ def main(folder):
     for path in sorted(glob.glob(f"{folder}/text/*.csv")):
         name = os.path.basename(path)[:-4]
         for row in csv.DictReader(open(path, encoding="utf-8-sig")):
+            if "block" not in row:          # the subtitles of the movies
+                continue
             block, n, text = row["block"], int(row["index"]), row.get("ko") or ""
             missing = {c for c in re.sub(r"\[[^\]]*\]", "", text) if ord(c) not in glyphs and c not in "\n・"}
             if missing:

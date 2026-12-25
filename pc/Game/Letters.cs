@@ -19,10 +19,13 @@ public static class Letters
     public static Ink InkOf(Unit u) => u.Side switch { 1 => Ink.Cyan, 3 => Ink.Green, _ => Ink.Orange };
 
     /// <summary>`size` is that of the whole tile on the screen; the node should not smooth its pictures.</summary>
-    public static void Draw(CanvasItem on, int tile, Vector2 at, float size, Ink ink)
+    public static void Draw(CanvasItem on, int tile, Vector2 at, float size, Ink ink, float strength = 1)
     {
         int n = (int)ink * TilesPerInk + tile;
-        on.DrawTextureRectRegion(Sheet, new Rect2(at, size, size), new Rect2(n % Across * Dots, n / Across * Dots, Dots, Dots));
+        Rect2 place = new(at, size, size), part = new(n % Across * Dots, n / Across * Dots, Dots, Dots);
+        on.DrawTextureRectRegion(Sheet, place, part, new Color(1, 1, 1, strength));
+        if (on is not Overlay)
+            Traces.Picture(on, Sheet, part, place, tile is >= Digits and < Digits + 10 ? $"{tile - Digits}" : "#", Traces.Kind.Sign);
     }
 }
 
@@ -44,9 +47,11 @@ public static class LargeLetters
         for (int i = 0; i < text.Length; i++)
         {
             int n = char.IsAsciiDigit(text[i]) ? Zero + text[i] - '0' : Glyphs.GetValueOrDefault(text[i], -1);
-            if (n >= 0)
-                on.DrawTextureRectRegion(_sheet, new Rect2(at + new Vector2(2 * i, 0) * tile, 2 * tile, 2 * tile),
-                    new Rect2(n % Across * Dots, n / Across * Dots, Dots, Dots));
+            if (n < 0)
+                continue;
+            Rect2 place = new(at + new Vector2(2 * i, 0) * tile, 2 * tile, 2 * tile), part = new(n % Across * Dots, n / Across * Dots, Dots, Dots);
+            on.DrawTextureRectRegion(_sheet, place, part);
+            Traces.Picture(on, _sheet, part, place, $"{text[i]}", Traces.Kind.Sign);
         }
     }
 }

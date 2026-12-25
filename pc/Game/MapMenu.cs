@@ -51,16 +51,22 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
         const float step = 2.6f;                // a line more than there on the same height
         int[] places = [Saves.InBattle, .. Enumerable.Range(Saves.FirstBetween, Saves.Between), Saves.Automatic];
         var games = places.Select(Saves.Read).ToList();
-        var box = Open(7, 6, 30, 17, s =>
+        var told = places.Select((p, i) => Saves.Describe(p, games[i], Texts, battle.Tables).ToList()).ToList();
+        // the longest title with a turn of three figures would reach over the frame; all lines take the same letters
+        const int across = 30, half = 8;
+        int letters = Smaller;
+        while (told.Max(line => Skin.Font.GetStringSize(string.Concat(line.Select(t => t.Text)), fontSize: letters).X) > (across - 2 - Sheet.Margin) * Side)
+            letters -= half;
+        var box = Open(7, 6, across, 17, s =>
         {
             s.Line(Texts.System(question), 1);
             for (int i = 0; i < places.Length; i++)
             {
                 float x = 2;
-                foreach (var (text, colour) in Saves.Describe(places[i], games[i], Texts, battle.Tables))
+                foreach (var (text, colour) in told[i])
                 {
-                    s.Write(text, x, row + step * i, Smaller, colour: colour);
-                    x += Skin.Font.GetStringSize(text, fontSize: Smaller).X / Side;
+                    s.Write(text, x, row + step * i, letters, colour: colour);
+                    x += Skin.Font.GetStringSize(text, fontSize: letters).X / Side;
                 }
             }
         });
@@ -70,7 +76,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
             if (games[answer] is not { } game || !Main.Playable(game.Save.Scenario))
                 continue;
             Line(Texts.System(loading));
-            await Pace.Seconds(this, 18 / 60.0);
+            await Pace.Pictures(this, 18);
             Loaded = game;
             return true;
         }
@@ -123,9 +129,9 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
                     s.Write(name, 2, y);
                     foreach (var (value, at) in new[] { (values[0], one), (values[1], other) })
                         if (values == switches)
-                            s.Capitals(value, at, y);
+                            s.Capitals(value, at + .2f, y);
                         else
-                            s.Write(value, at, y);
+                            s.Write(value, at + .2f, y);          // clear of the sign before it
                     int x = (first(Settings.Now) ? one : other) - 1;
                     s.Sign(upper, x, y);
                     s.Sign(lower, x, y + 1);
@@ -191,13 +197,13 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
     async Task ChangeAids()
     {
         const int value = 21;
-        const float step = 2.55f;
-        string[] names = ["전투 결과 예측", "적 공격 범위 (T)", "탐색 마법", "전투 돌입 연출", "전투 배경 효과", "진행 속도"];
+        const float step = 2.4f;
+        string[] names = ["전투 결과 예측", "적 공격 범위 (T)", "탐색 마법", "전투 돌입 연출", "전투 배경 효과", "화면 끝에서 맵 이동", "진행 속도"];
         static string Switched(bool on) => on ? "켬" : "끔";
-        var box = Open(6, 4, 28, 17, s =>
+        var box = Open(6, 4, 28, 18, s =>
         {
             var now = Settings.Now;
-            string[] values = [Switched(now.Foresees), Switched(now.ShowsThreat), Switched(now.Searches), Switched(now.Dives), Switched(now.FightScenery), $"{now.Speed}배"];
+            string[] values = [Switched(now.Foresees), Switched(now.ShowsThreat), Switched(now.Searches), Switched(now.Dives), Switched(now.FightScenery), Switched(now.EdgesMove), $"{now.Speed}배"];
             for (int i = 0; i < names.Length; i++)
             {
                 s.Write(names[i], 2, 1 + step * i);
@@ -215,6 +221,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
                 2 => now with { Searches = !now.Searches },
                 3 => now with { Dives = !now.Dives },
                 4 => now with { FightScenery = !now.FightScenery },
+                5 => now with { EdgesMove = !now.EdgesMove },
                 _ => now with { Speed = now.Speed >= 4 ? 1 : now.Speed * 2 },
             });
             box.Fresh();

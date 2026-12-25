@@ -16,7 +16,7 @@ public static class OrderWindows
     public const float RowsAbove = 2.75f;
 
     /// <summary>A window at a place of the original's screen, but never over the status bar.</summary>
-    public static void Place(Control window, int column, int row, int across, int down)
+    public static void Place(Control window, int column, int row, int across, float down)
     {
         var screen = window.GetViewportRect().Size;
         var size = new Vector2(across * Tile, down * Tile);
@@ -27,11 +27,17 @@ public static class OrderWindows
     }
 
     /// <summary>A menu in large letters, a line every three tiles (0x0603956C and its like).</summary>
-    public static async Task<int> Ask(Windows windows, IReadOnlyList<string> lines, int column, int row, int across, int start = 0)
+    /// <param name="top">It may not begin higher, in pixels, but still ends above the status bar.</param>
+    public static async Task<int> Ask(Windows windows, IReadOnlyList<string> lines, int column, int row, int across, int start = 0, float top = 0)
     {
         var menu = new Menu([.. lines.Select(l => new Choice(l))], "", start: start, large: true);
-        windows.AddChild(menu);
+        windows.Layer.AddChild(Skin.Covering(menu));
         Place(menu, column, row, across, 3 * lines.Count + 1);
+        if (menu.Position.Y < top)
+        {
+            menu.Lower(menu.Position.Y + menu.Size.Y - top);
+            menu.Position = new Vector2(menu.Position.X, top);
+        }
         menu.Center();
         Sounds.Effect(Sounds.Opened);
         int answer = await windows.AnswerOf(menu, lines[0]);
@@ -40,15 +46,15 @@ public static class OrderWindows
     }
 
     /// <summary>"Yes" and "no" beside what somebody says (0x0603D134); 0 is yes.</summary>
-    /// <param name="at">Its upper left corner; without it the original's place in a battle.</param>
-    public static async Task<int> AskYesNo(Windows windows, Texts texts, Vector2? at = null)
+    /// <param name="at">Its upper left corner; without it four tiles above the talk, whose edge it hides, near its right end.</param>
+    public static async Task<int> AskYesNo(Windows windows, Texts texts, TalkWindow talk, Vector2? at = null)
     {
         string yes = texts.System(2), no = texts.System(3);
         var menu = new Menu([new(yes), new(no)], "", mayCancel: false, large: true, tight: true);
-        windows.AddChild(menu);
+        talk.Layer.AddChild(Skin.Covering(menu));
         Place(menu, 27, 9, 9, 6);
         menu.Indent();
-        menu.Position = at ?? menu.Position;
+        menu.Position = at ?? talk.Corner + new Vector2(27 - 4, 9 - 13) * Tile;
         Sounds.Effect(Sounds.Opened);
         int answer = await windows.AnswerOf(menu, "");
         menu.QueueFree();
@@ -60,7 +66,7 @@ public static class OrderWindows
     {
         var menu = new Menu([.. lines.Select(l => new Choice(l))], "", mayCancel: false, large: true);
         windows.AddChild(menu);
-        Place(menu, 3, 28, 34, 3 * lines.Count + 1);
+        Place(menu, 4, 28, 33, 3 * lines.Count + 1);
         menu.Position = at ?? menu.Position;
         menu.Indent();
         Sounds.Effect(Sounds.Opened);
@@ -69,14 +75,25 @@ public static class OrderWindows
         return answer;
     }
 
+    /// <summary>A line of text for a window so many tiles wide, a little away from its left edge like all others (<see cref="Sheet.Margin"/>).</summary>
+    public static MarginContainer Line(string text, int across, int tile = Tile)
+    {
+        var label = Skin.Label(text, null, Skin.Fitting(text, (across - 2) * tile, LargeText));
+        label.VerticalAlignment = VerticalAlignment.Center;
+        float wide = Skin.Font.GetStringSize(text, fontSize: label.GetThemeFontSize("font_size")).X / tile;
+        var room = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        room.AddThemeConstantOverride("margin_left",
+            (int)(Mathf.Clamp((across - wide) / 2, 1, Sheet.Margin) * tile - Skin.Window(WindowColour.Player).ContentMarginLeft));
+        room.AddChild(label);
+        return room;
+    }
+
     /// <summary>A line of text at a place of the original's screen that waits for a button.</summary>
     public static async Task Tell(Windows windows, string text, int column, int row, int across)
     {
-        var box = Skin.Panel(WindowColour.Player);
-        var label = Skin.Label(text, null, Skin.Fitting(text, (across - 2) * Tile, LargeText));
-        label.VerticalAlignment = VerticalAlignment.Center;
-        box.AddChild(label);
-        windows.AddChild(box);
+        var box = Skin.Covering(Skin.Panel(WindowColour.Player));
+        box.AddChild(Line(text, across));
+        windows.Layer.AddChild(box);
         Place(box, column, row, across, 4);
         Sounds.Effect(Sounds.Opened);
         var reader = new Reader { AlsoCancel = true };
@@ -90,13 +107,12 @@ public static class OrderWindows
     /// <summary>A line of text along the bottom that waits for a button (0x060396C0 and its like). True if it was the one that takes back.</summary>
     public static async Task<bool> Say(Windows windows, string text, WindowColour colour, int column, int across)
     {
-        const int row = 17, down = 4;
-        var box = Skin.Panel(colour);
-        var label = Skin.Label(text, null, Skin.Fitting(text, (across - 2) * Tile, LargeText));
-        label.HorizontalAlignment = HorizontalAlignment.Center;
-        label.VerticalAlignment = VerticalAlignment.Center;
-        box.AddChild(label);
-        windows.AddChild(box);
+        // half a tile lower than the original's, or it would come too close to the values above it on this lower screen
+        const int row = 17;
+        const float down = 3.5f;
+        var box = Skin.Covering(Skin.Panel(colour));
+        box.AddChild(Line(text, across));
+        windows.Layer.AddChild(box);
         Place(box, column, row, across, down);
         Sounds.Effect(Sounds.Opened);
         var reader = new Reader { AlsoCancel = true };
@@ -113,6 +129,9 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
 {
     public CommanderWindow() : this(null!, null!, null!) { }
 
+    /// <summary>Where the soldiers' orders may begin: they hide no more of the face's frame than its lowest tile, as in the original.</summary>
+    public const float FaceEnds = (4 - 1 - OrderWindows.RowsAbove) * Tile + FaceSide - Tile;
+
     /// <summary>Its upper left corner; without it the original's place on the map.</summary>
     public Vector2? At { get; init; }
     /// <summary>Whose portraits are loaded, if not the running scenario's.</summary>
@@ -125,8 +144,10 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
     const int FaceSide = 256;
     /// <summary>The three names begin close under the frame and end where the face does, clear of the values too.</summary>
     const int NamesTop = 28, NamesStep = 68;
+    /// <summary>The things are higher than the letters beside them, but do not touch the name above.</summary>
+    const int ThingsTop = 166;
     readonly Texture2D _cells = Assets.Texture("screen/cells.png");
-    readonly PanelContainer _box = Skin.Panel(MapScene.SideOf(unit));
+    readonly PanelContainer _box = Skin.Covering(Skin.Panel(MapScene.SideOf(unit)));
     readonly Control _signs = new() { MouseFilter = MouseFilterEnum.Ignore };
 
     public override void _Ready()
@@ -160,7 +181,7 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
         for (int i = 0; i < items.Length; i++)
             Item(items[i], from + word + gap + i * (gap + icon));
 
-        var v = Combat.Values(battle, leader, new Cell(leader.X, leader.Y));
+        var v = Combat.Shown(battle, unit);
         Signs(3, 7, Letters.Ink.Green, 10, 7);
         Number(unit.Level, 6, 7);
         StatusBar.DrawGauge(_signs, _cells, unit, t.ExpNeeded(leader.Class), new Vector2(10 + Inset, 7) * Tile, Tile);
@@ -173,17 +194,17 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
         Signs(3, 9, Letters.Ink.Yellow, 3, 4);
         Number(v.Df, 6, 9);
         Signs(10, 9, Letters.Ink.Green, 5, 7);
-        Number(unit.Move + t.ItemEffect(unit, 2) + (unit.Status.HasFlag(UnitStatus.Quick) ? 3 : 0), 13, 9);
+        Number(t.WithItems(unit, 2, unit.Move) + (unit.Status.HasFlag(UnitStatus.Quick) ? 3 : 0), 13, 9);
         Write("지휘 범위", 3 + Inset, 10, Skin.TextSize);
         Write("수정치", 10 + Inset, 10, Skin.TextSize);
-        int range = (unit.CommandRange != 0 ? unit.CommandRange + 1 : 0) + t.ItemEffect(unit, 3);
+        int range = t.WithItems(unit, 3, unit.CommandRange != 0 ? unit.CommandRange + 1 : 0);
         Number(Math.Max(0, range - 1), 6, 11);
         Signs(10, 11, Letters.Ink.Yellow, 1);
         Signs(11, 11, Letters.Ink.Green, Letters.Plus);
-        Number(unit.ABonus + t.ItemEffect(unit, 4), 12, 11, zeros: true);
+        Number(t.WithItems(unit, 4, unit.ABonus), 12, 11, zeros: true);
         Signs(15, 11, Letters.Ink.Yellow, 3);
         Signs(16, 11, Letters.Ink.Green, Letters.Plus);
-        Number(unit.DBonus + t.ItemEffect(unit, 5), 17, 11, zeros: true);
+        Number(t.WithItems(unit, 5, unit.DBonus), 17, 11, zeros: true);
     }
 
     void Signs(int x, int y, Letters.Ink ink, params int[] tiles)
@@ -208,10 +229,13 @@ public partial class CommanderWindow(Battle battle, Unit unit, Texts texts) : Co
     void Write(string text, float x, float y, int size)
     {
         var at = new Vector2(x, y) * Tile + new Vector2(0, size * .84f + 2);
-        _signs.DrawString(Skin.Font, at + new Vector2(2, 2), text, fontSize: size, modulate: Colors.Black);
-        _signs.DrawString(Skin.Font, at, text, fontSize: size);
+        Skin.Write(_signs, at, text, size);
     }
 
-    void Item(int item, float x) =>
-        _signs.DrawTextureRect(Assets.Texture($"icons/{item - 1:D2}.png"), new Rect2(x * Tile, NamesTop + 2 * NamesStep + OrderWindows.LargeText / 2 - Tile, 2 * Tile, 2 * Tile), false);
+    void Item(int item, float x)
+    {
+        var (picture, place) = (Assets.Texture(Sheet.PictureOf(item)), new Rect2(x * Tile, ThingsTop, 2 * Tile, 2 * Tile));
+        _signs.DrawTextureRect(picture, place, false);
+        Traces.Picture(_signs, picture, new Rect2(Vector2.Zero, picture.GetSize()), place, "thing");
+    }
 }

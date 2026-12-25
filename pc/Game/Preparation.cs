@@ -42,7 +42,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         ShowFlags();
         stage.Hud.ShowTurn(always: true);
         Sounds.Music(Sounds.MusicPreparation);
-        stage.Hud.Point(new Cell((int)stage.View().Center.X, (int)stage.View().Center.Y));
+        stage.Hud.Point(file.StartCells[0]);
         MainWindows();
         await Lighten();
         int work = Hiring;
@@ -52,7 +52,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             if (work == Sheet.Cancelled)
             {
                 // the original has no way back from here
-                if (await Sure(Texts, false, "제목으로 돌아가시겠습니까?", "고용과 구입은 없던 일이 됩니다."))
+                if (await Sure(Texts, false, "타이틀로 돌아가시겠습니까?", "고용과 구입은 없던 일이 됩니다."))
                 {
                     await Leave();
                     return false;
@@ -96,12 +96,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
     async Task Fade(bool on, int speed)
     {
         stage.Curtain.Visible = true;
-        for (double t = 0, all = speed * 8 / 60.0; t < all; t += GetProcessDeltaTime())
-        {
-            stage.Curtain.Color = Colors.Black with { A = (float)(on ? t / all : 1 - t / all) };
-            await Pace.Frame(this);
-        }
-        stage.Curtain.Color = Colors.Black with { A = on ? 1 : 0 };
+        await Pace.Over(this, 8 * speed * Pace.Picture, t => stage.Curtain.Color = Colors.Black with { A = on ? t : 1 - t });
         stage.Curtain.Visible = on;
     }
 
@@ -153,16 +148,23 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         });
     }
 
-    /// <summary>The windows change sides, a tile every two pictures.</summary>
+    /// <summary>
+    /// The windows change sides, a tile with every picture (timed in the running original: 17 tiles in 17 pictures; its
+    /// wait of 2 is one picture). `move` gets the way they have gone.
+    /// </summary>
+    async Task GoAcross(Action<float> move)
+    {
+        await Pictures(3);
+        await Pace.Over(this, Swing * Pace.Picture, t => move(t * Swing));
+    }
+
     async Task SwingOver(int work)
     {
-        await Pictures(4);
-        for (int i = 1; i <= Swing; i++)
+        await GoAcross(way =>
         {
-            _names!.Column = FarRight - i;
-            _money!.Column = _works!.Column = FarLeft + i;
-            await Pictures(2);
-        }
+            _names!.Column = FarRight - way;
+            _money!.Column = _works!.Column = FarLeft + way;
+        });
         Shut();
         _money = Purse(FarRight);
         _about = Open(FarRight, 6, Wide, 13, DrawCommander);
@@ -171,15 +173,16 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
 
     async Task SwingBack()
     {
-        await Pictures(4);
-        for (int i = 1; i <= Swing; i++)
+        await GoAcross(way =>
         {
-            _names!.Column = FarLeft + i;
-            _money!.Column = _about!.Column = FarRight - i;
-            await Pictures(2);
-        }
+            _names!.Column = FarLeft + way;
+            _money!.Column = _about!.Column = FarRight - way;
+        });
         MainWindows();
     }
+
+    /// <summary>The values stand so much lower than in the original, clear of the Korean letters above them.</summary>
+    const float Under = .35f;
 
     /// <summary>0x0603A718.</summary>
     void DrawCommander(Sheet s)
@@ -189,17 +192,17 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         s.Line(Texts.Name(u.Id), 1);
         s.Line(Texts.Class(u[0].Class), 3);
         s.Shift(.8f);
-        s.Signs(1, 5, Letters.Ink.Green, 10, 7);
-        s.Number(u.Level, 4, 5);
-        s.Gauge(u, t.ExpNeeded(u[0].Class), 5, 5);
-        s.Signs(1, 6, Letters.Ink.Yellow, 1, 2);
-        s.Number(u.At + t.ItemEffect(u, 0), 4, 6);
-        s.Signs(6, 6, Letters.Ink.Yellow, 3, 4);
-        s.Number(u.Df + t.ItemEffect(u, 1), 9, 6);
-        s.Signs(1, 7, Letters.Ink.Green, 5, 6);
-        s.Number(u.Mp, 4, 7);
-        s.Thing(u.Item1, 10, 6);
-        s.Thing(u.Item2, 12, 6);
+        s.Signs(1, 5 + Under, Letters.Ink.Green, 10, 7);
+        s.Number(u.Level, 4, 5 + Under);
+        s.Gauge(u, t.ExpNeeded(u[0].Class), 5, 5 + Under);
+        s.Signs(1, 6 + Under, Letters.Ink.Yellow, 1, 2);
+        s.Number(t.WithItems(u, 0, u.At), 4, 6 + Under);
+        s.Signs(6, 6 + Under, Letters.Ink.Yellow, 3, 4);
+        s.Number(t.WithItems(u, 1, u.Df), 9, 6 + Under);
+        s.Signs(1, 7 + Under, Letters.Ink.Green, 5, 6);
+        s.Number(u.Mp, 4, 7 + Under);
+        s.Thing(u.Item1, 10, 6 + Under);
+        s.Thing(u.Item2, 12, 6 + Under);
         int hired = Trade.Hired(u);
         if (hired == 0)
             return;
@@ -289,7 +292,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             }
             one.QueueFree();
             list.QueueFree();
-            await Pictures(9);
+            await Pictures(7);
         }
     }
 
@@ -300,6 +303,9 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         _about!.Fresh();
     }
 
+    /// <summary>Letters for the kinds of troops, the longest of which has three syllables.</summary>
+    const int Kind = 48;
+
     void DrawKinds(Sheet s, IReadOnlyList<int> kinds)
     {
         var t = Battle.Tables;
@@ -309,7 +315,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             s.Figure(stage.Scene.Figures.Icon(troop, Facing.Right), 2, y);
             s.Write(Texts.Class(troop), 5, y + 1 - Clear, Sheet.Small);
             s.Price(Trade.Price(Battle, troop), 18, y + 1 - Clear, hire: true);
-            s.Write(Texts.Troop(t.TroopType(troop)), 20, y + 1 - Clear);
+            s.Write(Texts.Troop(t.TroopType(troop)), 19.5f, y + 1, Kind);          // clear of the page's arrows
             s.Signs(5, y + 2, Letters.Ink.Yellow, 1, 2);
             s.Number(t.ClassAt(troop), 8, y + 2);
             s.Signs(10, y + 2, Letters.Ink.Yellow, 3, 4);
@@ -334,7 +340,10 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         s.Sign(0x90 + hired, 8, 6);
         s.Sign(Letters.Slash, 9, 6);
         s.Number(Trade.HireLimit(Battle, u), 10, 6);
-        s.Write(Texts.Troop(Battle.Tables.TroopType(troop)), 11.3f, 5.3f);
+        const float kind = 11.3f, room = 17 - 1 - .8f - kind;
+        string type = Texts.Troop(Battle.Tables.TroopType(troop));
+        int size = Skin.Fitting(type, room * s.Side, s.Large);
+        s.Write(type, kind, size == s.Large ? 5.3f : 5.6f, size == s.Large ? 0 : size);
         s.Write("결정", 2.4f, 7);
     }
 
@@ -349,7 +358,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         Shut();
         stage.Scene.MenuOpen = false;
         await director.CursorTo(new Cell(u[0].X, u[0].Y));
-        await Pictures(7);
+        await Pictures(6);
         stage.Scene.MenuOpen = true;
         return false;
     }
@@ -401,7 +410,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             }
             if (act is Act.Pick(var c) && !file.StartCells.Contains(c))
             {
-                await Pictures(7);
+                await Pictures(6);
                 if (Battle.At(c) is { } m)
                     await Describe(m);
                 else
@@ -435,7 +444,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             if (m.IsCommander)
                 ShowFlags();
             if (m.Alive)
-                await Pictures(m.IsCommander ? 9 : 6);
+                await Pictures(m.IsCommander ? 8 : 5);
         }
     }
 
@@ -445,7 +454,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         stage.Scene.MenuOpen = true;
         var about = m.IsCommander ? new CommanderWindow(Battle, m.Unit, Texts) : null;
         if (about != null)
-            stage.Windows.AddChild(about);
+            stage.Windows.Layer.AddChild(about);
         await PlayerTurn.Describe(stage, m, own: m.Unit.Side == 1);
         about?.QueueFree();
         stage.Scene.MenuOpen = false;

@@ -97,6 +97,7 @@ public partial class StageView : Node3D, IMapView
         _layers = Image.CreateEmpty(ground.Width, ground.Height, false, Image.Format.Rgba8);
         _layerPicture = ImageTexture.CreateFromImage(_layers);
         _layersShown = (-1, null, default, 0);
+        _air.BackgroundColor = Beyond;
         AddStage();
         AddWater();
         TilesChanged(from y in Enumerable.Range(0, ground.Height) from x in Enumerable.Range(0, ground.Width) select new Cell(x, y));
@@ -111,14 +112,15 @@ public partial class StageView : Node3D, IMapView
         }
         _surfaces.Clear();
         _trees.Clear();
-        (_patches, _patchPicture, _tiles) = (null, null, null);
+        (_patches, _patchPicture, _tiles, _roof) = (null, null, null, null);
         BuildGround();
     }
 
     float _dim;
 
     /// <summary>What lies beyond the edge of the map, as dark as the map itself.</summary>
-    Color Beyond => new(Math.Max(_night.R - _dim, 0), Math.Max(_night.G - _dim, 0), Math.Max(_night.B - _dim, 0));
+    Color Beyond => _info.Indoor ? Colors.Black           // as the art between the rooms, so no edge is seen
+        : new(Math.Max(_night.R - _dim, 0), Math.Max(_night.G - _dim, 0), Math.Max(_night.B - _dim, 0));
 
     public void Dim(float amount)
     {
@@ -140,7 +142,7 @@ public partial class StageView : Node3D, IMapView
     public void TilesChanged(IEnumerable<Cell> cells)
     {
         var ground = _scene.Battle.Ground;
-        bool changed = false;
+        bool changed = false, burns = false;
         foreach (var c in cells)
         {
             int at = c.Y * ground.Width + c.X;
@@ -158,6 +160,7 @@ public partial class StageView : Node3D, IMapView
                 _patches ??= Image.CreateEmpty(ground.Width * CellDots, ground.Height * CellDots, false, Image.Format.Rgba8);
                 _tiles ??= TileSheet();
                 int tile = ground.Tile[at];
+                burns |= tile == Fire;
                 _patches.BlitRect(_tiles, new Rect2I(new Vector2I(tile % TilesAcross, tile / TilesAcross) * CellDots, place.Size), place.Position);
             }
             changed = true;
@@ -166,6 +169,10 @@ public partial class StageView : Node3D, IMapView
         }
         if (!changed)
             return;
+        LayRoof();
+        if (burns)                              // the fire takes trees and rocks with it, as in the art
+            foreach (var m in _surfaces)
+                m.SetShaderParameter("falls", 2f);
         if (_patchPicture != null)
             _patchPicture.Update(_patches);
         else
@@ -174,6 +181,41 @@ public partial class StageView : Node3D, IMapView
             foreach (var m in _surfaces)
                 m.SetShaderParameter("patches", _patchPicture);
         }
+    }
+
+    /// <summary>
+    /// Scenarios 17, 31 and 33: the closed rooms of the temple are covered with this picture until somebody opens them. It is a
+    /// roof, so it lies on the walls instead of being painted over the walls and the floor inside.
+    /// </summary>
+    const int Fire = 0x80, TempleMap = 16, RoofTile = 255, RoofHeight = 3;
+    MeshInstance3D? _roof;
+    Material _walls = null!;
+
+    void LayRoof()
+    {
+        if (_scene.Battle.Save.Map != TempleMap)
+            return;
+        _roof?.QueueFree();
+        _roof = null;
+        var ground = _scene.Battle.Ground;
+        var covered = Enumerable.Range(0, ground.Tile.Length).Where(i => ground.Tile[i] == RoofTile && ground.Untouched[i] != RoofTile).ToList();
+        if (covered.Count == 0)
+            return;
+        var solid = new Vector2(12.5f / ground.Width, 1.5f / ground.Height);       // any solid dot of a wall: the changed picture lies over it
+        var mesh = new SurfaceTool();
+        mesh.Begin(Mesh.PrimitiveType.Triangles);
+        foreach (int i in covered)
+        {
+            var corner = new Vector3(i % ground.Width, RoofHeight, i / ground.Width + RoofHeight);     // the art is slanted
+            foreach (var (x, z) in new[] { (0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1) })
+            {
+                mesh.SetNormal(Vector3.Up);
+                mesh.SetUV(solid);
+                mesh.AddVertex(corner + new Vector3(x, 0, z));
+            }
+        }
+        _roof = new MeshInstance3D { Mesh = mesh.Commit(), MaterialOverride = _walls, CastShadow = GeometryInstance3D.ShadowCastingSetting.DoubleSided };
+        _ground.AddChild(_roof);
     }
 
     /// <summary>All 256 pictures of the map, those too that only a spell or an event shows.</summary>
@@ -223,11 +265,16 @@ public partial class StageView : Node3D, IMapView
             ["cut"] = Surface("cut"),
             ["mountain"] = Surface("cut"),
             ["rock"] = Surface("tree"),
+            ["around"] = Surface("cut", new Color(.26f, .29f, .34f)),        // cliffs of the dim land
         };
         materials["mountain"].SetShaderParameter("low_cut", .06f);
-        var pictureSizes = new[] { "cut", "rock" }.ToDictionary(n => n, n => materials[n].GetShaderParameter("picture").As<Texture2D>().GetSize());
+        _walls = materials["cut"];
+        const int bridge = 10;                  // the stage of scenario 8
+        materials["cut"].SetShaderParameter("falls", _info.Map == bridge ? 1f : 0f);
+        var pictureSizes = new[] { "cut", "rock", "around" }.ToDictionary(n => n, n => materials[n].GetShaderParameter("picture").As<Texture2D>().GetSize());
 
         using var json = JsonDocument.Parse(File.ReadAllBytes(Assets.File($"{Folder}/scene.json")));
+        _landAround = json.RootElement.TryGetProperty("edge", out var around) && around.GetProperty("p").GetArrayLength() > 0;
         foreach (var part in json.RootElement.EnumerateObject())
         {
             float[] Floats(string key) => [.. part.Value.GetProperty(key).EnumerateArray().Select(x => x.GetSingle())];
@@ -239,7 +286,7 @@ public partial class StageView : Node3D, IMapView
                 AddTrees(p, u);
                 continue;
             }
-            if (part.Name is "cut" or "rock")
+            if (part.Name is "cut" or "rock" or "around")
                 KeepInside(u, pictureSizes[part.Name]);
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
@@ -259,7 +306,39 @@ public partial class StageView : Node3D, IMapView
                 CastShadow = part.Name is "ground" or "edge" ? GeometryInstance3D.ShadowCastingSetting.Off
                     : GeometryInstance3D.ShadowCastingSetting.DoubleSided,
             });
+            if (part.Name is "ground" or "edge")
+                AddMirrored(p, n, arrays, materials["edge"]);
         }
+    }
+
+    /// <summary>The stage has dim land beside the map, the map's own ground mirrored.</summary>
+    bool _landAround;
+
+    /// <summary>
+    /// That land goes on above and below the map too: the leaning camera sees a little above it, and the view goes further down
+    /// when somebody at the lower edge talks. Harbours, ships and castles by the water have none in the stage and get it here on
+    /// all sides.
+    /// </summary>
+    void AddMirrored(float[] p, float[] n, Godot.Collections.Array arrays, Material dim)
+    {
+        if (!_landAround && _info.Water == null)
+            return;
+        var (left, top, right, bottom) = (_info.Inner[0], _info.Inner[1], _info.Inner[2], _info.Inner[3]);
+        var indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+        var turned = indices.Chunk(3).SelectMany(t => new[] { t[0], t[2], t[1] }).ToArray();
+        foreach (float? x in _landAround ? new float?[] { null } : [null, left, right])
+            foreach (float? z in new float?[] { null, top, bottom })
+            {
+                if (x == null && z == null)
+                    continue;
+                arrays[(int)Mesh.ArrayType.Vertex] = p.Chunk(3)
+                    .Select(v => new Vector3(x is { } a ? 2 * a - v[0] : v[0], v[1] - .01f, z is { } b ? 2 * b - v[2] : v[2])).ToArray();
+                arrays[(int)Mesh.ArrayType.Normal] = n.Chunk(3).Select(v => new Vector3(x == null ? v[0] : -v[0], v[1], z == null ? v[2] : -v[2])).ToArray();
+                arrays[(int)Mesh.ArrayType.Index] = x == null || z == null ? turned : indices;
+                var beyond = new ArrayMesh();
+                beyond.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+                _ground.AddChild(new MeshInstance3D { Mesh = beyond, MaterialOverride = dim, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            }
     }
 
     /// <summary>
@@ -346,7 +425,9 @@ public partial class StageView : Node3D, IMapView
         m.SetShaderParameter("tone", new Vector3(tone.R, tone.G, tone.B));
         m.SetShaderParameter("area", new Vector4(0, 0, _info.Width, _info.Height));
         m.SetShaderParameter("inner", new Vector4(_info.Inner[0], _info.Inner[1], _info.Inner[2], _info.Inner[3]));
-        var (x0, z0, x1, z1) = (water.Area[0], water.Area[1], water.Area[2], water.Area[3]);
+        const int far = 9;
+        var (x0, z0, x1, z1) = (Math.Min(water.Area[0], _info.Inner[0] - far), Math.Min(water.Area[1], _info.Inner[1] - far),
+            Math.Max(water.Area[2], _info.Inner[2] + far), water.Area[3] + far);
         _ground.AddChild(new MeshInstance3D
         {
             Mesh = new PlaneMesh { Size = new Vector2(x1 - x0, z1 - z0) }, MaterialOverride = m,
@@ -461,8 +542,12 @@ public partial class StageView : Node3D, IMapView
         float h = _info.HeightAt(cell);
         return new Vector3(cell.X, h, cell.Y + h);
     }
-    /// <summary>In the world, not in cells: figures are not stretched with the ground. They stand so near the lower edge that the cursor frames them.</summary>
-    Vector3 Feet(Vector2 cell) => (Corner(cell) + new Vector3(.5f, 0, .8f)) * new Vector3(1, Stretch, Stretch);
+    /// <summary>In the world, not in cells: figures are not stretched with the ground. They stand on the lower edge of the cell, where the
+    /// original's 24 x 24 dots end, so that the cursor frames them.</summary>
+    Vector3 Feet(Vector2 cell) => (Corner(cell) + new Vector3(.5f, 0, 1)) * new Vector3(1, Stretch, Stretch);
+
+    /// <summary>Not among the bricks around the original's map, where the dim land lies.</summary>
+    bool Within(int x, int y) => x >= _info.Inner[0] && x < _info.Inner[2] && y >= _info.Inner[1] && y < _info.Inner[3];
 
     void PaintLayers()
     {
@@ -474,7 +559,7 @@ public partial class StageView : Node3D, IMapView
             HashSet<Cell> range = _scene.Struck ?? (led == null ? [] : [.. _scene.CommandCells(led)]);
             for (int y = 0; y < _layers.GetHeight(); y++)
                 for (int x = 0; x < _layers.GetWidth(); x++)
-                    _layers.SetPixel(x, y, new Color(_scene.Open is { } open && !open.Contains(new Cell(x, y)) ? 1 : 0, range.Contains(new Cell(x, y)) ? 1 : 0, _scene.Threat?.Contains(new Cell(x, y)) == true ? 1 : 0));
+                    _layers.SetPixel(x, y, new Color(_scene.Open is { } open && Within(x, y) && !open.Contains(new Cell(x, y)) ? 1 : 0, range.Contains(new Cell(x, y)) ? 1 : 0, _scene.Threat?.Contains(new Cell(x, y)) == true ? 1 : 0));
             _layerPicture.Update(_layers);
         }
         var colour = _scene.Struck != null ? MapScene.StruckColour : led == null ? Colors.Transparent : RangeColours[(int)MapScene.SideOf(led)] with { A = _scene.RangeStrength };
@@ -724,6 +809,13 @@ public partial class StageView : Node3D, IMapView
             return null;
         var p = from - dir * (from.Y / dir.Y);
         var c = new Cell(Mathf.FloorToInt(p.X), Mathf.FloorToInt(p.Z / Stretch));
+        // that holds for flat ground; the eye sees high cells further out, by up to a cell
+        const int around = 2;
+        var cells = from y in Enumerable.Range(c.Y - around, 2 * around + 1) from x in Enumerable.Range(c.X - around, 2 * around + 1) select new Cell(x, y);
+        var seen = cells.Where(_scene.Battle.Ground.Inside).Where(at => _info.HeightAt(new Vector2(at.X, at.Y)) != 0 || at == c)
+            .Select(at => (Cell: at, Box: BoxOf(at))).Where(at => at.Box.HasPoint(point)).ToList();
+        if (seen.Count > 0)
+            return seen.MinBy(at => at.Box.GetCenter().DistanceSquaredTo(point)).Cell;
         return _scene.Battle.Ground.Inside(c) ? c : null;
     }
 }

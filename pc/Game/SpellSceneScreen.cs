@@ -12,7 +12,9 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
     public SpellSceneScreen() : this(null!, null!, null!) { }
 
     const int StageHeight = 136, GroundShift = 10;
-    const double PicturesPerSecond = 60, FadeTime = 8 / PicturesPerSecond, DarkTime = 15 / PicturesPerSecond;
+    const double PicturesPerSecond = 60;
+    /// <summary>As for fights, which are the same screen.</summary>
+    const int DarkBefore = 22, DarkAfter = 9;
 
     sealed partial class Canvas : Node2D
     {
@@ -79,7 +81,7 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
         _tint.SetShaderParameter("shift", 0);
         _panel.Show(Size, battle.Save.Scenario, sides.Caster, sides.Target, spell);
         _stage.Visible = _panel.Visible = true;
-        await Pace.Seconds(this, DarkTime);
+        await Pace.Pictures(this, DarkBefore);
         await Dark(false);
 
         double time = 0;
@@ -111,6 +113,7 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
         _stage.Visible = _panel.Visible = false;
         _scenery.Hide();
         _now = null;
+        await Pace.Pictures(this, DarkAfter);
         await Dark(false);
         Visible = false;
     }
@@ -123,15 +126,7 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
         _skip = true;
     }
 
-    async Task Dark(bool on)
-    {
-        for (double t = 0; t < FadeTime && !Pace.Skipping; t += GetProcessDeltaTime())
-        {
-            _black.Color = Colors.Black with { A = (float)(on ? t / FadeTime : 1 - t / FadeTime) };
-            await Pace.Frame(this);
-        }
-        _black.Color = Colors.Black with { A = on ? 1 : 0 };
-    }
+    Task Dark(bool on) => Pace.Over(this, 8 * Pace.Picture, t => _black.Color = Colors.Black with { A = on ? t : 1 - t });
 
     // ------------------------------------------------------------ the caster
 

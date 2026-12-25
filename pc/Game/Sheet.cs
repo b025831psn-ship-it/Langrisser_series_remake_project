@@ -41,7 +41,7 @@ public partial class Sheet(float column, float row, int across, int down, Action
         // the original has one layer for all windows: under this one only the map is seen
         AddChild(new ColorRect
         {
-            Material = new ShaderMaterial { Shader = Nothing }, Position = Vector2.One * Dot, Size = Size - 2 * Dot * Vector2.One,
+            Material = new ShaderMaterial { Shader = Skin.Nothing }, Position = Vector2.One * Dot, Size = Size - 2 * Dot * Vector2.One,
             MouseFilter = MouseFilterEnum.Ignore,
         });
         if (solid)                          // without a map behind it the colour is not mixed with anything
@@ -58,12 +58,15 @@ public partial class Sheet(float column, float row, int across, int down, Action
             draw(this);
             Shift(0);
             if (Pointer is { } at)
-                _signs.DrawTextureRect(Mark, new Rect2(at * Side, new Vector2(Side, 2 * Side)), false);
+            {
+                var place = new Rect2(at * Side, new Vector2(Side, 2 * Side));
+                _signs.DrawTextureRect(Mark, place, false);
+                Traces.Picture(_signs, Mark, new Rect2(Vector2.Zero, Mark.GetSize()), place, "pointer");
+            }
         };
         AddChild(_signs);
     }
 
-    static readonly Shader Nothing = new() { Code = "shader_type canvas_item; render_mode blend_disabled; void fragment() { COLOR = vec4(0.0); }" };
     static ImageTexture? _mark;
     static ImageTexture Mark => _mark ??= Skin.Mark(pointer: true, large: true);
 
@@ -89,12 +92,15 @@ public partial class Sheet(float column, float row, int across, int down, Action
         var at = new Vector2(x, y) * Side + new Vector2(0, size * .84f + 2 + lower);
         if (right)
             at.X -= Skin.Font.GetStringSize(text, fontSize: size).X;
-        _signs.DrawString(Skin.Font, at + new Vector2(2, 2), text, fontSize: size, modulate: pale ? Colors.Transparent : Colors.Black);
-        _signs.DrawString(Skin.Font, at, text, fontSize: size, modulate: pale ? Pale : colour ?? Colors.White);
+        Skin.Write(_signs, at, text, size, pale ? Pale : colour, shadow: !pale);
     }
 
     /// <summary>What is written from here on stands so many columns further to the right.</summary>
-    public void Shift(float columns) => _signs.DrawSetTransform(new Vector2(columns * Side, 0));
+    public void Shift(float columns)
+    {
+        _signs.DrawSetTransform(new Vector2(columns * Side, 0));
+        Traces.Shift(columns * Side);
+    }
 
     /// <summary>So far a line stands from the frame; Korean words are shorter than the original's and need not cling to it.</summary>
     public const float Margin = 1.8f;
@@ -117,8 +123,8 @@ public partial class Sheet(float column, float row, int across, int down, Action
     /// <summary>In the original's own large letters.</summary>
     public void Capitals(string text, float x, float y) => LargeLetters.Draw(_signs, text, new Vector2(x, y) * Side + new Vector2(0, Side - Large / 2), Large / 2);
 
-    public void Sign(int tile, float x, float y, Letters.Ink ink = Letters.Ink.Green) =>
-        Letters.Draw(_signs, tile, new Vector2(x, y) * Side, Side, ink);
+    public void Sign(int tile, float x, float y, Letters.Ink ink = Letters.Ink.Green, bool pale = false) =>
+        Letters.Draw(_signs, tile, new Vector2(x, y) * Side, Side, ink, pale ? Pale.A : 1);
 
     public void Signs(float x, float y, Letters.Ink ink, params int[] tiles)
     {
@@ -127,21 +133,22 @@ public partial class Sheet(float column, float row, int across, int down, Action
     }
 
     /// <summary>The last figure stands on `end`.</summary>
-    public void Number(int n, int end, float y, bool zeros = false)
+    public void Number(int n, int end, float y, bool zeros = false, bool pale = false)
     {
         string s = zeros ? $"{n:D2}" : $"{n}";
         for (int i = 0; i < s.Length; i++)
-            Sign(Letters.Digits + s[i] - '0', end - s.Length + 1 + i, y);
+            Sign(Letters.Digits + s[i] - '0', end - s.Length + 1 + i, y, pale: pale);
     }
 
     const int LetterP = 9, SmallP = 0x28, TallDigits = 0x80, LowerHalves = 0x10;
 
     /// <summary>An amount as it is kept, a tenth of what is shown; the P stands on `end`.</summary>
-    public void Price(int amount, int end, float y, bool hire = false)
+    public void Price(int amount, int end, float y, bool hire = false, bool pale = false)
     {
-        Number(amount, end - 2, y);
-        Sign(Letters.Digits, end - 1, y);
-        Sign(hire ? SmallP : LetterP, end, y, Letters.Ink.Yellow);
+        if (amount > 0)
+            Number(amount, end - 2, y, pale: pale);
+        Sign(Letters.Digits, end - 1, y, pale: pale);
+        Sign(hire ? SmallP : LetterP, end, y, Letters.Ink.Yellow, pale);
     }
 
     /// <summary>Two tiles high; the last figure stands on `end`.</summary>
@@ -167,19 +174,26 @@ public partial class Sheet(float column, float row, int across, int down, Action
     }
 
     /// <summary>24 x 24 dots.</summary>
-    public void Figure(Texture2D picture, float x, float y) =>
-        _signs.DrawTextureRect(picture, new Rect2(new Vector2(x, y) * Side, new Vector2(3, 3) * Side), false);
+    public void Figure(Texture2D picture, float x, float y) => Picture(picture, new Rect2(new Vector2(x, y) * Side, new Vector2(3, 3) * Side), "figure");
+
+    void Picture(Texture2D picture, Rect2 place, string what)
+    {
+        _signs.DrawTextureRect(picture, place, false);
+        Traces.Picture(_signs, picture, new Rect2(Vector2.Zero, picture.GetSize()), place, what);
+    }
 
     static readonly Dictionary<int, Texture2D> Things = [];
 
-    /// <summary>The original draws one picture for each pair of story treasures, except for the first (0x0603F61C).</summary>
+    /// <summary>0x0603F61C, 0x0601DD94: the two Holy Rods, items 13 and 14, share a picture, so all later ones are one lower.</summary>
+    public static string PictureOf(int item) => $"icons/{(item < 14 ? item - 1 : item - 2):D2}.png";
+
     public void Thing(int item, float x, float y)
     {
         if (item is < 1 or > Trade.LastItem)
             return;
         if (!Things.TryGetValue(item, out var picture))
-            Things[item] = picture = Assets.Texture($"icons/{(item < 14 ? item - 1 : item == 18 ? 16 : item - 2):D2}.png");
-        _signs.DrawTextureRect(picture, new Rect2(new Vector2(x, y) * Side, new Vector2(2, 2) * Side), false);
+            Things[item] = picture = Assets.Texture(PictureOf(item));
+        Picture(picture, new Rect2(new Vector2(x, y) * Side, new Vector2(2, 2) * Side), "thing");
     }
 
     static Texture2D? _cells;
@@ -313,14 +327,28 @@ public partial class Sheet(float column, float row, int across, int down, Action
         _done = waiting;
     }
 
-    /// <summary>The small arrows of a list with several pages.</summary>
+    static readonly ImageTexture[] PageArrows = [Skin.PageArrow(back: true), Skin.PageArrow(back: false)];
+    double _time;
+
+    /// <summary>0x06038A50: the small arrows of a list with several pages come and go every 17 pictures.</summary>
     public void Arrows(int x)
     {
-        if (_lines is not { Pages: > 1 } lines)
+        if (_lines is not { Pages: > 1 } lines || !ArrowsShine)
             return;
+        void Arrow(int which, float at, float y) => Picture(PageArrows[which], new Rect2(new Vector2(at, y) * Side, new Vector2(Side / 2f, Side)), "arrow");
         if (Page > 0)
-            Write("▲", x, lines.Row, Small);
+            Arrow(0, x + .4f, lines.Row);
         if (Page < lines.Pages - 1)
-            Write("▼", x, down - 2, Small);
+            Arrow(1, x + .1f, down - 2);
+    }
+
+    bool ArrowsShine => (int)(_time * 60 / 17) % 2 == 0;
+
+    public override void _Process(double delta)
+    {
+        bool shone = ArrowsShine;
+        _time += delta;
+        if (shone != ArrowsShine && _lines is { Pages: > 1 })
+            Fresh();
     }
 }

@@ -161,7 +161,7 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
         {
             var about = m.IsCommander ? new CommanderWindow(Battle, m.Unit, stage.Texts) : null;
             if (about != null)
-                stage.Windows.AddChild(about);
+                stage.Windows.Layer.AddChild(about);
             try
             {
                 if (own && OrdersOf(m) is { Count: > 0 } orders)
@@ -220,7 +220,7 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
                 return null;
             if (orders[line] != Order.Orders)
                 return orders[line];
-            int order = await OrderWindows.Ask(stage.Windows, ["전투", "돌격", "방어", "수동"], 9, 10, 7, m.Unit.Order);
+            int order = await OrderWindows.Ask(stage.Windows, ["전투", "돌격", "방어", "수동"], 9, 10, 7, m.Unit.Order, CommanderWindow.FaceEnds);
             if (order >= 0)
                 m.Unit.Order = order;
         }
@@ -244,6 +244,7 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
     async Task Move(Member m)
     {
         var from = Of(m);
+        flow.BeginMove();
         while (true)
         {
             var range = Movement.Range(Battle, m);

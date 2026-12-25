@@ -9,7 +9,7 @@ public sealed class Ending(Control screen, Theatre theatre, Texts texts)
     /// <summary>The next scenario, or null: back to the title.</summary>
     public async Task<SavedGame?> Show(ScenarioEvents events)
     {
-        const double before = 0x78 / 60.0, fade = 4 * 8 / 60.0;
+        const double before = 130 * Pace.Picture, fade = 4 * 8 * Pace.Picture;
         bool won = events.Outcome.Kind == EndKind.Cleared;
         Finished?.Invoke(won);
         Sounds.EndMusic();
@@ -18,12 +18,7 @@ public sealed class Ending(Control screen, Theatre theatre, Texts texts)
         var dark = new ColorRect { Color = Colors.Black with { A = 0 } };
         dark.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         screen.AddChild(dark);
-        for (double t = 0; t < fade; t += screen.GetProcessDeltaTime())
-        {
-            dark.Color = Colors.Black with { A = (float)(t / fade) };
-            await Pace.Frame(screen);
-        }
-        dark.Color = Colors.Black;
+        await Pace.Over(screen, fade, t => dark.Color = Colors.Black with { A = t });
         theatre.Hud.Visible = false;
         try
         {

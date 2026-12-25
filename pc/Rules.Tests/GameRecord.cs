@@ -346,6 +346,7 @@ sealed class GameRecord
                 Show(_flow.Stay(m));
                 break;
             case "attack":
+                _flow.BeginMove();
                 Go(m, new Cell(N(1), N(2)));
                 Show(_flow.Attack(m, _battle.Units[N(3)][N(4)]));
                 break;

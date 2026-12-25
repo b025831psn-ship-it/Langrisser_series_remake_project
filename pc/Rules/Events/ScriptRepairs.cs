@@ -15,7 +15,19 @@ static class ScriptRepairs
         _ => script,
     };
 
-    const byte End = 0xFF, IfOnMap = 0x05, IfFlagOff = 0x06, IfStoryOn = 0x0A, StoryFlag = 0x0B, Music = 0x0C, Jump = 0x16, Call = 0x17,
+    /// <summary>
+    /// <see cref="Fixes.WrongFaces"/>: three lines show the portrait of somebody else. 11: Liana with Jessica's, 20: Leon with
+    /// Bernhardt's (scenarios 24 and 36 have the same line with the right one), 21: Sonia with Elwin's.
+    /// </summary>
+    public static EventScript RightFaces(int scenario, EventScript script) => scenario switch
+    {
+        11 => Replace(script, 0xAC6, [Say, 2, 9, 0x19, 1, 0x81], [Say, 2, 9, 5, 1, 0x81]),
+        20 => Replace(script, 0x501, [Say, 0xD5, 0x16, 0x29, 1, 0x50], [Say, 0xD5, 0x16, 0x30, 1, 0x50]),
+        21 => Replace(script, 0x2C9, [Say, 0xD4, 1, 1, 1, 0x68], [Say, 0xD4, 1, 0xF4, 1, 0x68]),
+        _ => script,
+    };
+
+    const byte Say = 0x02, End = 0xFF, IfOnMap = 0x05, IfFlagOff = 0x06, IfStoryOn = 0x0A, StoryFlag = 0x0B, Music = 0x0C, Jump = 0x16, Call = 0x17,
         IfNotOnMap = 0x04;
 
     static byte Low(int address) => (byte)address;
