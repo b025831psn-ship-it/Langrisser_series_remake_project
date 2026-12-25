@@ -41,11 +41,25 @@ public static class TreeShape
         for (int y = 0; y < Steps; y++)
             for (int x = 0; x < Steps; x++)
             {
+                if (Clear(image, x, y))
+                    continue;
                 int i = y * (Steps + 1) + x, below = i + Steps + 1;
                 foreach (int k in new[] { i, i + 1, below, i + 1, below + 1, below })
                     st.AddIndex(k);
             }
         st.GenerateNormals();
         return st.Commit();
+    }
+
+    /// <summary>Whether nothing of the picture is seen in this part of the shape, nor close enough to be mixed in from far away.</summary>
+    static bool Clear(Image image, int x, int y)
+    {
+        const int near = 4;
+        int width = image.GetWidth(), height = image.GetHeight();
+        for (int v = Math.Max(y * height / Steps - near, 0); v <= Math.Min((y + 1) * height / Steps + near, height - 1); v++)
+            for (int u = Math.Max(x * width / Steps - near, 0); u <= Math.Min((x + 1) * width / Steps + near, width - 1); u++)
+                if (image.GetPixel(u, v).A > 0)
+                    return false;
+        return true;
     }
 }
