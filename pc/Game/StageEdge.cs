@@ -20,7 +20,16 @@ public partial class StageView
 
     /// <summary>Above the ships of maps 18, 20 and 28 and below the last lies nothing but the sea, not one more ship.</summary>
     static bool SeaAbove(StageInfo stage) => stage.Map is 18 or 20 or 28;
-    static bool SeaBelow(StageInfo stage) => stage.Map == 28;
+    static bool SeaBelow(StageInfo stage) => stage.Map is 20 or 28;
+
+    /// <summary>From which column to which only ships lie in the water. A ship is there once: beyond the edge there is open sea instead of its twin.</summary>
+    static (float From, float To) Ships(StageInfo stage) => stage.Map switch
+    {
+        16 => (23.9f, stage.Width),
+        18 => (0, 14.2f),
+        20 or 28 => (0, stage.Width),
+        _ => (-1, -1),
+    };
 
     const float SeenBeyond = 7;
     readonly Dictionary<string, ShaderMaterial> _beyond = [];
@@ -34,6 +43,7 @@ public partial class StageView
         m.SetShaderParameter("inside", new Vector4(stage.Inner[0], stage.Inner[1], stage.Inner[2], stage.Inner[3]));
         m.SetShaderParameter("sea_above", SeaAbove(stage));
         m.SetShaderParameter("sea_below", SeaBelow(stage));
+        m.SetShaderParameter("ships", new Vector2(Ships(stage).From, Ships(stage).To));
         m.SetShaderParameter("gorge", IsValley(stage));
         m.SetShaderParameter("indoor", !HasLandBeyond(stage));
     }
@@ -114,6 +124,7 @@ public partial class StageView
             }
         const float under = .02f;                           // what leans over the edge from inside lies in front
         const float standing = .35f, deep = -1;             // a valley's walls are land, not things that stand on it
+        var ships = Ships(_info);
         foreach (var (x, z) in Sides())
         {
             var (places, slants, pictures, kept) = (new List<Vector3>(), new List<Vector3>(), new List<Vector2>(), new List<int>());
@@ -141,6 +152,8 @@ public partial class StageView
             for (int t = 0; t < corners.Length; t += 3)
             {
                 var (a, b, c) = (corners[t], corners[t + 1], corners[t + 2]);
+                if ((p[3 * a] + p[3 * b] + p[3 * c]) / 3 is var column && column > ships.From && column < ships.To)
+                    continue;
                 if (body != null && !Seen(PlaceOf(a)) && !Seen(PlaceOf(b)) && !Seen(PlaceOf(c)))
                     continue;
                 bool turned = x != null != (z != null && !Whole(a));

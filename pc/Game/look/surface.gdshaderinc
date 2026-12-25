@@ -27,8 +27,9 @@ vec3 rippled(vec3 at, float t) {
 bool valley(vec3 c) { c = pow(c, vec3(1.0 / 2.2)); return c.g < .36 && c.g > c.b + .03 && c.r < .29 && c.g > c.r - .015; }
 bool fire(vec3 c) { c = pow(c, vec3(1.0 / 2.2)); return c.r > .6 && c.b < .35 && c.r > c.g + .2; }
 varying float height;
+uniform float cave = 0.0;                    // 1: rock walls of caves, calmer light. 2: their floor, lighter
 varying vec3 wp;
-float h1(vec2 i) { return fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5); }
+float h1(vec2 i) { uvec2 q = uvec2(ivec2(floor(i + .5))) * uvec2(1597334673u, 3812015801u); return float((q.x ^ q.y) * 1597334673u >> 8u) / 16777216.0; }
 float n1(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
 uniform bool paths_end = false;             // beyond the edge a mirrored road would turn back or run beside itself: it scatters into grass
@@ -64,6 +65,11 @@ void fragment() {
 	vec3 a = mix(c.rgb, other.rgb, other.a) * tint.rgb;
 	if (bridge_map && other.a < .5 && pond(c.rgb)) a = rippled(wp, TIME);
 	a = mix(a, vec3(dot(a, vec3(0.3, 0.59, 0.11))), calm);
+	if (cave > 0.0) {
+		float l = dot(a, vec3(0.3, 0.59, 0.11));
+		if (cave < 1.5) a = mix(a, vec3(l), .4) / (1.0 + 6.0 * l) * 1.8;
+		else a = mix(mix(a, vec3(l), .35) / (1.0 + 9.0 * l) * 2.1, a, smoothstep(.12, .3, l));       // painted fire stays as it is
+	}
 	if (clouds > 0.0) {
 		float k = n1(wp.xz * vec2(.16, .13) + TIME * .05) * .65 + n1(wp.xz * .37 - TIME * .03) * .35;
 		a *= mix(1.0, .70, clouds * smoothstep(.46, .66, k));

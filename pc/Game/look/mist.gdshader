@@ -8,7 +8,7 @@ uniform vec3 color : source_color = vec3(.78, .84, .9);
 uniform float strength = .5;
 uniform float drift = 1.0;
 varying vec3 wp;
-float h(vec2 i) { return fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5); }
+float h(vec2 i) { uvec2 q = uvec2(ivec2(floor(i + .5))) * uvec2(1597334673u, 3812015801u); return float((q.x ^ q.y) * 1597334673u >> 8u) / 16777216.0; }
 float n(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }

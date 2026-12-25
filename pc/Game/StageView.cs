@@ -292,11 +292,20 @@ public partial class StageView : Node3D, IMapView
             ["edge"] = Surface("ground", new Color(.26f, .29f, .34f)),       // the dim land around the map
             ["cut"] = Surface("cut"),
             ["mountain"] = Surface("cut"),
+            ["side"] = Surface("cut", new Color(.42f, .42f, .46f) * _info.Gain),
             ["crag"] = Surface("cut"),              // rock that also reaches below the ground
             ["rock"] = Surface("tree"),
             ["around"] = Surface("cut", new Color(.26f, .29f, .34f)),        // cliffs of the dim land
         };
         materials["mountain"].SetShaderParameter("low_cut", .06f);
+        if (Cave)
+        {
+            materials["mountain"].SetShaderParameter("cave", 1f);
+            materials["mountain"].SetShaderParameter("bump", 1.6f);
+            materials["side"].SetShaderParameter("cave", 1f);
+            materials["side"].SetShaderParameter("bump", 0f);
+            materials["ground"].SetShaderParameter("cave", 2f);
+        }
         _walls = materials["cut"];
         materials["cut"].SetShaderParameter("falls", _info.Map == Bridge ? 1f : 0f);
         var pictureSizes = new[] { "cut", "rock", "around" }.ToDictionary(n => n, n => materials[n].GetShaderParameter("picture").As<Texture2D>().GetSize());
@@ -331,6 +340,12 @@ public partial class StageView : Node3D, IMapView
             var quads = corners.Length / 6 * 4 == p.Length / 3;     // cliffs and boulders are curved shapes whose parts share their corners
             if (quads && part.Name is ("cut" or "rock" or "around"))
                 KeepInside(u, pictureSizes[part.Name]);
+            if (Cave && quads && part.Name == "cut" && json.RootElement.TryGetProperty("mountain", out var rock))
+            {
+                (var sides, corners) = RockSides(p, u, corners, [.. rock.GetProperty("u").EnumerateArray().Select(x => x.GetSingle())], pictureSizes["cut"] / 48);
+                AddShape(new Shape(p, n, u, sides), materials["side"], shadow: true);
+                MeasureRoofs(p, sides);
+            }
             if (replaced && Valley && part.Name == "cut")
                 corners = WithoutSideFloors(p, corners);
             if (replaced)
@@ -512,6 +527,23 @@ public partial class StageView : Node3D, IMapView
 
     Texture2D Picture(string name, bool height = false) =>
         _pictures.TryGetValue(name, out var p) ? p : _pictures[name] = Assets.Texture($"{Folder}/{name}.webp", true, height ? Image.Format.R8 : null);
+
+    /// <summary>In caves the rock is calmer, its sides lie in shade and the floor is a little lighter. Started with --cave 0: as before, for comparing.</summary>
+    static readonly bool CaveLook = !(OS.GetCmdlineUserArgs() is var a && Array.IndexOf(a, "--cave") is >= 0 and var i && a[i + 1] == "0");
+    bool Cave => CaveLook && _info.Map is (19 or 34 or 37);
+
+    /// <summary>
+    /// Walls of rock that face left or right are seen at a slant, which presses their stones into upright lines: they get a
+    /// look of their own, in shade. Returned are the corners of all other walls. Rock is what the curved walls are painted with.
+    /// </summary>
+    static (int[] Sides, int[] Others) RockSides(float[] p, float[] u, int[] corners, float[] rock, Vector2 cells)
+    {
+        var stones = rock.Chunk(2).Select(c => ((int)(c[0] * cells.X), (int)(c[1] * cells.Y))).ToHashSet();
+        bool IsSide(int[] quad) => quad.Max(k => p[3 * k]) - quad.Min(k => p[3 * k]) < .05f
+            && stones.Contains(((int)(quad.Average(k => u[2 * k]) * cells.X), (int)(quad.Average(k => u[2 * k + 1]) * cells.Y)));
+        var quads = corners.Chunk(6).ToLookup(q => IsSide([.. q.Distinct()]));
+        return ([.. quads[true].SelectMany(q => q)], [.. quads[false].SelectMany(q => q)]);
+    }
 
     /// <summary>A picture of the stage and how high its paint stands, which the light then catches.</summary>
     ShaderMaterial Surface(string picture, Color? tint = null)

@@ -9,7 +9,7 @@ uniform int pane_count = 0;
 uniform vec4 lamps[16];                        // x, y (height), z in the world, strength
 uniform vec3 lamp_color : source_color = vec3(1.0, 0.6, 0.25);
 uniform int lamp_count = 0;
-float mood_h(vec2 i) { return fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5); }
+float mood_h(vec2 i) { uvec2 q = uvec2(ivec2(floor(i + .5))) * uvec2(1597334673u, 3812015801u); return float((q.x ^ q.y) * 1597334673u >> 8u) / 16777216.0; }
 float mood_n(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(mood_h(i), mood_h(i + vec2(1, 0)), f.x), mix(mood_h(i + vec2(0, 1)), mood_h(i + vec2(1, 1)), f.x), f.y); }
 // Gusts run over the land from left to right; 0 to 1.
