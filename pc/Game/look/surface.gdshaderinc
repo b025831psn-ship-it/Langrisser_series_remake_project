@@ -9,6 +9,7 @@ uniform float calm = 0.0;
 uniform float clouds = 0.0;
 uniform float sway = 0.0;
 uniform float low_cut = -9.0;
+uniform vec3 sea = vec3(-1.0);               // flat water painted beside ships and quays: the real water shows there
 uniform float falls = 0.0;                  // 1: where the broken bridge of scenario 8 shows the valley, nothing stands any more; 2: nor in the fire
 bool valley(vec3 c) { c = pow(c, vec3(1.0 / 2.2)); return c.g < .36 && c.g > c.b + .03 && c.r < .29 && c.g > c.r - .015; }
 bool fire(vec3 c) { c = pow(c, vec3(1.0 / 2.2)); return c.r > .6 && c.b < .35 && c.r > c.g + .2; }
@@ -32,7 +33,7 @@ void fragment() {
 		if (max(w.x, w.y) < 1.0) uv = (line + clamp((p - line) / w, -0.5, 0.5)) / size;
 	}
 	vec4 c = textureGrad(picture, uv, dx, dy);
-	if (c.a < 0.5) discard;
+	if (c.a < 0.5 || sea.b > 0.0 && distance(pow(c.rgb, vec3(1.0 / 2.2)), sea) < .07) discard;
 	vec4 other = patch_at(wp);
 	if (falls > 1.5 && height > .08 && wp.z > 0.0)              // the uppermost row never burns: treetops above it go with their trees
 		other = patch_at(wp + vec3(0.0, 0.0, max(1.5 - (wp.z - wp.y), 0.0)));

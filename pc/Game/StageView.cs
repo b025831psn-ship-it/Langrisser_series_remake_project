@@ -417,6 +417,8 @@ public partial class StageView : Node3D, IMapView
         m.SetShaderParameter("crisp", 1f);
         m.SetShaderParameter("calm", .1f);
         m.SetShaderParameter("clouds", _info.Indoor ? 0f : 1f);
+        if (picture is "cut" or "ground" && _info.Water is { } water && water.Color[2] > 40)
+            m.SetShaderParameter("sea", new Vector3(water.Color[0], water.Color[1], water.Color[2]) / 255);
         m.SetShaderParameter("tint", tint ?? new Color(1.22f, 1.2f, 1.2f) * _info.Gain);
         return WithLayers(m);
     }

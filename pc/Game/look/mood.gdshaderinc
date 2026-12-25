@@ -38,12 +38,14 @@ vec3 lit_panes(vec3 c, vec3 world) {
 }
 // Water takes no light: the lamps' reflections hang below them as broken streaks.
 vec3 mooded_water(vec3 c, vec3 at, float ripple, float t) {
-	c = c * water_light + water_glow * smoothstep(.45, .75, ripple);
+	vec2 dot_ = floor(at.xz * vec2(24.0, 17.0)) / vec2(24.0, 17.0);         // the sky lies on the water in long thin ripples
+	float sky = mood_n(vec2(dot_.x * 1.1 + t * .3, dot_.y * 6.5 - t * .4)) * .65 + mood_n(vec2(dot_.x * 2.7 - t * .4, dot_.y * 13.0 + t * .3)) * .35;
+	c = c * water_light + water_glow * (.12 + 1.15 * smoothstep(.45, .85, sky));
 	for (int i = 0; i < lamp_count; i++) {
 		vec4 l = lamps[i];
 		vec2 d = vec2(at.x - l.x, at.z - (l.z + l.y));
 		d.x += (mood_n(vec2(at.z * 3.0, t * 1.3 + float(i))) - .5) * .8;
-		float streak = exp(-d.x * d.x * 3.0) * smoothstep(-3.0, -.5, d.y) * exp(-max(d.y, 0.0) * .55) * step(.42, ripple);
+		float streak = exp(-d.x * d.x * 3.0) * smoothstep(-3.0, -.5, d.y) * exp(-max(d.y, 0.0) * .55) * smoothstep(.40, .56, sky);
 		float near = 1.0 / (1.0 + dot(d, d) * .8);
 		c += lamp_color * l.w * (streak * .55 + near * .05);
 	}

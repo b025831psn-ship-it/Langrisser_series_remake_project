@@ -47,7 +47,7 @@ public sealed record Weather
     static readonly Weather Dusk = new()
     {
         Sun = new("ffa956"), SunStrength = 2.1f, SunFrom = new(-16, 9.5f, 6), Shade = new("9490d0"), ShadeStrength = .7f, Sky = new("d08a62"),
-        Figures = new(1.05f, .97f, .9f), WaterLight = new(.95f, .72f, .78f), WaterGlow = new(.17f, .07f, .02f), Marks = .15f,
+        Figures = new(1.05f, .97f, .9f), WaterLight = new(.95f, .72f, .78f), WaterGlow = new(.17f, .075f, .03f), Marks = .15f,
         Breeze = .6f, Leaves = 36, Birds = Black, Lit = true,
     };
     /// <summary>The ash-grey sky over the castle of the demons.</summary>

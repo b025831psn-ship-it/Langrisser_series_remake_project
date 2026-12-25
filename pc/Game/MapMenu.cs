@@ -197,10 +197,10 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
     async Task ChangeAids()
     {
         const int value = 21;
-        const float step = 2.1f;
+        const float step = 1.85f;
         string[] names = ["전투 결과 예측", "적 공격 범위 (T)", "탐색 마법", "전투 돌입 연출", "전투 배경 효과", "맵 날씨와 바람", "마법 빛 효과", "화면 끝에서 맵 이동", "진행 속도"];
         static string Switched(bool on) => on ? "켬" : "끔";
-        var box = Open(6, 3, 28, 20, s =>
+        var box = Open(6, 3, 28, 19, s =>
         {
             var now = Settings.Now;
             string[] values = [Switched(now.Foresees), Switched(now.ShowsThreat), Switched(now.Searches), Switched(now.Dives), Switched(now.FightScenery), Switched(now.MapMood), Switched(now.SpellLights), Switched(now.EdgesMove), $"{now.Speed}배"];
