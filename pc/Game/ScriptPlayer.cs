@@ -88,9 +88,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "look": game.View.Focus(new Vector2(n[0], n[1]), n.Length > 2); break;     // a third number: as far down as for somebody who talks
                 case "zoom": game.View.Zoom((int)n[0]); break;
                 case "mood":            // time of day, weather and wind of the map
-                    MapMood.On = n[0] != 0;
-                    if (game.Theatre != null)
-                        game.View.MapChanged();
+                    Settings.Change(Settings.Now with { MapMood = n[0] != 0 });
                     break;
                 case "glide":           // the view moves to a cell: x, y, seconds
                     var begin = game.View.Center;

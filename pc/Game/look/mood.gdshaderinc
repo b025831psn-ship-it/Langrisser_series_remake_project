@@ -4,7 +4,7 @@ uniform float breeze = 0.0;                    // 0: still grass, trees as befor
 uniform vec3 water_light = vec3(1.0);
 uniform vec3 water_glow = vec3(0.0);           // the sky's colour on the ripples
 uniform float marks_glow = 0.0;                // how much of pale cells and ranges shines by itself
-uniform vec4 panes[24];                        // windows as they are drawn: x, y and half their size, in cells
+uniform vec2 panes[32];                        // middles of windows as they are drawn, in cells
 uniform int pane_count = 0;
 uniform vec4 lamps[16];                        // x, y (height), z in the world, strength
 uniform vec3 lamp_color : source_color = vec3(1.0, 0.6, 0.25);
@@ -31,7 +31,7 @@ vec3 lit_panes(vec3 c, vec3 world) {
 	vec3 p = world / vec3(1.0, 1.41421, 1.41421);
 	vec2 at = vec2(p.x, p.z - p.y);
 	for (int i = 0; i < pane_count; i++) {
-		vec2 d = abs(at - panes[i].xy) / panes[i].zw;
+		vec2 d = abs(at - panes[i]) / vec2(.13, .21);
 		if (max(d.x, d.y) < 1.0) return lamp_color * (1.0 - smoothstep(.02, .06, dot(c, vec3(.3, .59, .11)))) * 1.5;
 	}
 	return vec3(0.0);

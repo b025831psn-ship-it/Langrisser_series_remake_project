@@ -119,17 +119,19 @@ public partial class StageView : Node3D, IMapView
 
     MapMood? _mood;
 
+    /// <summary>The settings were changed, or another map is there.</summary>
+    public static void MoodChanged() => _shown?.SetMood();
+
     /// <summary>Time of day, weather, wind and lamps of this scenario; with none everything is as without them.</summary>
     void SetMood()
     {
+        const int bridge = 10;                  // under the sky, but without shadows of clouds
         _mood?.QueueFree();
-        _mood = null;
-        SetLight();
-        if (MapMood.Of(_scene.Battle.Save.Scenario) is not { } mood)
-            return;
-        _mood = new MapMood(mood, _info, Folder, _layerPicture, () => _center);
-        _mood.Shine(_sun, _air, _surfaces);
-        AddChild(_mood);
+        var weather = Settings.Now.MapMood ? Weather.Of(_scene.Battle.Save.Scenario, _info.Indoor && _info.Map != bridge) : null;
+        _mood = weather == null ? null : new MapMood(weather, _info, Folder, _layerPicture, () => _center, () => _scene.Visible.Select(_scene.PlaceOf));
+        MapMood.Shine(weather, _mood, _sun, _air, _surfaces);
+        if (_mood != null)
+            AddChild(_mood);
     }
 
     float _dim;
@@ -268,13 +270,6 @@ public partial class StageView : Node3D, IMapView
             SsaoRadius = .8f, SsaoIntensity = 3.2f, SsaoPower = 1.4f, SsaoLightAffect = .35f,
         };
         AddChild(new WorldEnvironment { Environment = _air });
-    }
-
-    void SetLight()
-    {
-        (_sun.LightColor, _sun.LightEnergy, _sun.ShadowOpacity) = (new Color("ffe2b0"), 1.55f, 1);
-        _sun.LookAtFromPosition(SunOffset, Vector3.Zero);
-        (_air.AmbientLightColor, _air.AmbientLightEnergy) = (new Color("93a9e0"), .56f);
     }
 
     void AddStage()
@@ -587,7 +582,7 @@ public partial class StageView : Node3D, IMapView
             _layerPicture.Update(_layers);
         }
         var colour = _scene.Struck != null ? MapScene.StruckColour : led == null ? Colors.Transparent : RangeColours[(int)MapScene.SideOf(led)] with { A = _scene.RangeStrength };
-        _mood?.Follow(colour, MapScene.ThreatColour, _dim);
+        _mood?.Follow(colour, MapScene.ThreatColour, _dim, _scene.Open != null);
         foreach (var m in _surfaces)
         {
             m.SetShaderParameter("range_color", colour);
@@ -656,7 +651,7 @@ public partial class StageView : Node3D, IMapView
         var middle = (a + d) / 2;
         var hiding = _trees.Values.Where(tree => Hides(tree, middle)).ToList();
         _hidden.AddRange(hiding);
-        _air.BackgroundColor = _info.Indoor ? _night : _day;        // what lies beyond the edge of the map comes into view
+        _air.BackgroundColor = _info.Indoor ? _night : _mood?.Sky ?? _day;        // what lies beyond the edge of the map comes into view
         _camera.Near = .05f;
         return t =>
         {
