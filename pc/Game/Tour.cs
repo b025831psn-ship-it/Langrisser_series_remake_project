@@ -276,7 +276,7 @@ public partial class Tour : Node
                     ? battle.Units.FirstOrDefault(u => director.Texts.Name(u.Id) == OS.GetCmdlineUserArgs()[at + 1])?.Id ?? 0 : 0,
             };
             _pilot.Strengthen();
-            await Shot("map");
+            await Shot($"map {StageInfo.FolderOf(battle.Save.Map)}");
             _game.SwitchView();
             await Pace.Frame(this);
             await Shot("map in the Saturn's view");

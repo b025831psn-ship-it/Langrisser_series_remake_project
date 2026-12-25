@@ -22,7 +22,7 @@ public partial class TalkWindow : Control
     const int PointFromWindow = 0x6F - 32, UsualPoint = 63, FaceDot = 2 * FaceScale;
     static readonly Dictionary<string, int[]> Points = File.Exists(Assets.File("portraits/points.json")) ? Json<Dictionary<string, int[]>>("portraits/points.json") : [];
     /// <summary>From here on nobody is hidden by a portrait.</summary>
-    public static float BesideFace(float screen) => LeftOf(screen) + 390;
+    public static float BesideFace(float screen) => LeftOf(screen) + 430;
     static float LeftOf(float screen) => MathF.Round((screen - OrderWindows.Across * Tile) / 2) + Column * Tile;
     /// <summary>0x0603CCB0: a letter every five pictures of the screen; every four while a voice speaks (0x0602BCCC).</summary>
     const double SilentLetters = 60 / 5.0, SpokenLetters = 60 / 4.0;
