@@ -147,7 +147,7 @@ public partial class SpellLights(Func<Vector2, Vector2> pointOf, Func<float> dot
         {
             Spells.Meteor => _onStage ? .25f : .56f,
             Spells.Thunder => _onStage ? .2f : picture.White > 200 || _struck.Count > 0 ? .62f : _gloomGoal,
-            _ when Heal(_spell) => .3f,
+            _ when Heal(_spell) => _onStage ? .12f : .34f,
             _ => 0,
         };
         foreach (var h in picture.Hints)
@@ -260,7 +260,7 @@ public partial class SpellLights(Func<Vector2, Vector2> pointOf, Func<float> dot
 
     void Heals(Vector2 cell)
     {
-        _lamps.Add(new() { Cell = cell, Height = .9f, Colour = HealLight, Strength = 1.5f, Reach = 2.6f, Life = 75 });
+        _lamps.Add(new() { Cell = cell, Height = .9f, Colour = HealLight, Strength = .85f, Reach = 2.8f, Life = 75 });
         _grains.Add(new() { Shape = Shape.Beam, Cell = cell, At = new(0, Ground + 2), Life = 62, Colours = Life_ });
         Ring(cell, 17, 34, Life_);
         for (int i = 0; i < 22; i++)
@@ -393,7 +393,7 @@ public partial class SpellLights(Func<Vector2, Vector2> pointOf, Func<float> dot
             float side = Mathf.Abs(x + .5f) / wide;
             if (side >= 1)
                 continue;
-            float stripe = .75f + .25f * Mathf.Sin(x * 1.9f + g.Age * .07f), a = .52f * strength * (1 - side * side) * stripe;
+            float stripe = .75f + .25f * Mathf.Sin(x * 1.9f + g.Age * .07f), a = .27f * strength * (1 - side * side) * stripe;
             const int steps = 8;
             for (int k = 0; k < steps; k++)
                 on.DrawRect(new Rect2(foot + new Vector2(x, -(k + 1) * high / (float)steps) * size, size, high / (float)steps * size),
