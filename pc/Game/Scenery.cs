@@ -121,8 +121,8 @@ public partial class Scenery : Control
     static ColorRect NewHalf() => new() { Material = new ShaderMaterial { Shader = Look }, MouseFilter = MouseFilterEnum.Ignore };
     static ColorRect NewShaft() => new() { Material = new ShaderMaterial { Shader = ShaftLook }, MouseFilter = MouseFilterEnum.Ignore };
 
-    /// <summary>A sample for the user (2026-12-25): fights in the time of day and the weather of the map.</summary>
-    public static bool FollowsMap { get; set; }
+    /// <summary>Fights in the time of day and the weather of the map (the user's choice, 2026-12-25); goes with Settings.MapMood.</summary>
+    public static bool FollowsMap { get; set; } = true;
     /// <summary>What the figures' colours are multiplied with.</summary>
     public Color Figures => Visible && _moods.Select(m => m.Sky?.Figures).FirstOrDefault(f => f != null) is { } f ? f : Colors.White;
 
