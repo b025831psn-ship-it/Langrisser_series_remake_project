@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Godot;
 
 namespace Langrisser.Game;
@@ -11,8 +10,7 @@ public partial class LivingFace : TextureRect
 
     sealed record Piece(string File, int X, int Y);
     sealed record Movement(Piece?[]? Eyes);
-    static readonly Dictionary<string, Movement> Movements = JsonSerializer.Deserialize<Dictionary<string, Movement>>(
-        File.ReadAllText(Assets.File("portraits/movement/pieces.json")), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+    static readonly OfGame<Dictionary<string, Movement>> Movements = new(() => Assets.Json<Dictionary<string, Movement>>("portraits/movement/pieces.json"));
 
     string? _picture;
     double _time;
@@ -58,7 +56,7 @@ public partial class LivingFace : TextureRect
 
     void Paint()
     {
-        var eyes = Movements.GetValueOrDefault(_picture!)?.Eyes;
+        var eyes = Movements.Value.GetValueOrDefault(_picture!)?.Eyes;
         var piece = eyes?.ElementAtOrDefault(_stage switch { 2 or 4 => 0, 3 => 1, _ => -1 });
         Texture = Assets.Dots($"portraits/{_picture}.png", Enlarge,
             piece == null ? [] : [($"portraits/movement/{piece.File}", new Vector2I(piece.X, piece.Y))]);

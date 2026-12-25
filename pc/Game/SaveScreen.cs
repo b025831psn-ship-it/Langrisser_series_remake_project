@@ -177,7 +177,7 @@ public partial class SaveScreen(SaveData save, Texts texts, GameTables tables) :
                 break;
             var (box, label) = Notice(20, Texts.System(saving));
             await Pictures(2);
-            label.Text = Saves.Write(Saves.FirstBetween + answer, SavedGame.Of(save, DateTime.Now)) ? Texts.System(saved) : "저장하지 못했습니다.";
+            label.Text = Saves.Write(Saves.FirstBetween + answer, SavedGame.Of(save, DateTime.Now, tables.Edition)) ? Texts.System(saved) : "저장하지 못했습니다.";
             var reader = new Reader { AlsoCancel = true };
             AddChild(reader);
             await reader.Done;

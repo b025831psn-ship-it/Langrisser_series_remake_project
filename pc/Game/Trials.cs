@@ -12,7 +12,7 @@ public partial class Trials(Main game, string folder) : Node
 {
     public Trials() : this(null!, "") { }
 
-    readonly GameTables _tables = GameTables.Load(Assets.Original);
+    readonly GameTables _tables = Assets.Tables();
     Theatre Stage => game.Theatre!;
     Battle Battle => Stage.Scene.Battle;
     int _shots;

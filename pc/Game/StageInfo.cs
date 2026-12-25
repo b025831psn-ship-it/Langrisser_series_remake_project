@@ -14,10 +14,14 @@ public sealed record StageInfo(int Map, int Width, int Height, float[] Inner, St
     /// </summary>
     static readonly int[] OfMap =
         [1, 3, 4, 5, 6, 8, 9, 10, 13, 14, 15, 27, 7, 12, 2, 21, 16, 20, 18, 19, 17, 37, 29, 22, 23, 24, 33, 25, 35, 28, 26, 32, 30, 31, 34, 36, 11, 38, 1, 39];
-    public static string FolderOf(int map) => $"stages/map{OfMap[Math.Clamp(map, 1, OfMap.Length) - 1]:D2}";
+    /// <summary>Those of Langrisser I have the numbers of the game.</summary>
+    public static string FolderOf(int map) => $"stages/map{(Assets.IsFirst ? map : OfMap[Math.Clamp(map, 1, OfMap.Length) - 1]):D2}";
+    /// <summary>Added to the number of a stage of Langrisser I: what is known of single stages by their number means those of II.</summary>
+    public const int First = 100;
 
     public static StageInfo Load(string folder) =>
-        JsonSerializer.Deserialize<StageInfo>(File.ReadAllBytes(Assets.File($"{folder}/info.json")), Names)!;
+        JsonSerializer.Deserialize<StageInfo>(File.ReadAllBytes(Assets.File($"{folder}/info.json")), Names)! is var info && Assets.IsFirst
+            ? info with { Map = First + info.Map } : info;
 
     float At(int x, int y) => CellHeight[Math.Clamp(y, 0, Height - 1)][Math.Clamp(x, 0, Width - 1)];
 

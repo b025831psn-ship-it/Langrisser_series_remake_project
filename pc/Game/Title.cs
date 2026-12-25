@@ -9,7 +9,7 @@ public sealed class Title(Control screen, Texts texts)
     /// <summary>
     /// 0x06010AAC: who chooses nothing for 599 pictures sees the opening, the next time the seven fights, then the
     /// opening again, and after each the title. That goes on until one is broken off or something is chosen; after that
-    /// the title waits.
+    /// the title waits. Langrisser I has no fights there (0x06010AE0).
     /// </summary>
     const double Patience = 599 * Pace.Picture;
     static bool _seen, _fightsNext;
@@ -44,7 +44,7 @@ public sealed class Title(Control screen, Texts texts)
             {
                 windows.QueueFree();                // the menu goes, its answer never comes
                 await Movies.Fade(back, toBlack: true);
-                _seen = _fightsNext ? await Demo.Play(back, tables) : await Movies.Play(back, Movies.Opening, anyButton: true);
+                _seen = _fightsNext && !tables.IsFirst ? await Demo.Play(back, tables) : await Movies.Play(back, Movies.Opening, anyButton: true);
                 _fightsNext = !_fightsNext;
                 back.QueueFree();
                 return await Show(tables, fromBlack: true);

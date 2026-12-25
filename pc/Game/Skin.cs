@@ -196,22 +196,22 @@ public static class Skin
         return ImageTexture.CreateFromImage(image);
     }
 
-    static readonly Dictionary<string, string> SmallFaces =
-        System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Assets.File("portraits/small/small_faces.json")))!;
+    static readonly OfGame<Dictionary<string, string>> SmallFaces = new(() => Assets.Json<Dictionary<string, string>>("portraits/small/small_faces.json"));
 
     /// <summary>
     /// The small face that belongs to a portrait, in a silver frame; for the few without one the face out of the portrait.
     /// As in the original the frame is 64 dots wide and the whole face, 48 dots, lies inside its lines of 8 dots. Best is a
-    /// place of a multiple of 128: then every dot of the face, which is twice as fine, is equally large.
+    /// place of a multiple of 128: then every dot of the face, which is twice as fine, is equally large. On a screen whose size
+    /// is no multiple of ours the dots would be two and three points wide in turn; enlarged first and smoothed they are even.
     /// </summary>
     public static void AddPortrait(Control to, string? name, Rect2 place)
     {
-        const int part = 96, below = 64, across = 64, line = 8;       // from the lower edge: hair and helmets reach up differently
+        const int part = 96, below = 64, across = 64, line = 8, enlarged = 3;       // from the lower edge: hair and helmets reach up differently
         if (name == null)
             return;
         Texture2D picture;
-        if (SmallFaces.TryGetValue(name, out var small))
-            picture = Assets.Texture($"portraits/small/{small}");
+        if (SmallFaces.Value.TryGetValue(name, out var small))
+            picture = Assets.Dots($"portraits/small/{small}", enlarged);
         else
         {
             var whole = Assets.Texture($"portraits/{name}.png");
@@ -220,9 +220,10 @@ public static class Skin
         var edge = place.Size / across * line;
         to.AddChild(new TextureRect
         {
-            Texture = picture, TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,          // before the size: it would grow to the picture's
+            Texture = picture, TextureFilter = small != null ? CanvasItem.TextureFilterEnum.Linear : CanvasItem.TextureFilterEnum.Nearest,
             Position = place.Position + edge, Size = place.Size - 2 * edge,
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = Control.MouseFilterEnum.Ignore,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
         });
         to.AddChild(new TextureRect
         {

@@ -246,7 +246,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                          && Walks(a) && Walks(b)
                      select (a, b, Bad: stage.DiveBlocked(new(a.X, a.Y), new(b.X, b.Y)))).ToList();
         const int pairs = 0x060744C9;                         // the common background of two neighbouring cells
-        var backgrounds = found.Where(f => f.Bad <= 4 && f.a.Y == f.b.Y).GroupBy(f => battle.Tables.U8(pairs + 29 * ground.TerrainAt(f.a) + ground.TerrainAt(f.b)) % 50).OrderByDescending(g => g.Count())
+        var backgrounds = found.Where(f => f.Bad <= 4 && f.a.Y == f.b.Y).GroupBy(f => battle.Tables.U8(battle.Tables.At(pairs) + 29 * ground.TerrainAt(f.a) + ground.TerrainAt(f.b)) % 50).OrderByDescending(g => g.Count())
             .Select(g => $"{g.Key} x{g.Count()} at {string.Join(" ", g.Where((_, i) => i % (g.Count() / 4 + 1) == 0).Select(f => $"{f.a.X},{f.a.Y}"))}");
         GD.Print($"backgrounds: {string.Join("; ", backgrounds)}");
         var worst = found.OrderByDescending(f => f.Bad).Take(3).Select(f => $"{f.a.X},{f.a.Y}-{f.b.X},{f.b.Y}: {f.Bad}");
@@ -276,7 +276,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
             await pictures.Arrive(c, t.Unit);
         }
         var show = spell == Spells.Teleport ? Sent()
-            : pictures.Play(spell, c, at, spell == SpellShow.Summon ? [t] : [.. Spells.Reached(battle, spell, c, at)]);
+            : pictures.Play(SpellShow.Of(battle, spell), c, at, spell == SpellShow.Summon ? [t] : [.. Spells.Reached(battle, spell, c, at)]);
         for (int i = 0; film && !show.IsCompleted; i++)
             await Shot($"spell{spell:D2}_{i:D3}.png");
         await show;
@@ -298,7 +298,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         GD.Print($"cast {spell} from {Engine.GetProcessFrames()}");
         if (spell == Spells.Teleport)
             await director.Depart(m, flow.Battle.Units[sent]);
-        await director.Play(spell >= Spells.Count ? flow.Summon(m.Unit, spell - Spells.Count).Take(1)
+        await director.Play(spell >= flow.Battle.Edition.SpellCount ? flow.Summon(m.Unit, spell - flow.Battle.Edition.SpellCount).Take(1)
             : spell == Spells.Teleport ? flow.Send(m, flow.Battle.Units[sent], at).Take(1)
             : Enumerable.Repeat<Show>(Spells.Cast(flow.Battle, spell, m, at, byPlayer: true), 1).Concat(Aftermath.ClearFallen(flow.Battle)));
         director.QueueFree();
@@ -317,7 +317,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
     /// <summary>The seven fights that the title shows to who waits.</summary>
     async void ShowDemo()
     {
-        await Demo.Play(game.Screen, GameTables.Load(Assets.Original));
+        await Demo.Play(game.Screen, Assets.Tables());
     }
 
     async void PlayCommands(string bytes)
@@ -365,7 +365,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
     /// <summary>Over whatever is there, the title too: the way through a battle would take long.</summary>
     async void ShowLastPages(int ending, int skipped)
     {
-        var tables = GameTables.Load(Assets.Original);
+        var tables = Assets.Tables();
         await LastPages.Show(game.Screen, tables, ScenarioStart.NewGame(tables), ending, skipped);
         GD.Print("last pages over");
     }
@@ -402,7 +402,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
 
     async void ShowFinale(int ending, int[] flags)
     {
-        var save = ScenarioStart.NewGame(GameTables.Load(Assets.Original));
+        var save = ScenarioStart.NewGame(Assets.Tables());
         foreach (int flag in flags)
         {
             var story = save.Story;

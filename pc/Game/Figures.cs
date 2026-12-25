@@ -7,28 +7,34 @@ namespace Langrisser.Game;
 /// <summary>16 colours of the original, by their address in its program.</summary>
 public readonly record struct Colours(int Address)
 {
+    /// <summary>The first 16 of them all; an address counts from here in both games.</summary>
+    const int First = 0x060706DC;
     public static Colours OfUnits(int bank) => new(0x060706FC + 32 * (bank - 7));
     /// <summary>Weapons and explosions, 0 to 2.</summary>
     public static Colours OfFight(int n) => new(0x0607079C + 32 * n);
+    /// <summary>One of them as the program holds it, 15 bits.</summary>
+    public int In(GameTables tables, int n) => tables.U16(tables.At(First) + Address - First + 2 * n);
 }
 
 /// <summary>Which picture a figure has, and its dots: entries of IMG.DAT with 24x24 and other pieces.</summary>
 public sealed class Figures(GameTables tables)
 {
-    const int HeroPictures = 0x060719D8, ClassPictures = 0x06071A30, FirstEntry = 30, WarmBank = 8, GreenBank = 7;
+    const int HeroPictures = 0x060719D8, ClassPictures = 0x06071A30, WarmBank = 8, GreenBank = 7;
+    /// <summary>The entry of IMG.DAT with the first class.</summary>
+    int FirstEntry => tables.IsFirst ? 32 : 30;
     /// <summary>Weapons and explosions of the fights.</summary>
-    public const int Weapons = 229;
-    static readonly int[] WarmHeroes = [3, 10, 13, 14, 15, 16, 20];
+    public int Weapons => tables.IsFirst ? 202 : 229;
+    readonly int[] _warmHeroes = tables.IsFirst ? [5, 8] : [3, 10, 13, 14, 15, 16, 20];
 
     /// <summary>
     /// The user's choice (2026-12-23): the 48x48 dots of the Korean PC release, which redraw the same pictures with the same
     /// 16 colours. False brings the Saturn's 24x24 dots back.
     /// </summary>
-    public static bool Fine { get; set; } = Assets.Exists("units/pieces.json");
+    public static bool Fine { get; set; } = true;
     /// <summary>Where the PC release's sheets have the six frames, and other pieces by "entry:tile:width:height".</summary>
     static readonly Vector2I[] FineFrames = [new(0, 0), new(64, 0), new(0, 64), new(64, 64), new(128, 64), new(192, 64)];
-    static readonly Dictionary<string, int[]> FinePieces = Assets.Exists("units/pieces.json")
-        ? JsonSerializer.Deserialize<Dictionary<string, int[]>>(File.ReadAllText(Assets.File("units/pieces.json")))! : [];
+    static readonly OfGame<Dictionary<string, int[]>> FinePieces = new(() =>
+        Assets.Exists("units/pieces.json") ? Assets.Json<Dictionary<string, int[]>>("units/pieces.json") : []);
     const int FrameTiles = 9, Side = 24;
 
     readonly Dictionary<int, byte[]> _files = [], _sheets = [];
@@ -39,11 +45,11 @@ public sealed class Figures(GameTables tables)
     public (int Entry, Colours Colours) Of(int unitId, int cls, bool commander)
     {
         int hero = !commander ? 0 : unitId > 200 ? unitId - 200 : unitId;
-        if (hero is > 0 and <= 21)
-            for (int p = (int)tables.U32(HeroPictures + 4 * hero); tables.U16(p) != 0xFFFF; p += 4)
+        if (hero > 0 && hero <= (tables.IsFirst ? 10 : 21))          // II has pictures for two more than its table of heroes
+            for (int p = tables.Pointer(tables.At(HeroPictures) + 4 * hero); tables.U16(p) != 0xFFFF; p += 4)
                 if (tables.U16(p) == cls)
-                    return (FirstEntry + tables.U16(p + 2), Colours.OfUnits(WarmHeroes.Contains(hero) ? WarmBank : GreenBank));
-        int v = tables.U16(ClassPictures + 2 * cls);
+                    return (FirstEntry + tables.U16(p + 2), Colours.OfUnits(_warmHeroes.Contains(hero) ? WarmBank : GreenBank));
+        int v = tables.U16(tables.At(ClassPictures) + 2 * cls);
         return (FirstEntry + (v & 0xFF), Colours.OfUnits(v >> 8));
     }
 
@@ -63,7 +69,7 @@ public sealed class Figures(GameTables tables)
         var result = new Color[16];
         for (int i = 1; i < 16; i++)
         {
-            int v = own ? data[2 + 2 * i] << 8 | data[3 + 2 * i] : tables.U16(colours.Address + 2 * i);
+            int v = own ? data[2 + 2 * i] << 8 | data[3 + 2 * i] : colours.In(tables, i);
             result[i] = Color.Color8((byte)((v & 31) << 3), (byte)((v >> 5 & 31) << 3), (byte)((v >> 10 & 31) << 3));
         }
         return result;
@@ -88,7 +94,7 @@ public sealed class Figures(GameTables tables)
         Vector2I at;
         if (tile % FrameTiles == 0 && tile / FrameTiles < FineFrames.Length && (width, height) == (Side, Side))
             at = FineFrames[tile / FrameTiles];
-        else if (FinePieces.TryGetValue($"{entry}:{tile}:{width}:{height}", out var place))
+        else if (FinePieces.Value.TryGetValue($"{entry}:{tile}:{width}:{height}", out var place))
             at = new(place[0], place[1]);
         else
             return null;

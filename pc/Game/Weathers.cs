@@ -110,8 +110,10 @@ public sealed record Weather
         (Demons, [20, 21, 22, 24, 36, 47, 55, 68, 74, 78, 89]),
     }.SelectMany(g => g.Item2.Select(n => (n, g.Item1))).ToDictionary(x => x.n, x => x.Item2);
 
+    static readonly Dictionary<int, Weather> OfFirst = Enumerable.Range(1, 20).ToDictionary(n => n, _ => Fair);
+
     /// <param name="indoor">A story may go from the open into a cave.</param>
-    public static Weather? Of(int scenario, bool indoor) => Of_.GetValueOrDefault(scenario) is { } w && w.Inside == indoor ? w : null;
+    public static Weather? Of(int scenario, bool indoor) => (Assets.IsFirst ? OfFirst : Of_).GetValueOrDefault(scenario) is { } w && w.Inside == indoor ? w : null;
 }
 
 /// <summary>What can be lit on a stage. Places are given as they are drawn, in cells.</summary>

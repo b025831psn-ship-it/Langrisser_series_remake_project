@@ -26,16 +26,16 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             _party.ForEach(u => ScenarioStart.TakeAway(Battle, u));
         if (Windows.Automatic != null)
         {
-            foreach (var u in _party)
+            foreach (var (u, cell) in _party.Select(u => (u, file.StartCells[file.Party.ToList().IndexOf(u.Id)])).Where(p => _cells.Contains(p.Item2)))
             {
                 if (Trade.Hirable(Battle, u) is [var troops, ..])           // some have nobody to hire
                     while (Trade.Hire(Battle, u, troops)) { }
-                ScenarioStart.PlaceAt(Battle, u, file.StartCells[file.Party.ToList().IndexOf(u.Id)]);
+                ScenarioStart.PlaceAt(Battle, u, cell);
                 Deploy(u);
             }
             return true;
         }
-        stage.Scene.PlacingOn = file.CellsAreFixed ? [] : file.StartCells;
+        stage.Scene.PlacingOn = file.CellsAreFixed ? [] : _cells;
         Bag.ReturnFromAbsent(Battle.Save, [.. _party.Select(u => u.Id)]);
         stage.Scene.MenuOpen = true;
         stage.View().Focus(new Vector2(file.StartCells[0].X + .5f, file.StartCells[0].Y + .5f));
@@ -59,9 +59,9 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
                 }
                 continue;
             }
-            if (work == Off && !_party.All(ScenarioStart.IsPlaced))
+            if (work == Off && Unready() is { } why)
             {
-                await Message(Texts.System(87), solid: false);
+                await Message(why, solid: false);
                 continue;
             }
             if (work == Off)
@@ -110,6 +110,27 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         stage.Scene.MenuOpen = false;
         stage.Hud.ShowTurn();
     }
+
+    /// <summary>
+    /// What still has to be done, or null. In Langrisser I (0x06039020) there may be more commanders than cells: every cell is
+    /// taken, Ledin stands on one of them, and whoever stays behind has no soldiers.
+    /// </summary>
+    string? Unready()
+    {
+        const int notAll = 87, notLedin = 90, soldiersLeft = 91;
+        if (!Battle.Tables.IsFirst)
+            return _party.All(ScenarioStart.IsPlaced) ? null : Texts.System(notAll);
+        if (file.CellsAreFixed)
+            return null;
+        if (_party.Count(ScenarioStart.IsPlaced) < Math.Min(_cells.Count, _party.Count))
+            return Texts.System(notAll);
+        if (!ScenarioStart.IsPlaced(_party[0]))
+            return Texts.System(notLedin);
+        return _party.Find(u => !ScenarioStart.IsPlaced(u) && u[1].Exists) is { } behind ? Texts.Fill(Texts.System(soldiersLeft), Texts.Name(behind.Id)) : null;
+    }
+
+    /// <summary>The file has a place for everybody; those that are none lie outside the map.</summary>
+    readonly List<Cell> _cells = [.. (file?.StartCells ?? []).Where(c => c.X != 255)];
 
     // ------------------------------------------------------------ the windows
 
@@ -370,7 +391,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         ShowFlags();
     }
 
-    void ShowFlags() => stage.Scene.Flags = file.CellsAreFixed ? [] : [.. file.StartCells.Where(c => Battle.At(c) is not { } m || stage.Scene.PoseOf(m).Hidden)];
+    void ShowFlags() => stage.Scene.Flags = file.CellsAreFixed ? [] : [.. _cells.Where(c => Battle.At(c) is not { } m || stage.Scene.PoseOf(m).Hidden)];
 
     // ------------------------------------------------------------ things and the map
 
@@ -404,11 +425,11 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             var act = await input();
             if (act is Act.Next)
             {
-                _nextCell = (_nextCell + 1) % file.StartCells.Count;
-                await director.CursorTo(file.StartCells[_nextCell]);
+                _nextCell = (_nextCell + 1) % _cells.Count;
+                await director.CursorTo(_cells[_nextCell]);
                 continue;
             }
-            if (act is Act.Pick(var c) && !file.StartCells.Contains(c))
+            if (act is Act.Pick(var c) && !_cells.Contains(c))
             {
                 await Pictures(6);
                 if (Battle.At(c) is { } m)

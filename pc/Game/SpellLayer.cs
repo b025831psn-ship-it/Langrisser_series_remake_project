@@ -190,7 +190,7 @@ public partial class SpellLayer(GameTables tables, Func<SpellPiece, (Vector2 Mid
     /// <summary>0x060151D8: the cloud of sleep, whose picture holds the numbers of its colours; 14 of them go round.</summary>
     Texture2D Mist(int turn)
     {
-        const int colours = 0x060707FC + 8 * 32, still = 2, round = 14;
+        const int bank = 0x060707FC + 8 * 32, still = 2, round = 14;
         if (Mists.TryGetValue(turn, out var known))
             return known;
         var image = Assets.Dots("magic/16n_016.png", 1).GetImage();
@@ -198,7 +198,7 @@ public partial class SpellLayer(GameTables tables, Func<SpellPiece, (Vector2 Mid
             for (int x = 0; x < image.GetWidth(); x++)
                 if (image.GetPixel(x, y) is { A: > 0 } c)
                 {
-                    int number = c.R8 / 16, v = tables.U16(colours + 2 * (number < still ? number : still + (number - still + turn) % round));
+                    int number = c.R8 / 16, v = new Colours(bank).In(tables, number < still ? number : still + (number - still + turn) % round);
                     image.SetPixel(x, y, Color.Color8((byte)((v & 31) << 3), (byte)((v >> 5 & 31) << 3), (byte)((v >> 10 & 31) << 3)));
                 }
         return Mists[turn] = ImageTexture.CreateFromImage(image);

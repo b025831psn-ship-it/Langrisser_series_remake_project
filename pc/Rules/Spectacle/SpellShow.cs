@@ -62,6 +62,10 @@ public sealed partial class SpellShow
     public const int Vanish = 27, Appear = 29;
     /// <summary>What a commander calls; the target is the cell where the monster stands.</summary>
     public const int Summon = 26;
+    /// <summary>Langrisser I's spell 26, whose number is taken here.</summary>
+    public const int Petrify = 40;
+    /// <summary>What shows this spell of the game that is played.</summary>
+    public static int Of(Battle battle, int spell) => battle.IsFirst && spell == Spells.Stone ? Petrify : spell;
     const int Slots = 80, CellSize = 24;
     const int ChangeOfBolt = 0x060486A0, ArrowPoints = 0x06075658, Sines = 0x06075548, Tangents = 0x060755A4, PiecesTable = 7;
 

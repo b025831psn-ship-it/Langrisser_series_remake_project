@@ -223,7 +223,7 @@ public partial class StageView : Node3D, IMapView
 
     void LayRoof()
     {
-        if (_scene.Battle.Save.Map != TempleMap)
+        if (Assets.IsFirst || _scene.Battle.Save.Map != TempleMap)
             return;
         _roof?.QueueFree();
         _roof = null;

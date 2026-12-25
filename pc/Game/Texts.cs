@@ -7,7 +7,9 @@ namespace Langrisser.Game;
 /// <summary>The Korean translation (data/text): one CSV per scenario and one for names, classes, items and messages.</summary>
 public sealed partial class Texts
 {
-    const int FirstClass = 226, FirstSpell = 16, FirstMonster = 90, FirstTroop = 103, FirstAbout = 37;     // places in their blocks
+    const int FirstClass = 226, FirstSpell = 16, FirstTroop = 103, FirstAbout = 37;     // places in their blocks
+    /// <summary>Langrisser I has other messages at 90 and 91.</summary>
+    int FirstMonster => _tables.IsFirst ? 43 : 90;
 
     readonly Dictionary<(string Block, int Index), string> _common, _scenario;
     readonly GameTables _tables;
@@ -17,18 +19,31 @@ public sealed partial class Texts
         _tables = tables;
         _common = Read(Assets.File("text/common.csv"), "ko");
         // the words after the opening questions lie in the questions' file, in the place of the victory conditions
-        bool after = scenario == ScenarioFile.AfterQuestions;
+        var (questions, afterThem) = (tables.Edition.Questions, tables.Edition.AfterQuestions);
+        bool after = scenario == afterThem;
         // scenes without words (104, 106, 107) have no file
-        var file = Assets.File($"text/scenario{(after ? ScenarioFile.Questions : scenario):D2}.csv");
-        _scenario = scenario <= ScenarioFile.AfterQuestions || File.Exists(file) ? Read(file, "ko") : [];
+        var file = Assets.File($"text/scenario{(after ? questions : scenario):D2}.csv");
+        _scenario = scenario <= afterThem || File.Exists(file) ? Read(file, "ko") : [];
         // and so do the words of the scenes after the last chapter, whose own block of talk is empty (ScenarioFile.Text)
-        if (after || scenario > ScenarioFile.AfterQuestions && !_scenario.Keys.Any(k => k.Block == "dialogue"))
+        if (after || scenario > afterThem && !_scenario.Keys.Any(k => k.Block == "dialogue"))
         {
             foreach (var own in _scenario.Keys.Where(k => k.Block == "dialogue").ToList())
                 _scenario.Remove(own);
             foreach (var (key, text) in _scenario.Where(l => l.Key.Block == "objectives").ToList())
                 _scenario[("dialogue", key.Index)] = text;
         }
+    }
+
+    /// <summary>What became of everybody. Langrisser I keeps it with the last lines of its scenario 18.</summary>
+    public static Texts Epilogue(GameTables tables)
+    {
+        const int second = 102, first = 18;
+        if (!tables.IsFirst)
+            return new(tables, second);
+        var texts = new Texts(tables, first);
+        foreach (var (key, text) in Read(Assets.File("text/epilogue.csv"), "ko"))
+            texts._scenario[("briefing", key.Item2)] = text;
+        return texts;
     }
 
     public string System(int n) => _common.GetValueOrDefault(("system", n), "");
@@ -42,6 +57,8 @@ public sealed partial class Texts
         string.Join("\n", Enumerable.Range(FirstAbout + 3 * (item - 1), 3).Select(n => _common.GetValueOrDefault(("items", n), "")).Where(l => l != ""));
     public string Spell(int n) => Traces.Stretched("spell", System(FirstSpell + n));
     public string Monster(int n) => Traces.Stretched("spell", System(FirstMonster + n));
+    /// <summary>By the bit of a commander's knowledge: a spell, or behind them all a monster to call.</summary>
+    public string Learned(int bit) => bit < _tables.Edition.SpellCount ? Spell(bit) : Monster(bit - _tables.Edition.SpellCount);
     public string Troop(int type) => Traces.Stretched("troop", System(FirstTroop + type));
     public string Title(int scenario) => Traces.Stretched("title", _common.GetValueOrDefault(("scenario_titles", scenario - 1), ""));
     /// <summary>Name of a unit by its number, 0 for the narrator.</summary>
@@ -72,7 +89,7 @@ public sealed partial class Texts
                 case "[br]": return "\n";
                 case "[wait]" or "[page]": return m.Value;
                 case "[name]" or "[num]":
-                    last = i < values.Length ? values[i++] : "엘윈";
+                    last = i < values.Length ? values[i++] : Assets.IsFirst ? "레딘" : "엘윈";
                     return last;
                 default:
                     var (closed, open) = m.Value.Trim('[', ']').Split('/') is [var a, var b] ? (a, b) : (m.Value, m.Value);

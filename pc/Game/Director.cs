@@ -205,7 +205,7 @@ public partial class Director(Theatre stage) : Node
                     await Pace.Pictures(this, BeforeSpell);
                 }
                 _spells.Scenes = FightScenes;
-                await _spells.Play(c.Spell, c.Caster[0], c.Target, c.Hit);
+                await _spells.Play(SpellShow.Of(Battle, c.Spell), c.Caster[0], c.Target, c.Hit);
                 break;
 
             // the screen
@@ -751,7 +751,7 @@ public partial class Director(Theatre stage) : Node
         await Pace.Pictures(this, c.Caster.Unit.Side == 1 ? players : BeforeSpell);
         _spells.Scenes = FightScenes;
         Sounds.Call(c.Spell, c.Caster);
-        await _spells.Play(c.Spell, c.Caster, c.At, [.. c.Hits.Select(h => h.Target)], SidesBefore(c));
+        await _spells.Play(SpellShow.Of(Battle, c.Spell), c.Caster, c.At, [.. c.Hits.Select(h => h.Target)], SidesBefore(c));
         stage.EachView(v => v.TilesChanged(c.Broken));         // 0x0601A328, when the effect is over
         Sounds.Silence();
         Scene.HpBefore.Clear();
@@ -859,8 +859,7 @@ public partial class Director(Theatre stage) : Node
         for (int i = 0; i < gains.Length; i++)
             if (gains[i] != 0)
                 lines.Add($"{Texts.System(values + i)} {(gains[i] <= 2 ? Texts.System(one + gains[i] - 1) : Texts.System(one + 2))}");
-        lines.AddRange(l.Spells.Select(s => s < Spells.Count ? Texts.Spell(s) : Texts.Monster(s - Spells.Count))
-            .Select(s => Texts.Fill("[name]" + Texts.System(learned), s)));
+        lines.AddRange(l.Spells.Select(Texts.Learned).Select(s => Texts.Fill("[name]" + Texts.System(learned), s)));
         return Message(string.Join("\n", lines), l.Unit);
     }
 

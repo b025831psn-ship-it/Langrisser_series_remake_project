@@ -48,7 +48,7 @@ public sealed class Ending(Control screen, Theatre theatre, Texts texts)
         over.AddChild(places);
         await places.Run();
         places.QueueFree();
-        return SavedGame.Of(save, DateTime.Now);
+        return SavedGame.Of(save, DateTime.Now, battle.Tables.Edition);
     }
 
     /// <summary>For checks.</summary>

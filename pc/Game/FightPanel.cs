@@ -146,7 +146,7 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
             float middle = Middle(hp);
             StatusBar.DrawGauge(this, _cells!, side.Who.Unit, Needed(side), new Vector2(middle - (Needed(side) + 2) * Sign / 2f, GaugeTop), Sign, _exp[i]);
             for (int k = 0; k < HpSide * HpSide; k++)
-                Put(tables.U8(HpDigits + HpSide * HpSide * Math.Clamp(_hp[i], 0, 10) + k), middle + (k % HpSide - HpSide / 2f) * SmallSign, HpTop + k / HpSide * SmallSign);
+                Put(tables.U8(tables.At(HpDigits) + HpSide * HpSide * Math.Clamp(_hp[i], 0, 10) + k), middle + (k % HpSide - HpSide / 2f) * SmallSign, HpTop + k / HpSide * SmallSign);
             foreach (var (text, row) in new[] { (side.At, 0), (side.Df, 1), (side.Cover, 2) })
                 for (int k = 0; k < text.Length; k++)
                     if (text[k] != ' ')

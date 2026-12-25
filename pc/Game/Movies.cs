@@ -4,11 +4,13 @@ namespace Langrisser.Game;
 
 /// <summary>
 /// The movies, by the original's numbers: 0 the opening, 1 before scenario 1, 2 to 16 and 26 in the story (0x060125BC).
+/// Langrisser I has 17 and 18 for these two, and 19 and 20 in the story.
 /// They lie in data/movies, made by tools/pcmovies.py; one that is not there is silently left out.
 /// </summary>
 public partial class Movies : CanvasLayer
 {
-    public const int Opening = 0, NewGame = 1;
+    public static int Opening => Assets.IsFirst ? 17 : 0;
+    public static int NewGame => Assets.IsFirst ? 18 : 1;
 
     /// <summary>Above everything else, also above the black of the story's fades.</summary>
     const int Top = 20;

@@ -23,7 +23,7 @@ public partial class TalkWindow : Control
     /// of hair is above the screen (the user's wish, 2026-12-25; they stood lower for a day, and Elwin had no neck).
     /// </summary>
     const int PointFromWindow = 0x6F - 32, UsualPoint = 63, FaceDot = 2 * FaceScale;
-    static readonly Dictionary<string, int[]> Points = File.Exists(Assets.File("portraits/points.json")) ? Json<Dictionary<string, int[]>>("portraits/points.json") : [];
+    static readonly OfGame<Dictionary<string, int[]>> Points = new(() => Assets.Exists("portraits/points.json") ? Assets.Json<Dictionary<string, int[]>>("portraits/points.json") : []);
     /// <summary>From here on nobody is hidden by a portrait.</summary>
     public static float BesideFace(float screen) => LeftOf(screen) + 430;
     static float LeftOf(float screen) => MathF.Round((screen - OrderWindows.Across * Tile) / 2) + Column * Tile;
@@ -32,14 +32,11 @@ public partial class TalkWindow : Control
     /// <summary>Eyes and mouth go on every third picture.</summary>
     const double FaceTime = 3 * Pace.Picture;
 
-    static readonly Dictionary<string, string?[]> Faces = Json<Dictionary<string, string?[]>>("portraits/scenarios.json");
-    static readonly Dictionary<string, Movement> Movements = Json<Dictionary<string, Movement>>("portraits/movement/pieces.json");
+    static readonly OfGame<Dictionary<string, string?[]>> Faces = new(() => Assets.Json<Dictionary<string, string?[]>>("portraits/scenarios.json"));
+    static readonly OfGame<Dictionary<string, Movement>> Movements = new(() => Assets.Json<Dictionary<string, Movement>>("portraits/movement/pieces.json"));
 
     sealed record Piece(string File, int X, int Y);
     sealed record Movement(Piece?[]? Eyes, Piece?[]? Mouth);
-
-    static T Json<T>(string file) =>
-        JsonSerializer.Deserialize<T>(File.ReadAllText(Assets.File(file)), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
 
     readonly TextureRect _face = new()
     {
@@ -132,7 +129,7 @@ public partial class TalkWindow : Control
     }
 
     internal static string? PictureOf(int scenario, int face) =>
-        face > 0 && Faces.TryGetValue(scenario.ToString(), out var list) && face <= list.Length ? list[face - 1] : null;
+        face > 0 && Faces.Value.TryGetValue(scenario.ToString(), out var list) && face <= list.Length ? list[face - 1] : null;
 
     string _whole = "";
 
@@ -250,7 +247,7 @@ public partial class TalkWindow : Control
         {
             _face.Texture = Assets.Dots($"portraits/{_picture}.png", FaceScale);
             var size = _face.Texture.GetSize();
-            int point = Points.TryGetValue(_picture, out var p) ? p[0] : UsualPoint;
+            int point = Points.Value.TryGetValue(_picture, out var p) ? p[0] : UsualPoint;
             float top = screen.Y - Covered + Rim - size.Y;
             _face.Size = size;
             _face.Position = new Vector2(left + (PointFromWindow - point) * FaceDot, top);
@@ -315,7 +312,7 @@ public partial class TalkWindow : Control
 
     void ShowFace()
     {
-        if (_picture == null || !Movements.TryGetValue(_picture, out var m))
+        if (_picture == null || !Movements.Value.TryGetValue(_picture, out var m))
             return;
         // what is laid over the resting face: nothing, half, fully moved, half, nothing
         static int Over(int stage) => stage switch { 2 or 4 => 0, 3 => 1, _ => -1 };

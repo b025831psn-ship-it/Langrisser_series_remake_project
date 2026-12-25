@@ -112,7 +112,7 @@ public partial class StatusBar(MapScene scene, Texts texts) : Control
     {
         for (int i = 0; i < Scenario.Length; i++)
             Sign(Scenario[i], 0xE + i, 1, Letters.Ink.Orange);
-        int chapter = scene.Battle.Tables.Chapter(scene.Battle.Save.Scenario), hidden = chapter - GameTables.LastChapter;
+        int chapter = scene.Battle.Tables.Chapter(scene.Battle.Save.Scenario), hidden = chapter - scene.Battle.Edition.LastChapter;
         Number(hidden > 0 ? hidden : chapter, 0x17, 1);
         if (hidden > 0)
             Sign(LetterX, 0x17, 1, Letters.Ink.Green);

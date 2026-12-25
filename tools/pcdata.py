@@ -287,17 +287,23 @@ def first(files, out, source):
     folders = {1: f"{source}/portraits-lang1/dots", 2: f"{source}/portraits-lang2/dots"}
     with open(f"{folders[1]}/all_101.json") as f:
         table = json.load(f)
-    small = {}
+    small, moves, places = {}, {}, {}
+    for n, folder in folders.items():
+        with open(f"{folder}/movement/pieces.json") as f:
+            places[n] = json.load(f)
     for name, x in table.items():
         folder, twin = folders[x["game"]], x["portrait"][:-4]
         shutil.copyfile(f"{folder}/png/{twin}.png", f"{out}/portraits/{name}.png")
         for path in glob.glob(f"{folder}/movement/{glob.escape(twin)}_*.png"):
             shutil.copyfile(path, f"{out}/portraits/movement/{name}{os.path.basename(path)[len(twin):]}")
+        if twin in places[x["game"]]:
+            moves[name] = {part: [p and p | {"file": name + p["file"][len(twin):]} for p in pieces or []]
+                           for part, pieces in places[x["game"]][twin].items()}
         if x["small_face"]:
-            small[name] = x["small_face"]
+            small[name] = f"{name}.png"
             shutil.copyfile(f"{folder}/small_faces/{x['small_face']}", f"{out}/portraits/small/{name}.png")
     names, points = portrait_names(files, f"{out}/portraits", 1)
-    for name, content in (("scenarios", names), ("points", points)):
+    for name, content in (("scenarios", names), ("points", points), ("movement/pieces", moves), ("small/small_faces", small)):
         with open(f"{out}/portraits/{name}.json", "w") as f:
             json.dump(content, f)
 

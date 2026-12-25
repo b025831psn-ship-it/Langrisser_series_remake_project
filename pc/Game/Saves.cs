@@ -12,14 +12,15 @@ public static class Saves
 {
     public const int Automatic = 0, InBattle = 1, FirstBetween = 2, Between = 3, Count = FirstBetween + Between;
 
-    static string Folder { get; } = Path.Combine(OS.GetUserDataDir(), "saves");
+    /// <summary>Each game has its own places, as on the Saturn.</summary>
+    static string Folder => Path.Combine(OS.GetUserDataDir(), Assets.IsFirst ? "saves1" : "saves");
     static string FileOf(int place) => Path.Combine(Folder, $"{place}.sav");
 
     public static SavedGame? Read(int place)
     {
         try
         {
-            return File.Exists(FileOf(place)) ? SavedGame.Read(File.ReadAllBytes(FileOf(place))) : null;
+            return File.Exists(FileOf(place)) ? SavedGame.Read(File.ReadAllBytes(FileOf(place))) is { } g && g.Game == Assets.Edition.Number ? g : null : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

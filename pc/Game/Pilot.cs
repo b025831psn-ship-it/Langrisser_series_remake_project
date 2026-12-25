@@ -25,20 +25,20 @@ public sealed class Pilot(TurnFlow flow, Random random, bool explores)
     public static void LivedThrough(SaveData save, Random random, int seed)
     {
         const int classRows = 0x0607527C, noClass = 0xFF, lastItem = 35, storyFlags = 80, things = 6;
-        var t = GameTables.Load(Assets.Original);
-        int chapter = Math.Clamp(t.Chapter(save.Scenario), 1, 21);
+        var t = Assets.Tables();
+        int chapter = Math.Clamp(t.Chapter(save.Scenario), 1, t.Edition.LastChapter);
         save.Money = 200 * chapter;
         var story = save.Story;
         for (int f = 0; f < storyFlags; f++)
             story[f] = random.Next(100) < seed % 3 * 35;
         for (int i = 0; i < Math.Min(chapter, things); i++)
             save.Bag[i] = (random.Next(1, lastItem + 1), Bag.Nobody);
-        for (int id = 1; id <= SaveData.HeroCount; id++)
+        for (int id = 1; id <= t.Edition.HeroCount; id++)
         {
             var h = save.Hero(id);
             for (int step = chapter / 5; step > 0; step--)
             {
-                int row = (int)t.U32(classRows + 4 * id);
+                int row = t.Pointer(t.At(classRows) + 4 * id);
                 while (t.U8(row) != noClass && t.U8(row) != (h.Class & 0xFF))
                     row += 3;
                 if (t.U8(row) == noClass)

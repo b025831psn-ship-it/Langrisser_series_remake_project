@@ -17,16 +17,19 @@ public sealed class Edition
         {
             [0x060709B3] = 0x0607094B,      // the map of a scenario
             [0x060486A0] = 0x06046938,      // changes of a bolt of lightning
+            [0x060706DC] = 0x06070688,      // colours, 16 each
             [0x06070A20] = 0x06070960,      // what the status bar shows for the ground
             [0x06070ED8] = 0x06070980,      // spells
             [0x06070F44] = 0x060709F0,      // monsters
             [0x06070F90] = 0x06070A3C,      // what heroes add to their class
             [0x06070FDC] = 0x06070A68,      // effects of things
             [0x0607120C] = 0x06070C98,      // movement
+            [0x060719D8] = 0x060711C8,      // pictures only heroes have
             [0x06071A30] = 0x060711F4,      // pictures of the classes
             [0x06071C30] = 0x060713F4,      // the heroes of a new game
             [0x06071DCC] = 0x060714DC,      // riders on serpents and dragons
             [0x06071DD4] = 0x060714E4,
+            [0x06071FEC] = 0x060716F8,      // ways over the world map
             [0x06072F76] = 0x06072622,      // names
             [0x06073033] = 0x060726F7,      // chapters
             [0x06073097] = 0x0607270B,      // money for a victory, see Fixes.ClearMoney

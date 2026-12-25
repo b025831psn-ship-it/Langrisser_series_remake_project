@@ -58,7 +58,7 @@ public partial class Questions(GameTables tables) : Control
         {
             await Movies.Fade(this, toBlack: false, speed: 4);
             save = ScenarioStart.NewGame(tables);
-            var battle = await Play(ScenarioFile.Questions, save);
+            var battle = await Play(tables.Edition.Questions, save);
             var hero = battle.Units[0];
             _talk.Close();
             if (await Likes(battle, hero))
@@ -67,17 +67,17 @@ public partial class Questions(GameTables tables) : Control
             foreach (var curtain in GetChildren().OfType<ColorRect>().Skip(1))
                 curtain.QueueFree();
         }
-        await Play(ScenarioFile.AfterQuestions, save);
+        await Play(tables.Edition.AfterQuestions, save);
         _talk.Close();
         await Movies.Fade(this, toBlack: true);
         await Movies.Play(this, Movies.NewGame);
         (save.Scenario, save.Map) = (1, 1);
-        return SavedGame.Of(save, DateTime.Now);
+        return SavedGame.Of(save, DateTime.Now, tables.Edition);
     }
 
     async Task<Battle> Play(int scenario, SaveData save)
     {
-        var file = ScenarioFile.Load(Assets.Original, scenario);
+        var file = Assets.Scenario(scenario);
         var texts = new Texts(tables, scenario);
         var battle = ScenarioStart.Create(tables, save, file, new Rng(0));
         foreach (var show in ScenarioStart.Begin(new ScenarioEvents(battle, file)))
@@ -117,7 +117,7 @@ public partial class Questions(GameTables tables) : Control
     /// <summary>The hero as the answers made him, and whether the player begins with him (the end of 0x06010FEC).</summary>
     async Task<bool> Likes(Battle battle, Unit hero)
     {
-        var texts = new Texts(tables, ScenarioFile.Questions);
+        var texts = new Texts(tables, tables.Edition.Questions);
         _talk.Shows(texts.System(0x65), WindowColour.Player);
         var about = new CommanderWindow(battle, hero, texts) { At = new Vector2(14, 1) * OrderWindows.Tile, Faces = 1 };
         _windows.Layer.AddChild(about);

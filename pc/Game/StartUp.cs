@@ -1,4 +1,5 @@
 using Godot;
+using Langrisser.Rules;
 
 namespace Langrisser.Game;
 
@@ -9,8 +10,8 @@ namespace Langrisser.Game;
 public partial class StartUp : ColorRect
 {
     const string Folder = "start";
-    /// <summary>The movies by the original's numbers: the opening of Langrisser I and the logo.</summary>
-    const int OpeningOfFirst = 17, Logo = 30;
+    /// <summary>The movies by the original's numbers: the openings of both games and the logo.</summary>
+    const int OpeningOfFirst = 17, OpeningOfSecond = 0, Logo = 30;
     /// <summary>Who does nothing for 600 pictures sees an opening. The sign is there for 32 pictures and away for 32.</summary>
     const double Patience = 600 * Pace.Picture, Blink = 32 * Pace.Picture;
     /// <summary>The original's screen in dots; everything is placed by them.</summary>
@@ -60,6 +61,7 @@ public partial class StartUp : ColorRect
         it._board.Visible = true;
         await it.Title();
         await it.Choose();
+        Assets.Choose(it._choice == 0 ? Edition.First : Edition.Second);
         await Movies.Fade(it, toBlack: true);
         it.QueueFree();
         return true;
@@ -91,7 +93,7 @@ public partial class StartUp : ColorRect
             await Movies.Fade(this, toBlack: true);
             var dark = GetChild(-1);
             _press.Visible = false;
-            bool broken = await (first ? Movies.Play(this, OpeningOfFirst, anyButton: true, folder: Folder) : Movies.Play(this, Movies.Opening, anyButton: true));
+            bool broken = await (first ? Movies.Play(this, OpeningOfFirst, anyButton: true, folder: Folder) : Movies.Play(this, OpeningOfSecond, anyButton: true));
             if (broken)
                 ShowChoice(true);       // goes straight on to it
             dark.QueueFree();

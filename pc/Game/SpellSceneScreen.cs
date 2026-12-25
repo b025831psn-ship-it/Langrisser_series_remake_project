@@ -216,7 +216,7 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
             return;
         const int perPicture = 64;                          // weapons lie in two entries one behind the other
         var t = piece.FromFigure ? figures.Piece(look.Entry, piece.Tile, piece.Width, piece.Height, look.Colours)
-            : figures.Piece(Figures.Weapons + piece.Tile / perPicture, piece.Tile % perPicture * 4, piece.Width, piece.Height, Colours.OfFight(piece.Palette));
+            : figures.Piece(figures.Weapons + piece.Tile / perPicture, piece.Tile % perPicture * 4, piece.Width, piece.Height, Colours.OfFight(piece.Palette));
         var box = new Rect2((left ? x - piece.X - piece.Width : x + piece.X) * Dot, (y + piece.Y + GroundShift) * Dot, piece.Width * Dot, piece.Height * Dot);
         if (piece.FlipX != left)
             box.Size = box.Size with { X = -box.Size.X };

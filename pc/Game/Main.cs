@@ -7,16 +7,16 @@ namespace Langrisser.Game;
 public partial class Main : Node
 {
     /// <summary>A saved game from elsewhere may name something that is none.</summary>
-    internal static bool Playable(int scenario) => ScenarioFile.IsPlayed(scenario);
+    internal static bool Playable(int scenario) => scenario >= 1 && scenario <= Assets.Edition.LastPlayed;
     /// <summary>For checks: `-- --scenario N` begins a new game there.</summary>
     static readonly int? FirstScenario = OS.GetCmdlineUserArgs() is var a && Array.IndexOf(a, "--scenario") is >= 0 and var i ? int.Parse(a[i + 1]) : null;
 
     const int PicturesPerStep = 32; // of each of the two walking frames, 60 a second
     const float PanSpeed = 900;     // pixels per second
 
-    readonly GameTables _tables = GameTables.Load(Assets.Original);
-    Texts _texts;
-    readonly Figures _figures;
+    GameTables _tables = null!;
+    Texts _texts = null!;
+    Figures _figures = null!;
     readonly Control _screen = new() { MouseFilter = Control.MouseFilterEnum.Ignore };
 
     // the running battle, null on the title
@@ -34,6 +34,15 @@ public partial class Main : Node
 
     public Main()
     {
+        if (OS.GetCmdlineUserArgs() is var args && Array.IndexOf(args, "--game") is >= 0 and var i && args[i + 1] == "1")
+            Assets.Choose(Edition.First);           // for checks, which begin with the title of the game
+        Open();
+    }
+
+    /// <summary>What belongs to the game that is chosen.</summary>
+    void Open()
+    {
+        _tables = Assets.Tables();
         _texts = new Texts(_tables, 1);
         _figures = new Figures(_tables);
     }
@@ -61,7 +70,10 @@ public partial class Main : Node
     {
         try
         {
-            for (bool fromBlack = await StartUp.Run(_screen); ; fromBlack = false)
+            bool shown = await StartUp.Run(_screen);
+            Open();
+            Sounds.Reload();
+            for (bool fromBlack = shown; ; fromBlack = false)
             {
                 var (play, from) = await new Title(_screen, _texts).Show(_tables, fromBlack);
                 if (!play)
@@ -131,7 +143,7 @@ public partial class Main : Node
     {
         var fixes = Fixes.Decided;
         int scenario = from.Save.Scenario;
-        var file = ScenarioFile.Load(Assets.Original, scenario);
+        var file = Assets.Scenario(scenario);
         var rng = new Rng(Seed ?? (int)(Time.GetTicksUsec() & 0xFFFF));
         _texts = new Texts(_tables, scenario);
 
@@ -204,8 +216,8 @@ public partial class Main : Node
         }
         var next = await new Ending(_screen, theatre, _texts).Show(events);
         TakeDown();
-        if (events.Outcome.Kind == EndKind.Cleared && _tables.Chapter(scenario) == GameTables.LastChapter)
-            await Finale(battle.Save, events.Outcome.Next);
+        if (events.Outcome.Kind == EndKind.Cleared && _tables.IsLastChapter(scenario))
+            await Finale(battle.Save, _tables.IsFirst ? _tables.Edition.FirstEnding : events.Outcome.Next);
         return next;
     }
 
@@ -220,7 +232,7 @@ public partial class Main : Node
         if (ScenarioEnd.EndingScene(_tables, ending) is { } scene)
         {
             int turn = save.Turn;
-            var file = ScenarioFile.Load(Assets.Original, scene);
+            var file = Assets.Scenario(scene);
             _texts = new Texts(_tables, scene);
             var battle = ScenarioStart.Create(_tables, save, file, new Rng(0), Fixes.Decided);
             save.Turn = turn;                       // the status bar still shows the last one
@@ -256,7 +268,7 @@ public partial class Main : Node
     internal Func<bool>? Again { get; set; }
     internal Func<Director, TurnFlow, Task>? Autopilot { get; set; }
     internal TurnFlow? Flow { get; private set; }
-    internal bool IsLastChapter => Flow != null && _tables.Chapter(Flow.Battle.Save.Scenario) == GameTables.LastChapter;
+    internal bool IsLastChapter => Flow != null && _tables.IsLastChapter(Flow.Battle.Save.Scenario);
     internal Theatre? Theatre => _theatre;
     internal Control Screen => _screen;
 

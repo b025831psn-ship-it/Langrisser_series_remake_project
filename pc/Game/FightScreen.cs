@@ -367,7 +367,7 @@ public partial class FightScreen(GameTables tables, Figures figures, Texts texts
             return;
         const int perPicture = 64;                          // weapons lie in two entries one behind the other
         var t = piece.FromFigure ? figures.Piece(look.Entry, piece.Tile, piece.Width, piece.Height, look.Colours)
-            : figures.Piece(Figures.Weapons + piece.Tile / perPicture, piece.Tile % perPicture * 4, piece.Width, piece.Height,
+            : figures.Piece(figures.Weapons + piece.Tile / perPicture, piece.Tile % perPicture * 4, piece.Width, piece.Height,
                 Colours.OfFight(piece.Palette));
         int px = left ? x - piece.X - piece.Width : x + piece.X;
         var box = new Rect2(px * Dot, (y + piece.Y + GroundShift) * Dot, piece.Width * Dot, piece.Height * Dot);

@@ -166,7 +166,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
             var values = Values();
             for (int i = 0; i < names.Length; i++)
             {
-                bool pale = i is > 1 and < aids && !Sounds.HasFx;
+                bool pale = i is > 1 and < aids && !(i == 2 ? Sounds.HasFx : Sounds.HasFxVoices);
                 s.Write(names[i], 2, 1 + step * i, pale: pale);
                 if (i < values.Length)
                     s.Write(values[i], value, 1 + step * i, pale: pale, colour: Skin.Yellow);
@@ -181,8 +181,8 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
                 case 0: Settings.Change(s with { Volume = s.Volume == 0 ? 100 : s.Volume - 25 }); break;
                 case 1: Settings.Change(s with { Rich = !s.Rich }); break;
                 case 2 when Sounds.HasFx: Settings.Change(s with { Sound = c with { FxMusic = !c.FxMusic } }); break;
-                case 3 when Sounds.HasFx: Settings.Change(s with { Sound = c with { FxVoices = !c.FxVoices } }); break;
-                case 4 when Sounds.HasFx: Settings.Change(s with { Sound = c with { SpellCalls = !c.SpellCalls } }); break;
+                case 3 when Sounds.HasFxVoices: Settings.Change(s with { Sound = c with { FxVoices = !c.FxVoices } }); break;
+                case 4 when Sounds.HasFxVoices: Settings.Change(s with { Sound = c with { SpellCalls = !c.SpellCalls } }); break;
                 case aids: await ChangeAids(); break;
                 case leave when await Asks("게임을 끝내시겠습니까?", 24): Main.Leave(GetTree()); break;
             }

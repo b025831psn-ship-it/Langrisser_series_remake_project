@@ -67,7 +67,7 @@ public sealed class SpellPictures(Theatre stage)
     public static IReadOnlyList<Member> Those(Unit u) => [.. u.All.Where(m => m.Exists && m.X != 255 && (m.Alive || m.IsCommander))];
 
     /// <summary>The spell is meant for one unit, which is then seen in the panel (0x06070ED9).</summary>
-    bool Aimed(int spell) => spell >= Spells.Count || !Spells.IsAreaSpell(Map.Battle, spell);
+    bool Aimed(int spell) => spell == SpellShow.Petrify ? !Spells.IsAreaSpell(Map.Battle, Spells.Stone) : spell >= Spells.Count || !Spells.IsAreaSpell(Map.Battle, spell);
 
     async Task Scene(int spell, Member caster, Member? aimed, (PanelSide Caster, PanelSide? Target)? sides)
     {

@@ -133,6 +133,6 @@ public partial class ClassChange(Battle battle, AskClass question, Figures figur
             }
         for (int i = 0; i < spells; i++)
             if (t.Class(cls, 24 + i) is not none and var spell)
-                s.Write(spell < Spells.Count ? texts.Spell(spell) : texts.Monster(spell - Spells.Count), 21, 2 * i + 9);
+                s.Write(texts.Learned(spell), 21, 2 * i + 9);
     }
 }

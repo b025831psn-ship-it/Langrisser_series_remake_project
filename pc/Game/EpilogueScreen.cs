@@ -68,13 +68,13 @@ public partial class EpilogueScreen(GameTables tables, SaveData save, int ending
     public EpilogueScreen() : this(null!, null!, 0) { }
 
     /// <summary>The texts are kept as those of this scenario.</summary>
-    const int TextsOf = 102;
+    int TextsOf => tables.IsFirst ? 18 : 102;
     const int Music = 27, Kills = 10, Defeats = 11, Dot = Side / Letters.Dots;
     const int BeforePose = 21, AfterPage = 121, PicturesPerLetter = 4;
     const float FaceColumn = 8, FaceFoot = 16;
 
-    readonly Texts _texts = new(tables, TextsOf);
-    readonly FightScreen _scene = new(tables, new Figures(tables), new Texts(tables, TextsOf));
+    readonly Texts _texts = Texts.Epilogue(tables);
+    readonly FightScreen _scene = new(tables, new Figures(tables), Texts.Epilogue(tables));
     readonly LivingFace _face = new() { Visible = false };
     readonly Label _told = Skin.Label("", null, OrderWindows.LargeText);
     readonly ColorRect _dark = new() { Color = Colors.Black, MouseFilter = MouseFilterEnum.Ignore };
@@ -251,7 +251,7 @@ public partial class TheEnd(int ending) : WholeScreen("36")
         await Lighten(4);
         await Pictures(Rest);
         await Darken(4);
-        Backdrop = $"{FirstPicture + PictureOf[ending - Epilogue.FirstEnding]:D2}";
+        Backdrop = $"{FirstPicture + (Assets.IsFirst ? 0 : PictureOf[ending - Epilogue.FirstEnding]):D2}";
         await Lighten(4);
         var reader = new Reader { AlsoCancel = true };
         AddChild(reader);

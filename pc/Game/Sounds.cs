@@ -19,7 +19,8 @@ public partial class Sounds : Node
 
     sealed record Tune(string File, bool Loop, [property: JsonPropertyName("loop_offset")] double? LoopOffset);
     sealed record Table(Dictionary<string, Tune> Music, [property: JsonPropertyName("scream_of_class_type")] int[] ScreamOfClassType,
-        [property: JsonPropertyName("restore_voice")] Dictionary<string, int[]> RestoreVoice, Notes Notes);
+        [property: JsonPropertyName("scream_of_unit")] Dictionary<string, int>? ScreamOfUnit,
+        [property: JsonPropertyName("restore_voice")] Dictionary<string, int[]>? RestoreVoice, Notes Notes);
     sealed record Notes([property: JsonPropertyName("music_volume_while_voice_db")] float MusicWhileVoice);
 
     sealed record FxTable(Dictionary<string, Tune> Music);
@@ -39,8 +40,8 @@ public partial class Sounds : Node
 
     static Sounds? _here;
 
-    readonly Table? _table;
-    readonly FxTable? _fx;
+    Table? _table;
+    FxTable? _fx;
     readonly AudioStreamPlayer _music = new(), _voice = new();
     readonly AudioStreamPlayer[] _effects = [.. Enumerable.Range(0, MostEffects).Select(_ => new AudioStreamPlayer())];
     readonly Dictionary<string, AudioStream> _known = [];
@@ -54,7 +55,12 @@ public partial class Sounds : Node
     /// <summary>Where the pieces of both sides were left, in seconds.</summary>
     readonly Dictionary<int, float> _places = [];
 
-    public Sounds()
+    public Sounds() => ReadTables();
+
+    /// <summary>The voices of the game that has been chosen.</summary>
+    public static void Reload() => _here?.ReadTables();
+
+    void ReadTables()
     {
         _table = Read<Table>("audio/audio.json");
         _fx = Read<FxTable>($"audio/{Fx}audio.json");
@@ -65,6 +71,8 @@ public partial class Sounds : Node
 
     /// <summary>Whether the recordings of the PC-FX release are there to choose.</summary>
     public static bool HasFx => _here?._fx != null;
+    /// <summary>The voices of that release are those of Langrisser II.</summary>
+    public static bool HasFxVoices => HasFx && !Assets.IsFirst;
 
     /// <summary>What the player has chosen; music that is playing begins anew with the other recording.</summary>
     public static SoundChoice Choice
@@ -137,7 +145,7 @@ public partial class Sounds : Node
 
     /// <summary>The voices for the pages of a line; both count lines from 1.</summary>
     public static IReadOnlyList<int> VoicesOf(int scenario, int text, IReadOnlyList<int> given) =>
-        Restored && given.All(v => v == NoVoice) && _here?._table?.RestoreVoice.GetValueOrDefault($"{scenario}:{text}") is { } found ? found : given;
+        Restored && given.All(v => v == NoVoice) && _here?._table?.RestoreVoice?.GetValueOrDefault($"{scenario}:{text}") is { } found ? found : given;
 
     /// <summary>
     /// At every change of sides each side's piece goes on where it was left. In the original it begins anew each time (0x060167B0),
@@ -248,7 +256,10 @@ public partial class Sounds : Node
             return;
         int id = !m.IsCommander ? 0 : m.Unit.Id >= second ? m.Unit.Id - second : m.Unit.Id;
         int type = tables.Class(m.Class, byteOfVoice);
-        int number = id is >= 1 and <= voices && id != none ? id - 1 : type < table.ScreamOfClassType.Length ? table.ScreamOfClassType[type] : -1;
+        int number = table.ScreamOfUnit is { } own ? m.IsCommander && own.TryGetValue($"{id}", out int voice) ? voice : -1
+            : id is >= 1 and <= voices && id != none ? id - 1 : -1;
+        if (number < 0)
+            number = type < table.ScreamOfClassType.Length ? table.ScreamOfClassType[type] : -1;
         if (number >= 0)
             Play($"sfx/scream_{number:D2}.wav");
     }
@@ -269,7 +280,7 @@ public partial class Sounds : Node
         if (number == NoVoice || Pace.Skipping || !Settings.Now.Voices)
             return;
         string file = $"voice/v{number:D4}.ogg";
-        if (((Choice.FxVoices ? here.Load(Fx + file) : null) ?? here.Load(file)) is not { } stream)
+        if (((Choice.FxVoices && HasFxVoices ? here.Load(Fx + file) : null) ?? here.Load(file)) is not { } stream)
             return;
         here._voice.Stream = stream;
         here._voice.Play();
@@ -283,7 +294,7 @@ public partial class Sounds : Node
     {
         const int second = 200;
         int id = caster.Unit.Id >= second ? caster.Unit.Id - second : caster.Unit.Id;
-        if (!Choice.SpellCalls || !caster.IsCommander || spell >= CallOf.Length || !CallerOf.TryGetValue(id, out int person))
+        if (!Choice.SpellCalls || !HasFxVoices || !caster.IsCommander || spell >= CallOf.Length || !CallerOf.TryGetValue(id, out int person))
             return;
         var folder = Assets.File($"audio/{Fx}spell/p{person:D2}");
         if (Directory.Exists(folder) && Directory.GetFiles(folder, $"{CallOf[spell]:D2}_*.ogg").FirstOrDefault() is { } file)
