@@ -11,8 +11,11 @@
 /files/
 /extracted/
 __pycache__/
-/pc/data/
+/pc/data
 .godot/
 bin/
 obj/
 *.so
+# 비공개 인계 문서와 자료 (공개 저장소에 올리지 않는다)
+/private
+/out/

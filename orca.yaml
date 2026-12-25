@@ -1,0 +1,5 @@
+# New worktrees share these ignored folders of the primary checkout (junctions on Windows).
+worktree:
+  sharedDirectories:
+    - pc/data
+    - private
