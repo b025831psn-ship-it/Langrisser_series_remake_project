@@ -142,5 +142,8 @@ void fragment() {
 		float band = exp(-pow((s.y - horizon - 4.0) / 16.0, 2.0));
 		c = mix(c, haze, mist * smoothstep(.3, .75, m) * band);
 	}
-	COLOR = vec4(clamp(c + tint, 0.0, 1.0), COLOR.a * seen(SCREEN_UV, SCREEN_PIXEL_SIZE));
+	// a spell's colour lies on dark ground more thinly, so that the ground stays to be seen under it
+	vec3 thin = c * (1.0 + clamp(tint, -1.0, 0.0)) + max(tint, 0.0) * mix(.35, .8, clamp(dot(light, vec3(.3, .59, .11)), 0.0, 1.0));
+	c = sky_mix > 0.0 ? thin : c + tint;
+	COLOR = vec4(clamp(c, 0.0, 1.0), COLOR.a * seen(SCREEN_UV, SCREEN_PIXEL_SIZE));
 }
