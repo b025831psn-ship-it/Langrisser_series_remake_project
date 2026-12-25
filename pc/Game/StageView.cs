@@ -237,7 +237,7 @@ public partial class StageView : Node3D, IMapView
     {
         _sun = new DirectionalLight3D
         {
-            LightColor = new Color("ffe2b0"), LightEnergy = 1.55f, ShadowEnabled = true, ShadowBias = .03f,
+            LightColor = new Color("ffe2b0"), LightEnergy = SunEnergy, ShadowEnabled = true, ShadowBias = .03f,
             ShadowNormalBias = .6f, ShadowBlur = 2.2f, DirectionalShadowMaxDistance = 110,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits, LightAngularDistance = 0,
         };
@@ -247,7 +247,7 @@ public partial class StageView : Node3D, IMapView
         {
             BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = _night,
             AmbientLightSource = Godot.Environment.AmbientSource.Color,
-            AmbientLightColor = new Color("93a9e0"), AmbientLightEnergy = .56f,
+            AmbientLightColor = new Color("93a9e0"), AmbientLightEnergy = AirEnergy,
             TonemapMode = Godot.Environment.ToneMapper.Linear,
             GlowEnabled = true, GlowIntensity = .25f, GlowStrength = .9f, GlowHdrThreshold = .85f, GlowBloom = 0,
             GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Additive,
@@ -508,6 +508,64 @@ public partial class StageView : Node3D, IMapView
         (_camera.HOffset, _camera.VOffset) = (_scene.Shake.X * cellsPerDot, -_scene.Shake.Y * cellsPerDot);
         PaintFlags();
         PaintLayers();
+        PaintShines();
+    }
+
+    // ------------------------------------------------------------ the light of spells
+
+    const int MostShines = 8, WithShadow = 2;
+    const float SunEnergy = 1.55f, AirEnergy = .56f;
+    readonly OmniLight3D[] _shines = new OmniLight3D[MostShines];
+    bool _shone;
+
+    /// <summary>Real lights for the ground, walls and trees; water and figures take no light and are told.</summary>
+    void PaintShines()
+    {
+        var lights = _scene.Shines;
+        bool any = lights.Count > 0 || _scene.Gloom > 0;
+        if (!any && !_shone)
+            return;
+        _shone = any;
+        float left = 1 - _scene.Gloom;
+        (_sun.LightEnergy, _air.AmbientLightEnergy) = (SunEnergy * left, AirEnergy * left);
+        var at = new Vector4[MostShines];
+        var colours = new Vector3[MostShines];
+        for (int i = 0; i < MostShines; i++)
+        {
+            if (i >= lights.Count)
+            {
+                if (_shines[i] != null)
+                    _shines[i].Visible = false;
+                continue;
+            }
+            var (cell, height, colour, strength, reach) = lights[i];
+            if (_shines[i] == null)
+                AddChild(_shines[i] = new OmniLight3D { ShadowEnabled = i < WithShadow, ShadowBias = .06f, OmniAttenuation = 1.1f, LightSpecular = 0 });
+            var place = Feet(cell) + new Vector3(0, height * Stretch + .25f, .1f);
+            (_shines[i].Visible, _shines[i].Position, _shines[i].LightColor, _shines[i].LightEnergy, _shines[i].OmniRange) = (true, place, colour, strength, reach * 1.25f);
+            at[i] = new(place.X, place.Y, place.Z, reach * 1.25f);
+            colours[i] = new Vector3(colour.R, colour.G, colour.B) * strength;
+        }
+        foreach (var m in _surfaces)
+        {
+            m.SetShaderParameter("shine_at", at);
+            m.SetShaderParameter("shine_colour", colours);
+            m.SetShaderParameter("gloom", _scene.Gloom);
+        }
+        foreach (var s in _figures.Values.Where(s => s.Visible))
+        {
+            const float share = .22f, kept = .45f;              // they stay easier to see than the ground
+            var shine = Vector3.One * -_scene.Gloom * kept;
+            for (int i = 0; i < Math.Min(lights.Count, MostShines); i++)
+            {
+                float far = Mathf.Clamp(1 - s.Position.DistanceTo(new Vector3(at[i].X, at[i].Y, at[i].Z)) / at[i].W, 0, 1);
+                shine += colours[i] * far * far * share;
+            }
+            float most = Mathf.Max(shine.X, Mathf.Max(shine.Y, shine.Z));
+            if (most > 0)
+                shine /= 1 + most * 1.5f;                        // never so much that the dots are lost in white
+            ((ShaderMaterial)s.MaterialOverride).SetShaderParameter("shine", shine);
+        }
     }
 
     readonly List<MeshInstance3D> _flags = [];

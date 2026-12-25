@@ -165,7 +165,10 @@ public sealed partial class SpellShow
         yield return AllGone;
         Begin();
         foreach (var m in members)
+        {
             Add(new Film(MiddleOf(CellOf(m)) - new Spot(12, 8), 7, 9, 8, 8, CellOf(m)));
+            Hint(HintKind.Heals, MiddleOf(CellOf(m)), CellOf(m));
+        }
         Sound(40);
         foreach (var w in Finish())
             yield return w;

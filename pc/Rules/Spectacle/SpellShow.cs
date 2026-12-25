@@ -13,7 +13,28 @@ public readonly record struct SpellPiece(int X, int Y, int Width, int Height, in
 /// <param name="ShakeX">So many dots the screen has moved to the right over the map; the pieces' places are those without it.</param>
 /// <param name="Turn">By how many places the 14 colours of the picture are turned round (sleep).</param>
 public sealed record SpellPicture(int White, IReadOnlyList<SpellPiece> Pieces, IReadOnlyList<int> Sounds, (int R, int G, int B) Tint = default,
-    int ShakeX = 0, int ShakeY = 0, int Turn = 0);
+    int ShakeX = 0, int ShakeY = 0, int Turn = 0)
+{
+    /// <summary>What happens in this moment, for whoever adds light and sparks to the original's pictures.</summary>
+    public IReadOnlyList<SpellHint> Hints { get; init; } = [];
+}
+
+/// <param name="X">In the dots of the pieces.</param>
+/// <param name="At">Whose cell it happens to; none on the stage.</param>
+public readonly record struct SpellHint(HintKind Kind, int X, int Y, Cell? At);
+
+public enum HintKind
+{
+    /// <summary>A burning stone is there now.</summary>
+    StoneFalls,
+    StoneHits,
+    /// <summary>A bolt begins; the place is its foot.</summary>
+    BoltStrikes,
+    /// <summary>The bolt is still seen.</summary>
+    BoltStands,
+    /// <summary>Somebody is healed.</summary>
+    Heals,
+}
 
 /// <summary>
 /// What a spell looks like on the map, with the original's movements, times and sounds (0x06046CB0 and the functions of the
@@ -72,6 +93,7 @@ public sealed partial class SpellShow
     readonly Particle?[] _particles = new Particle?[Slots];
     readonly List<SpellPiece> _pieces = [];
     readonly List<int> _sounds = [];
+    readonly List<SpellHint> _hints = [];
     int _started, _done, _white;
     bool _soundPlayed;
 
@@ -92,10 +114,11 @@ public sealed partial class SpellShow
                 for (int i = 0; i < Slots; i++)
                     if (_particles[i] is { } p && !p.Step(this))
                         Release(p);
-                yield return new SpellPicture(_white, [.. _pieces], [.. _sounds], _tint, _shake.X, _shake.Y, _turn);
+                yield return new SpellPicture(_white, [.. _pieces], [.. _sounds], _tint, _shake.X, _shake.Y, _turn) { Hints = [.. _hints] };
                 _pictures++;
                 _pieces.Clear();
                 _sounds.Clear();
+                _hints.Clear();
             }
     }
 
@@ -117,6 +140,8 @@ public sealed partial class SpellShow
         }
         return particle;
     }
+
+    void Hint(HintKind kind, Spot p, Cell? at) => _hints.Add(new(kind, p.X, p.Y, at));
 
     void Sound(int number) => _sounds.Add(number);
 

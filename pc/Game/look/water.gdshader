@@ -9,6 +9,9 @@ uniform vec3 tone = vec3(0.0, 0.007, 0.22);   // the map's own water colour (lin
 uniform vec4 area = vec4(0.0, 0.0, 27.0, 44.0);
 uniform float drop = 0.22;
 uniform vec4 inner = vec4(1.0, 1.0, 26.0, 43.0);   // x0 z0 x1 z1 of the playable part; beside it the picture is mirrored
+uniform vec4 shine_at[8];                                   // place in the world and reach
+uniform vec3 shine_colour[8];
+uniform float gloom = 0.0;
 varying vec3 p;
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; p = wp / vec3(1.0, 1.41421, 1.41421); }
@@ -44,6 +47,11 @@ void fragment() {
 		c = mix(c, vec3(.45, .65, .78), f2 * .55 * mix(.04, 1.0, lt));
 		if (clouds > 0.0) { float m = n(wp.xz * vec2(.16, .13) + TIME * .05) * .65 + n(wp.xz * .37 - TIME * .03) * .35; c *= mix(1.0, .78, smoothstep(.46, .66, m)); }
 		if (out_) c *= vec3(.26, .29, .34);      // as dim as the land around the map
-		ALBEDO = laid_over(c, wp);
+		ALBEDO = laid_over(c, wp) * (1.0 - gloom);
+		float ripple = .55 + 1.6 * smoothstep(.45, .8, k);       // light lies on the crests
+		for (int i = 0; i < 8; i++) if (shine_at[i].w > 0.0) {
+			float far = clamp(1.0 - distance(wp, shine_at[i].xyz) / shine_at[i].w, 0.0, 1.0);
+			ALBEDO += (c * 1.6 + .018) * shine_colour[i] * far * far * ripple;
+		}
 	}
 }

@@ -31,6 +31,7 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
     readonly ColorRect _black = new() { Color = Colors.Black, MouseFilter = MouseFilterEnum.Ignore };
     readonly Scenery _scenery = new();
     SpellLayer _spell = null!;
+    SpellLights _lights = null!;
 
     Member? _caster, _other;
     (int X, int Y)? _otherAt;
@@ -49,8 +50,9 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
         _back.Material = _tint;
         _figures.Draws = DrawFigures;
         _spell = new SpellLayer(tables, p => (new Vector2(p.X + p.Width / 2f, p.Y + p.Height / 2f) * Dot, Dot));
+        _lights = new SpellLights(_ => Vector2.Zero, () => Dot) { DrawPieces = _spell.DrawOn, Changed = Light };
         AddChild(_stage);
-        foreach (var part in new Node[] { _back, _scenery, _figures, _spell, _scenery.Front })
+        foreach (var part in new Node[] { _back, _scenery, _figures, _spell, _lights, _scenery.Front })
             _stage.AddChild(part);
         _scenery.Shades = Shades;
         AddChild(_panel);
@@ -61,7 +63,7 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
 
     public async Task Play(Battle battle, int spell, Member caster, Member? target, (PanelSide Caster, PanelSide? Target) sides)
     {
-        var scene = new SpellScene(battle, spell, caster, target, new Rng(Random.Shared.Next(1 << 16)));
+        var scene = new SpellScene(battle, spell, caster, target, new Rng(SpellPictures.NextSeed));
         (_caster, _now, _motion, _frame, _skip) = (caster, null, (int)Motion.Stand, 0, false);
         _left = _art.FrameTime(Movements, _motion, 0);
         (_other, _otherAt, _otherFrame, _otherLeft) = (target, scene.Other, 0, 0);
@@ -69,7 +71,7 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
         Visible = true;
         await Dark(true);
         _stage.Size = new Vector2(Size.X, (StageHeight - FightPanel.CutOff) * Dot);
-        _back.Position = _figures.Position = _spell.Position = _scenery.Position = _scenery.Front.Position = new Vector2(0, -FightPanel.CutAbove(scene.Stage) * Dot);
+        _back.Position = _figures.Position = _spell.Position = _lights.Position = _scenery.Position = _scenery.Front.Position = new Vector2(0, -FightPanel.CutAbove(scene.Stage) * Dot);
         _back.Texture = Assets.Texture($"terrain/{scene.Stage.LeftBackground:D2}.png");
         (_back.Size, _back.FlipH) = (new Vector2(Size.X, StageHeight * Dot), scene.Stage.LeftMirrored);
         _scenery.Hide();
@@ -84,6 +86,10 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
         await Pace.Pictures(this, DarkBefore);
         await Dark(false);
 
+        bool lit = Settings.Now.SpellLights && SpellLights.Knows(spell);
+        if (lit)
+            _lights.Begin(spell, onStage: true);
+
         double time = 0;
         int shown = 0;
         foreach (var picture in scene.Play())
@@ -91,6 +97,8 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
             if (_skip)
                 break;
             Advance(picture.Motion);
+            if (lit)
+                _lights.Step(picture.Spell);
             foreach (int s in picture.Spell.Sounds.Where(s => s != SpellPictures.StopSound))
                 Sounds.Effect(s);
             if (++shown <= time * PicturesPerSecond)        // a slow computer leaves out pictures, never sounds
@@ -99,7 +107,7 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
             var (r, g, b) = picture.Spell.Tint;
             _tint.SetShaderParameter("tint", new Vector3(r, g, b) / 255);
             _tint.SetShaderParameter("shift", picture.Spell.ShakeX / (float)Stage.Width * (_back.FlipH ? -1 : 1));
-            _scenery.Tint(new Vector3(r, g, b) / 255, picture.Spell.ShakeX);
+            _scenery.Tint(new Vector3(r, g, b) / 255 - Vector3.One * _lights.Gloom * .55f, picture.Spell.ShakeX);
             _spell.Show(spell, picture.Spell, onStage: true);
             _figures.QueueRedraw();
             while (time * PicturesPerSecond < shown)
@@ -109,13 +117,28 @@ public partial class SpellSceneScreen(GameTables tables, Figures figures, Texts 
             }
         }
         _spell.Clear();
+        _lights.End();
         await Dark(true);
+        _lights.Clear();
+        Light();
         _stage.Visible = _panel.Visible = false;
         _scenery.Hide();
         _now = null;
         await Pace.Pictures(this, DarkAfter);
         await Dark(false);
         Visible = false;
+    }
+
+    /// <summary>The ground and the figures shine back what the spell throws on them.</summary>
+    void Light()
+    {
+        const float figure = .16f, reach = 34;
+        var lights = _lights.Shines;
+        _scenery.Shine(lights.Select(l => (l.Cell + new Vector2(0, GroundShift), l.Reach * reach / 2, Mathf.Min(l.Strength * .30f, 1.1f), l.Colour)));
+        var sum = Colors.White * (1 - .35f * _lights.Gloom);
+        foreach (var l in lights.Take(4))
+            sum += l.Colour * l.Strength * figure;
+        _figures.Modulate = sum with { A = 1 };
     }
 
     public override void _Input(InputEvent e)

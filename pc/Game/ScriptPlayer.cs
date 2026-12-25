@@ -42,7 +42,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
         foreach (var action in actions)
         {
             var (verb, rest) = action.Split(' ', 2) is [var v, var r] ? (v, r) : (action, "");
-            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "cast" or "hp" or "level" or "show" or "put" or "learn" or "wear" or "become" or "movie" or "finale" or "smash" or "last" or "scenery" or "dive" or "talk" ? [.. rest.Split(',').Select(float.Parse)] : [];
+            float[] n = verb is "draw" or "cell" or "over" or "line" or "point" or "click" or "look" or "zoom" or "wait" or "hurry" or "fight" or "spell" or "cast" or "hp" or "level" or "show" or "put" or "learn" or "wear" or "become" or "movie" or "finale" or "smash" or "last" or "scenery" or "lights" or "seed" or "dive" or "talk" ? [.. rest.Split(',').Select(float.Parse)] : [];
             switch (verb)
             {
                 case "start":
@@ -131,6 +131,8 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "strike": await Strike(rest); break;
                 case "fight": ShowFight([.. n.Select(f => (int)f)]); break;
                 case "scenery": Settings.Change(Settings.Now with { FightScenery = n[0] != 0 }); break;
+                case "seed": SpellPictures.Seed = (int)n[0]; break;
+                case "lights": Settings.Change(Settings.Now with { SpellLights = n[0] != 0 }); break;
                 case "dive": Settings.Change(Settings.Now with { Dives = n[0] != 0 }); break;
                 case "dives": CountDives(); break;
                 case "play": PlayRecords(rest); break;

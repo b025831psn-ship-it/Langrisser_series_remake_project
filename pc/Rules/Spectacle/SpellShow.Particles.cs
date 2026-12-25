@@ -162,6 +162,7 @@ public sealed partial class SpellShow
             if (frame < 0)
                 return false;
             show.DrawFilm(middle - new Spot(0, Fall), Film, frame, at);
+            show.Hint(_step == 0 && _left == Time ? HintKind.BoltStrikes : HintKind.BoltStands, middle, at);
             if (--_left == 0)
                 (_left, _step) = (Time, _step + 1);
             return true;

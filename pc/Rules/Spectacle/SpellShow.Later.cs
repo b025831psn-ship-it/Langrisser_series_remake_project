@@ -129,10 +129,12 @@ public sealed partial class SpellShow
             show.DrawFilm(middle + show.Way(angle, _height), Film, _frame, at);
             if (_frame == 0)
             {
+                show.Hint(HintKind.StoneFalls, middle + show.Way(angle, _height), at);
                 _height -= Speed;
                 if (_height > 0)
                     return true;
                 _frame = 1;
+                show.Hint(HintKind.StoneHits, middle, at);
                 show.Add(new Jolt());
                 foreach (var off in new Spot[] { new(-24, -24), new(-24, 8), new(8, 8), new(8, -24) })
                     show.Add(new FourDusts(middle + off, at));
