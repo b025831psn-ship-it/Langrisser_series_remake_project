@@ -7,16 +7,17 @@ namespace Langrisser.Rules;
 /// same (docs/program/01.md, "저장"), except for the last part of <see cref="SavedBattle"/>: it forgot what the scripts remember.
 /// As there, the random numbers are not kept.
 /// </summary>
-public sealed record SavedGame(SaveData Save, SavedBattle? Battle, DateTime Time)
+/// <param name="Game">1 or 2, <see cref="Edition.Number"/>.</param>
+public sealed record SavedGame(SaveData Save, SavedBattle? Battle, DateTime Time, int Game = 2)
 {
-    static readonly byte[] Mark = "LANG2PC1"u8.ToArray();
+    static byte[] MarkOf(int game) => game == 1 ? "LANG1PC1"u8.ToArray() : "LANG2PC1"u8.ToArray();
 
     /// <param name="began">What the player had before the preparations, to begin the scenario again.</param>
     public static SavedGame Of(Battle battle, ScenarioEvents events, SaveData began, DateTime time) =>
-        new(new SaveData(battle.Save.Bytes), SavedBattle.Of(battle, events.State, began), time);
+        new(new SaveData(battle.Save.Bytes), SavedBattle.Of(battle, events.State, began), time, battle.Edition.Number);
 
     /// <summary>Between two scenarios.</summary>
-    public static SavedGame Of(SaveData save, DateTime time) => new(new SaveData(save.Bytes), null, time);
+    public static SavedGame Of(SaveData save, DateTime time, Edition? edition = null) => new(new SaveData(save.Bytes), null, time, (edition ?? Edition.Second).Number);
 
     /// <summary>The battle as it was; only for a save from the middle of one.</summary>
     public (Battle Battle, ScenarioEvents Events) Resume(GameTables tables, ScenarioFile scenario, Rng rng, Fixes fixes)
@@ -38,13 +39,13 @@ public sealed record SavedGame(SaveData Save, SavedBattle? Battle, DateTime Time
     }
 
     /// <summary>The same scenario from its preparations.</summary>
-    public SavedGame FromTheStart => Battle is { } b ? new(new SaveData(b.Began), null, Time) : this;
+    public SavedGame FromTheStart => Battle is { } b ? new(new SaveData(b.Began), null, Time, Game) : this;
 
     public byte[] Write()
     {
         using var stream = new MemoryStream();
         using var w = new BinaryWriter(stream);
-        w.Write(Mark);
+        w.Write(MarkOf(Game));
         w.Write(Time.ToUniversalTime().Ticks);
         w.Write(Save.Bytes);
         w.Write(Battle != null);
@@ -82,14 +83,18 @@ public sealed record SavedGame(SaveData Save, SavedBattle? Battle, DateTime Time
     /// <summary>Null if the file is damaged or something else.</summary>
     public static SavedGame? Read(byte[] file)
     {
-        if (file.Length < Mark.Length + 4 || !file.AsSpan(0, Mark.Length).SequenceEqual(Mark)
+        const int mark = 8;
+        if (file.Length < mark + 4)
+            return null;
+        int game = file.AsSpan(0, mark).SequenceEqual(MarkOf(1)) ? 1 : 2;
+        if (!file.AsSpan(0, mark).SequenceEqual(MarkOf(game))
             || BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(file.Length - 4)) != Sum(file.AsSpan(0, file.Length - 4)))
             return null;
-        using var r = new BinaryReader(new MemoryStream(file, Mark.Length, file.Length - Mark.Length));
+        using var r = new BinaryReader(new MemoryStream(file, mark, file.Length - mark));
         var time = new DateTime(r.ReadInt64(), DateTimeKind.Utc).ToLocalTime();
         var save = new SaveData(r.ReadBytes(SaveData.Size));
         if (!r.ReadBoolean())
-            return new(save, null, time);
+            return new(save, null, time, game);
         var began = r.ReadBytes(SaveData.Size);
         byte[][] units = [.. Enumerable.Range(0, Rules.Battle.UnitCount).Select(_ => r.ReadBytes(Unit.Size))];
         int cells = r.ReadInt32();
@@ -99,7 +104,7 @@ public sealed record SavedGame(SaveData Save, SavedBattle? Battle, DateTime Time
         (int, int, int)[] kept = [.. Enumerable.Range(0, r.ReadInt32()).Select(_ => (r.ReadInt32(), r.ReadInt32(), r.ReadInt32()))];
         const int sum = 4;
         bool searched = r.BaseStream.Length - r.BaseStream.Position > sum && r.ReadBoolean();        // older files end here
-        return new(save, new SavedBattle(began, units, tile, terrain, layer, counter, start, kept, searched), time);
+        return new(save, new SavedBattle(began, units, tile, terrain, layer, counter, start, kept, searched), time, game);
     }
 
     /// <summary>FNV-1a: finds files that were cut short or changed by accident.</summary>

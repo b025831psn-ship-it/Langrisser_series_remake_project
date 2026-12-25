@@ -40,6 +40,8 @@ public sealed partial class Ai
                         continue;
                     if ((_bits & IgnoresNonAttackers) != 0 && (enemy.Unit.AiBits & NoAttack) != 0)
                         continue;
+                    if (enemy.Has(MemberState.Petrified))
+                        continue;       // 0x06029910 of LANG1.BIN asks the figure itself: the marks may still be the old ones
                     at = Of(enemy);
                     int distance = from.Distance(at);
                     bool answers = Combat.CanAnswerAsForecast(_battle, enemy, distance);

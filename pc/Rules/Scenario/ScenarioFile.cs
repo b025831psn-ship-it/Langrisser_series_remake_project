@@ -6,10 +6,11 @@ namespace Langrisser.Rules;
 /// <param name="Tile">Metatile of every cell, row by row.</param>
 /// <param name="TerrainOf">Terrain of each metatile.</param>
 /// <param name="Broken">What each metatile becomes when a spell smashes it.</param>
-public sealed record MapLayer(int Width, int Height, byte[] Tile, byte[] TerrainOf, byte[] Broken)
+/// <param name="Unbreakable">This number there means that it stays as it is.</param>
+public sealed record MapLayer(int Width, int Height, byte[] Tile, byte[] TerrainOf, byte[] Broken, int Unbreakable = -1)
 {
     /// <summary>A new ground that events may change without touching this one.</summary>
-    public Ground NewGround() => new(Width, Height, [.. Tile], [.. Tile.Select(t => TerrainOf[t])], TerrainOf, Broken);
+    public Ground NewGround() => new(Width, Height, [.. Tile], [.. Tile.Select(t => TerrainOf[t])], TerrainOf, Broken, Unbreakable);
 }
 
 /// <summary>
@@ -17,6 +18,7 @@ public sealed record MapLayer(int Width, int Height, byte[] Tile, byte[] Terrain
 /// the sections of the original unpacked, behind a table of offsets.
 /// 1 to 98 are scenarios, 99 is the opening questions, 100 the words after them, 102 to 106 the closing scenes. 101 and 107 are
 /// leftovers in another form that nothing leads to.
+/// Langrisser I has 1 to 20, the opening questions as 21 and the words after them as 22 (<see cref="Edition"/>).
 /// </summary>
 public sealed class ScenarioFile
 {
@@ -31,9 +33,12 @@ public sealed class ScenarioFile
 
     /// <summary>The numbers from 93 to 98 are leftovers without a victory; then come the scenes.</summary>
     public const int LastPlayed = 92;
+    /// <summary>In Langrisser II.</summary>
     public static bool IsPlayed(int number) => number is >= 1 and <= LastPlayed;
 
     public int Number { get; }
+    public Edition Edition { get; }
+    bool IsAfterQuestions => Number == Edition.AfterQuestions;
     public EventScript Events { get; }
     /// <summary>Music of both phases at the start.</summary>
     public int PlayerMusic => _units[0];
@@ -46,9 +51,9 @@ public sealed class ScenarioFile
     /// <summary>Everybody else.</summary>
     public IReadOnlyList<UnitRecord> Placed { get; }
 
-    public ScenarioFile(int number, ReadOnlySpan<byte> file)
+    public ScenarioFile(int number, ReadOnlySpan<byte> file, Edition? edition = null)
     {
-        Number = number;
+        (Number, Edition) = (number, edition ?? Edition.Second);
         int count = (int)BinaryPrimitives.ReadUInt32BigEndian(file);
         _sections = new byte[count][];
         for (int k = 0; k < count; k++)
@@ -57,7 +62,7 @@ public sealed class ScenarioFile
             int end = k + 1 < count ? (int)BinaryPrimitives.ReadUInt32BigEndian(file[(8 + 4 * k)..]) : file.Length;
             _sections[k] = file[start..end].ToArray();
         }
-        Events = new EventScript(_sections[number == AfterQuestions ? FirstMapSection : EventSection]);
+        Events = new EventScript(_sections[IsAfterQuestions ? FirstMapSection : EventSection], Edition);
         _units = _sections[UnitSection];
 
         int party = U16(_units, 2), cells = U16(_units, 4), placed = U16(_units, 6);
@@ -70,10 +75,12 @@ public sealed class ScenarioFile
     }
 
     /// <param name="folder">Where tools/pcdata.py put the files, "data/original".</param>
-    public static ScenarioFile Load(string folder, int number)
+    /// <param name="edition">Whose files these are; null = Langrisser II.</param>
+    public static ScenarioFile Load(string folder, int number, Edition? edition = null)
     {
-        int file = number == AfterQuestions ? Questions : number;
-        return new(number, File.ReadAllBytes(Path.Combine(folder, $"scenario{file:D3}.bin")));
+        edition ??= Edition.Second;
+        int file = number == edition.AfterQuestions ? edition.Questions : number;
+        return new(number, File.ReadAllBytes(Path.Combine(folder, $"scenario{file:D3}.bin")), edition);
     }
 
     static int U16(byte[] data, int at) => data[at] | data[at + 1] << 8;
@@ -98,7 +105,7 @@ public sealed class ScenarioFile
         var broken = new byte[256];
         for (int i = 0; i < 256; i++)
             (terrain[i], broken[i]) = (kinds[2 * i], kinds[2 * i + 1]);
-        return new(map[0], map[1], map[2..(2 + map[0] * map[1])], terrain, broken);
+        return new(map[0], map[1], map[2..(2 + map[0] * map[1])], terrain, broken, Edition.IsFirst ? 255 : -1);
     }
 
     /// <summary>
@@ -127,9 +134,9 @@ public sealed class ScenarioFile
     }
 
     /// <summary>The block that <see cref="Say.Text"/> counts in: the words after the questions are in the block of objectives.</summary>
-    public int DialogueBlock => Number == AfterQuestions ? Objectives : Dialogue;
+    public int DialogueBlock => IsAfterQuestions ? Objectives : Dialogue;
 
     /// <summary>The line of block <see cref="Names"/> with a unit's name (0x06072F76). Numbers from 200 on repeat the lower ones.</summary>
     public static int NameLine(GameTables tables, int unit) =>
-        unit == 1 ? 2 : 1 + tables.U8(0x06072F76 + (unit >= 200 ? unit - 200 : unit));
+        unit == 1 ? 2 : 1 + tables.U8(tables.At(0x06072F76) + (unit >= 200 ? unit - 200 : unit));
 }

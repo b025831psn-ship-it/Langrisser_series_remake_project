@@ -5,9 +5,16 @@ public static partial class Spells
     // --- what the player's menu offers
 
     /// <summary>0x06039C28: the spells a commander or his monster knows.</summary>
-    public static List<int> Known(Battle battle, Member caster) => caster.IsCommander
-        ? Enumerable.Range(0, Count).Where(n => (caster.Unit.Spells >> n & 1) != 0).ToList()
-        : Enumerable.Range(24, 4).Select(column => battle.Tables.Class(caster.Class, column)).Where(n => n < Count).Distinct().Order().ToList();
+    /// <remarks>
+    /// Bug of Langrisser I, put right by <see cref="Fixes.StoneInMenu"/>: the menu asks for the 26 spells of Langrisser II, so
+    /// who knows only "Stone" is not offered any magic.
+    /// </remarks>
+    public static List<int> Known(Battle battle, Member caster) => !caster.IsCommander ? OfMonster(battle, caster)
+        : battle.IsFirst && !battle.Fixes[Fixes.StoneInMenu] && (caster.Unit.Spells & (1u << Stone) - 1) == 0 ? []
+        : [.. Enumerable.Range(0, battle.Edition.SpellCount).Where(n => (caster.Unit.Spells >> n & 1) != 0)];
+
+    static List<int> OfMonster(Battle battle, Member caster) =>
+        Enumerable.Range(24, 4).Select(column => battle.Tables.Class(caster.Class, column)).Where(n => n < battle.Edition.SpellCount).Distinct().Order().ToList();
 
     /// <summary>A muted commander also keeps his monster from casting.</summary>
     public static bool CanPay(Battle battle, Member caster, int spell) =>
@@ -24,7 +31,7 @@ public static partial class Spells
     public static Casting? Choose(Battle battle, Unit u)
     {
         var search = new SpellSearch(battle, u);
-        for (int spell = 0; spell <= Count; spell++)
+        for (int spell = 0; spell <= battle.Edition.SpellCount; spell++)
             if (spell != Teleport && (u.Spells >> spell & 1) != 0 && u.Mp >= battle.Tables.Spell(spell).Mp)
                 search.Try(spell);
         return search.Best;
@@ -112,6 +119,8 @@ public static partial class Spells
 
         void Score(int spell, Member m, ref int sum, ref int defiance)
         {
+            if (m.Has(MemberState.Petrified))
+                return;
             var v = m.Unit;
             int type = battle.TroopType(m);
             bool Lacks(UnitStatus s) => (v.Status & s) == 0;
@@ -129,7 +138,7 @@ public static partial class Spells
                 case >= Heal1 and <= ForceHeal2:
                     sum += Math.Min(spell is Heal1 or ForceHeal1 ? 3 : 10, 10 - m.Hp);
                     break;
-                case Sleep or Mute or Zone or Charm:
+                case Sleep or Mute or Zone or Charm or Stone:
                     if (CanBeBewitched(spell, m, type))
                     {
                         sum++;
@@ -174,6 +183,7 @@ public static partial class Spells
         {
             Sleep => type != GhostType && !m.Has(MemberState.Sleep),
             Charm => type != GhostType,
+            Stone => true,
             Mute => CanCast(m) && !m.Has(MemberState.Mute),
             _ => (m.Unit.Status & UnitStatus.Zone) == 0,
         };
@@ -211,7 +221,7 @@ public static partial class Spells
             var places = spell >= ForceHeal1 ? [here] : Movement.Around(here).Prepend(here);
             foreach (var at in places)
             {
-                int sum = Reached(battle, spell, u[0], at).Sum(m => Math.Min(limit, 10 - m.Hp)) & 255;
+                int sum = Reached(battle, spell, u[0], at).Where(m => !m.Has(MemberState.Petrified)).Sum(m => Math.Min(limit, 10 - m.Hp)) & 255;
                 if (sum > most)
                     (best, most) = (new Casting(spell, at), sum);
             }

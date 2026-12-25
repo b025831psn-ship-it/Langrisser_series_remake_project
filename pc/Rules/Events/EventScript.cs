@@ -29,9 +29,13 @@ public sealed class EventScript
 
     readonly byte[] _bytes;
 
-    public EventScript(byte[] bytes)
+    readonly byte[] _lengths;
+
+    /// <param name="edition">Whose commands these are; null = Langrisser II.</param>
+    public EventScript(byte[] bytes, Edition? edition = null)
     {
         _bytes = bytes;
+        _lengths = edition is { IsFirst: true } ? LengthsOfFirst : Lengths;
         var conditions = new List<EventCondition>();
         for (int table = 0; table < Tables && bytes.Length > 12; table++)
             for (int p = U16(2 * table); this[p] != End;)
@@ -60,7 +64,14 @@ public sealed class EventScript
         3, 1, 4, 12, 3, 2, 2, 3, 2, 3, 3, 2, 2, 1, 3, 1, 2, 3, 2, 4, 3, 1, 1,
     ];
 
+    static readonly byte[] LengthsOfFirst =
+    [
+        4, 2, 6, 2, 4, 4, 4, 4, 3, 4, 4, 3, 3, 4, 2, 1, 4, 3, 3, 1, 2, 1, 3, 3, 1, 4, 4, 1, 2, 8, 2, 5,
+        5, 4, 4, 2, 4, 4, 6, 0, 1, 4, 9, 5, 6, 1, 3, 1, 2, 1, 2, 13, 2, 1, 4, 3, 2, 1, 3, 2, 4, 2, 3, 4,
+        3, 4, 4, 12, 3, 2, 2, 2, 1, 3, 3, 2, 2, 1, 3, 1, 1, 3, 2, 2, 3, 1, 1, 2,
+    ];
+
     /// <summary>Length of the command at an address, its number included; 0 if there is no such command.</summary>
     public int CommandLength(int address) =>
-        this[address] == 0x27 ? 5 + this[address + 2] : this[address] < Lengths.Length ? Lengths[this[address]] : 0;
+        this[address] == 0x27 ? 5 + this[address + 2] : this[address] < _lengths.Length ? _lengths[this[address]] : 0;
 }

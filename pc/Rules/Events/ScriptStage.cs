@@ -33,8 +33,8 @@ public sealed partial class ScenarioEvents
         return [new Music(forPlayer, number, forPlayer == (State.Phase == Phase.Player))];
     }
 
-    /// <summary>30: numbers 6, 7 and from 17 on (but 26) play nothing.</summary>
-    static IEnumerable<Show> PlayMovie(int number) => number is < 6 or > 7 and < 17 or 26 ? [new Movie(number)] : [];
+    /// <summary>30: numbers 6, 7 and from 17 on (but 26) play nothing. Langrisser I names only its own, 17 to 20.</summary>
+    IEnumerable<Show> PlayMovie(int number) => Battle.IsFirst || number is < 6 or > 7 and < 17 or 26 ? [new Movie(number)] : [];
 
     /// <summary>47. Only the unused scenes 101 and 107 name maps that do not exist.</summary>
     IEnumerable<Show> SwitchMap(int map, int layer)
@@ -110,7 +110,8 @@ public sealed partial class ScenarioEvents
             SetTile(x, y, fire, changed);
             if (Battle.Cells.Owner[at] >= Battle.UnitCount)
                 continue;
-            Battle.Cursor.MoveTo(new Cell(x, y));
+            if (!Battle.IsFirst)
+                Battle.Cursor.MoveTo(new Cell(x, y));
             Battle.Units[Battle.Cells.Owner[at]][Battle.Cells.Slot[at]].Hp = 0;
         }
         yield return new ChangeTiles(changed);
@@ -132,7 +133,7 @@ public sealed partial class ScenarioEvents
             var changed = new List<Cell>();
             for (int y = top; y <= bottom; y++)
             {
-                SetTile(x, y, Battle.Tables.U8(0x06073620 + (y - top) * (right - left + 1) + x - left), changed);
+                SetTile(x, y, Battle.Tables.U8(Battle.Tables.At(0x06073620) + (y - top) * (right - left + 1) + x - left), changed);
                 if (Battle.Cells.Index(x, y) is var at && at < ground.Terrain.Length)
                     ground.Terrain[at] = air;
             }

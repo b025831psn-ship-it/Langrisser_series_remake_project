@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Convert the disc's files and the remastered art for the PC version.
 
-Usage: pcdata.py FILES_DIR OUT_DIR [ART_DIR]
+Usage: pcdata.py [-1] FILES_DIR OUT_DIR [ART_DIR]
 FILES_DIR is the output of `disc.py extract`. ART_DIR is the folder with the remastered pictures and the
 translation and the sounds (portraits-lang2, menu-magic-art, other-art, translation-ko, audio-lang2); without it only the disc's data is written.
 The HD-2D stages (OUT_DIR/stages/mapNN) come from elsewhere and are left alone.
+
+With -1 it writes OUT_DIR/lang1: the same folders for Langrisser I, with everything that is not the same picture or sound as in
+OUT_DIR itself. Music, effects, screams, icons, windows and spells are shared.
 """
 import glob
 import json
@@ -19,19 +22,20 @@ from PIL import Image
 import lgdata as lg
 from lgcomp import decompress
 
-FIGURES = [*range(30, 204), 229, 230]       # entries of IMG.DAT: units, weapons and explosions
+FIGURES = {1: [*range(32, 181), 202, 203], 2: [*range(30, 204), 229, 230]}       # entries of IMG.DAT: units, weapons and explosions
+SCENES = {1: 21, 2: 107}                    # entries of SCEN.DAT with maps
 TITLE_PICTURE = 33                          # entry of BG.DAT
 FACES_PER_SLOT = 3                          # FACE.DAT repeats portrait, eyes, mouth
 
 
-def original(files, out):
+def original(files, out, n=2):
     """The files the rules read directly (GameTables, ScenarioFile): numbers of the original, unpacked but unchanged."""
-    game = lg.Game(files, 2)
+    game = lg.Game(files, n)
     folder = f"{out}/original"
     os.makedirs(folder, exist_ok=True)
-    for name, target in (("LANG2.BIN", "program.bin"), ("CLASS.DAT", "class.bin"), ("FIGHT.DAT", "fight.bin")):
+    for name, target in ((None, "program.bin"), ("CLASS.DAT", "class.bin"), ("FIGHT.DAT", "fight.bin")):
         with open(f"{folder}/{target}", "wb") as f:
-            f.write(game.exe if name == "LANG2.BIN" else game.file(name))
+            f.write(game.file(name) if name else game.exe)
     entries = lg.archive(game.file("SCEN.DAT"))
     for number, entry in enumerate(entries, 1):
         if not entry or len(entry) < 8:
@@ -54,14 +58,14 @@ def original(files, out):
     return f"{len(os.listdir(folder)) - 3} scenarios"
 
 
-def figures(files, out):
+def figures(files, out, game=2):
     """Units and fight effects as the game has them in memory: number of 16 colour palettes, palettes, 4bpp dots."""
     os.makedirs(f"{out}/original/figures", exist_ok=True)
-    entries = lg.archive(lg.Game(files, 2).file("IMG.DAT"))
-    for n in FIGURES:
+    entries = lg.archive(lg.Game(files, game).file("IMG.DAT"))
+    for n in FIGURES[game]:
         with open(f"{out}/original/figures/{n:03d}.bin", "wb") as f:
             f.write(decompress(entries[n])[0])
-    return f"{len(FIGURES)} figures"
+    return f"{len(FIGURES[game])} figures"
 
 
 def screen(files, out):
@@ -176,11 +180,11 @@ def save_letters(game, entries, common):
     return sheet
 
 
-def saturn_tiles(files, out):
+def saturn_tiles(files, out, n=2):
     """The 256 pictures that each map of the game is put together from, those too that only a spell or an event shows."""
-    game = lg.Game(files, 2)
-    entries, numbers = lg.archive(game.file("SCEN.DAT")), game.exe_bytes(lg.MAP_ID_TABLE[2], 107)
-    layers = [(k, n, g) for k, e in enumerate(entries[:107]) if len(e) > 4096 for n, g in enumerate(lg.Scenario(e).maps())]
+    game = lg.Game(files, n)
+    entries, numbers = lg.archive(game.file("SCEN.DAT")), game.exe_bytes(lg.MAP_ID_TABLE[n], SCENES[n])
+    layers = [(k, n, g) for k, e in enumerate(entries[:SCENES[n]]) if len(e) > 4096 for n, g in enumerate(lg.Scenario(e).maps())]
     dots = {(g[0], g[1]): g[3] for _, _, g in layers if g[3]}
     number_of = {g[2]: numbers[k] for k, n, g in reversed(layers) if n == 0}
     last_scene, its_map = 104, 40       # the ending scene 105 takes its only map again with other colours, under this number
@@ -197,10 +201,10 @@ def saturn_tiles(files, out):
     return f"pictures of {len(done)} maps"
 
 
-def portrait_names(files, folder):
+def portrait_names(files, folder, n=2):
     """For every scenario the picture of each face number, counted from 1; the pictures are numbered as in extract.py.
     And for every picture its own point x, y, which 0x06015358 puts at the place where a portrait is wanted."""
-    entries = lg.archive(lg.Game(files, 2).file("FACE.DAT"))
+    entries = lg.archive(lg.Game(files, n).file("FACE.DAT"))
     done = {name[:3]: name[:-4] for name in os.listdir(folder)}
     seen, table, points = {}, {}, {}
     for k in range(0, len(entries) - 1, 2):
@@ -264,7 +268,66 @@ def sounds_of(archive, out):
     return f"{len(names)} files of sound"
 
 
+def first(files, out, source):
+    """Langrisser I: what it has of its own, and the pictures of II that it uses under other numbers."""
+    print(original(files, out, 1))
+    print(figures(files, out, 1))
+    print(saturn_tiles(files, out, 1))
+    if not source:
+        return
+    for folder in ("portraits/movement", "portraits/small", "units", "text", "stages", "audio", "movies"):
+        os.makedirs(f"{out}/{folder}", exist_ok=True)
+
+    # portraits: 57 of its own; the others are the same picture as one of II, eyes and mouth too
+    folders = {1: f"{source}/portraits-lang1/dots", 2: f"{source}/portraits-lang2/dots"}
+    with open(f"{folders[1]}/all_101.json") as f:
+        table = json.load(f)
+    small = {}
+    for name, x in table.items():
+        folder, twin = folders[x["game"]], x["portrait"][:-4]
+        shutil.copyfile(f"{folder}/png/{twin}.png", f"{out}/portraits/{name}.png")
+        for path in glob.glob(f"{folder}/movement/{glob.escape(twin)}_*.png"):
+            shutil.copyfile(path, f"{out}/portraits/movement/{name}{os.path.basename(path)[len(twin):]}")
+        if x["small_face"]:
+            small[name] = x["small_face"]
+            shutil.copyfile(f"{folder}/small_faces/{x['small_face']}", f"{out}/portraits/small/{name}.png")
+    names, points = portrait_names(files, f"{out}/portraits", 1)
+    for name, content in (("scenarios", names), ("points", points)):
+        with open(f"{out}/portraits/{name}.json", "w") as f:
+            json.dump(content, f)
+
+    # units: 51 of its own, 94 of II under numbers of II
+    own, theirs = f"{source}/unit-sprites/lang1-new", f"{source}/unit-sprites/pc-saturn-feel/game_units"
+    with open(f"{own}/same_as_lang2.json") as f:
+        twins = {int(a): b for a, b in json.load(f).items()}
+    with open(f"{theirs}/pieces.json") as f:
+        places = json.load(f)
+    with open(f"{own}/game_units/pieces.json") as f:
+        pieces = json.load(f)
+    mine = [int(os.path.basename(p)[:3]) for p in glob.glob(f"{own}/game_units/*.bin")]
+    for n in mine:
+        shutil.copyfile(f"{own}/game_units/{n:03d}.bin", f"{out}/units/{n:03d}.bin")
+    for n, twin in twins.items():
+        if n in mine or not os.path.exists(f"{theirs}/{twin:03d}.bin"):
+            continue
+        shutil.copyfile(f"{theirs}/{twin:03d}.bin", f"{out}/units/{n:03d}.bin")
+        pieces |= {f"{n}:{key.split(':', 1)[1]}": place for key, place in places.items() if key.split(":", 1)[0] == str(twin)}
+    with open(f"{out}/units/pieces.json", "w") as f:
+        json.dump(pieces, f)
+
+    for path in glob.glob(f"{source}/translation-ko-lang1/csv/*.csv") + [f"{source}/translation-ko-lang1/movies.csv"]:
+        shutil.copyfile(path, f"{out}/text/{os.path.basename(path)}")
+    shutil.copytree(f"{source}/hd2d-maps-lang1/stages", f"{out}/stages", dirs_exist_ok=True, copy_function=shutil.copyfile)
+    for path in glob.glob(f"{source}/movie-remaster/lang1/ogv/*.ogv"):
+        shutil.copyfile(path, f"{out}/movies/{os.path.basename(path)}")
+    print(sounds_of(f"{source}/audio-lang1/langrisser1_audio.zip", f"{out}/audio"))
+    print(f"{len(table)} portraits, {len(mine) + len(twins)} units, text, {len(os.listdir(f'{out}/stages'))} stages, movies")
+
+
 def main():
+    if sys.argv[1:2] == ["-1"] and len(sys.argv) in (4, 5):
+        first(sys.argv[2], f"{sys.argv[3]}/lang1", sys.argv[4] if len(sys.argv) == 5 else None)
+        return
     if len(sys.argv) not in (3, 4):
         sys.exit(__doc__)
     files, out = sys.argv[1:3]

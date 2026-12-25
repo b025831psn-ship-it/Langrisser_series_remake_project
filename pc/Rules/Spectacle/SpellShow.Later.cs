@@ -310,7 +310,7 @@ public sealed partial class SpellShow
             if (--_left > 0)
                 return true;
             _left = Time;
-            show._sway = new(show._t.S16(Way + 4 * _place), show._t.S16(Way + 4 * _place + 2));
+            show._sway = new(show._t.S16(show._t.At(Way) + 4 * _place), show._t.S16(show._t.At(Way) + 4 * _place + 2));
             if (++_place == Places)
             {
                 _place = 0;
@@ -384,7 +384,7 @@ public sealed partial class SpellShow
                 _delay--;
                 return true;
             }
-            var way = new Spot(show._t.S16(Way + 4 * _place), show._t.S16(Way + 4 * _place + 2) - _height);
+            var way = new Spot(show._t.S16(show._t.At(Way) + 4 * _place), show._t.S16(show._t.At(Way) + 4 * _place + 2) - _height);
             show.DrawFilm(foot + way + show._sway, Film, (show._pictures & 1) + (_place >= Places / 2 ? 2 : 0), at);
             if (++_place == Places)
             {
@@ -406,7 +406,7 @@ public sealed partial class SpellShow
         Begin();
         Add(new Quake());
         for (int i = 0; i < 12; i++)
-            Add(new Bolt(MiddleOf(new Cell(From.X + _t.S8(across + i), From.Y + _t.S8(down + i))), 10 * i, null));
+            Add(new Bolt(MiddleOf(new Cell(From.X + _t.S8(_t.At(across) + i), From.Y + _t.S8(_t.At(down) + i))), 10 * i, null));
         Sound(38);
         foreach (var w in Finish())
             yield return w;
@@ -599,7 +599,7 @@ public sealed partial class SpellShow
         {
             if (_place != Hidden)
             {
-                int U8(int i) => show._t.U8(Way + 3 * _place + i);
+                int U8(int i) => show._t.U8(show._t.At(Way) + 3 * _place + i);
                 for (int i = 0; i < 4; i++)
                     if (large)
                         show.Draw(place + new Spot(2 * U8(0) - 18, 2 * U8(1) - 28 - 16 * i), 8, 16, 32 + 2 * U8(2), at);

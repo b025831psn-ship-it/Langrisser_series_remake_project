@@ -29,7 +29,7 @@ HOW = """랑그릿사 2 리마스터
 세 개를 다 풀지 않으면 영상이나 소리가 빠져 게임이 멈출 수 있습니다.
 저장한 게임은 이 폴더가 아니라 윈도우 사용자 폴더에 남으므로, 새 판으로 바꿔도 없어지지 않습니다.
 """
-NOT_FOR_PLAYERS = {"golden"}                # recordings for the tests
+NOT_FOR_PLAYERS = {"golden", "lang1"}       # recordings for the tests; Langrisser I has no screens yet
 
 
 def rows(name):

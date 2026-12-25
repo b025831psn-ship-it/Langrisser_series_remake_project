@@ -69,7 +69,7 @@ public static class Placement
     {
         unit.Status &= ~UnitStatus.OffMap;
         foreach (var m in unit.All)
-            if (m.Alive)
+            if (m.Alive && battle.Cells.Counts(m))
             {
                 battle.Cells.Put(m);
                 if (byTeleport)

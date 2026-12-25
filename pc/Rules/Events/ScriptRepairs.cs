@@ -27,6 +27,18 @@ static class ScriptRepairs
         _ => script,
     };
 
+    /// <summary>
+    /// <see cref="Fixes.UnderTheSpell"/>, Langrisser I, 17: chance (flag 00) chooses Naam or Chris for the enemy's spell; if the
+    /// chosen one is not on the map it hits the other. The script that ends the spell looked at flag 00 again and so found
+    /// nobody. Flag 02 tells who it really was: Naam.
+    /// </summary>
+    public static EventScript UnderTheSpell(int scenario, EventScript script)
+    {
+        const int spellEnds = 0x42D, chris = 0x466, chosen = 0, isNaam = 2;
+        return scenario != 17 ? script
+            : Replace(script, spellEnds, [IfFlagOff, chosen, Low(chris), High(chris)], [IfFlagOff, isNaam, Low(chris), High(chris)], edition: Edition.First);
+    }
+
     const byte Say = 0x02, End = 0xFF, IfOnMap = 0x05, IfFlagOff = 0x06, IfStoryOn = 0x0A, StoryFlag = 0x0B, Music = 0x0C, Jump = 0x16, Call = 0x17,
         IfNotOnMap = 0x04;
 
@@ -88,13 +100,13 @@ static class ScriptRepairs
     }
 
     /// <summary>Puts other commands in the place of `expected` and more behind the end of the section.</summary>
-    static EventScript Replace(EventScript script, int at, byte[] expected, byte[] by, byte[]? added = null)
+    static EventScript Replace(EventScript script, int at, byte[] expected, byte[] by, byte[]? added = null, Edition? edition = null)
     {
         for (int i = 0; i < expected.Length; i++)
             if (script[at + i] != expected[i])
                 return script;
         byte[] bytes = [.. script.ToArray(), .. added ?? []];
         by.CopyTo(bytes, at);
-        return new(bytes);
+        return new(bytes, edition);
     }
 }

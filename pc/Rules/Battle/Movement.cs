@@ -123,7 +123,7 @@ public static class Movement
     {
         if (battle.Fixes[Fixes.LostWalkers])            // the units themselves count: the same as below, but much quicker
             return battle.Units.Where(u => u.OnMap && !Ai.TreatedAsFriend(battle, u, mover.Side))
-                .SelectMany(u => u.All).Where(m => m.Alive).Select(Combat.Of).ToHashSet();
+                .SelectMany(u => u.All).Where(m => m.Alive && !m.Has(MemberState.Petrified)).Select(Combat.Of).ToHashSet();
         var ground = battle.Ground;
         return Enumerable.Range(0, Math.Min(Occupancy.Size, ground.Width * ground.Height))
             .Select(i => new Cell(i % ground.Width, i / ground.Width)).Where(c => battle.Cells.Stops(c, mover.Side)).ToHashSet();

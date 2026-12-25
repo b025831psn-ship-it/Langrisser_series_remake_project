@@ -107,12 +107,15 @@ public sealed class Member(Unit unit, int index)
     public bool Exists => Class != Unit.NoClass;
     public bool Alive => Exists && (State & MemberState.Fallen) == 0;
     public bool IsCommander => Index == 0;
+    /// <summary>x = 255: he has no place. Only Langrisser I asks for it, where whole units may stay without one.</summary>
+    internal bool HasPlace => X != 255;
     public bool Has(MemberState s) => (State & s) != 0;
     public void Set(MemberState s, bool on = true) => State = on ? State | s : State & ~s;
 }
 
+/// <summary>Only in Langrisser I somebody is petrified: he stands in the way of all, does nothing, and nothing can happen to him.</summary>
 [Flags]
-public enum MemberState { Acted = 1, Shown = 2, Sleep = 8, Mute = 0x10, Charmed = 0x20, Fallen = 0x80 }
+public enum MemberState { Acted = 1, Shown = 2, Sleep = 8, Mute = 0x10, Charmed = 0x20, Petrified = 0x40, Fallen = 0x80 }
 
 /// <summary>Bits of the unit's status (+68). The turn start clears all spells here except Zone (mask 0xE1F8).</summary>
 [Flags]

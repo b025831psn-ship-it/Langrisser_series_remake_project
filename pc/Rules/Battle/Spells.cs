@@ -14,6 +14,8 @@ public static partial class Spells
         Earthquake = 8, Heal1 = 9, Heal2 = 10, ForceHeal1 = 11, ForceHeal2 = 12, Sleep = 13, Mute = 14, Protection1 = 15,
         Protection2 = 16, Attack1 = 17, Attack2 = 18, Zone = 19, Teleport = 20, Resist = 21, Charm = 22, Quick = 23, Again = 24,
         Decline = 25, Count = 26;
+    /// <summary>Only in Langrisser I, where the monsters begin one bit later (<see cref="Edition.SpellCount"/>).</summary>
+    public const int Stone = 26;
     const int SoldierGuard = 29;                // second thing of the commander: 15 more resistance for his troops
     const int RangeItems = 6, DamageItems = 7, ResistanceItems = 8, SummonItems = 9;
     const int Water = 6, ThunderTile = 20;      // terrain, picture
@@ -96,6 +98,9 @@ public static partial class Spells
     {
         withstood = false;
         int before = target.Hp;
+        fell = false;
+        if (target.Has(MemberState.Petrified))
+            return 0;
         if (DoesDamage(spell))
         {
             if (spell != Earthquake || battle.TroopType(target) != FlyerType)
@@ -130,6 +135,7 @@ public static partial class Spells
             Mute => CanCast(target) && !target.Has(MemberState.Mute),
             Zone => (u.Status & UnitStatus.Zone) == 0,
             Charm => !ghost,
+            Stone => true,
             _ => false,
         };
         if (isTried && !Lands(battle, caster, target))
@@ -162,6 +168,9 @@ public static partial class Spells
                 break;
             case Again:
                 target.Set(MemberState.Acted, false);
+                break;
+            case Stone:
+                target.Set(MemberState.Petrified | MemberState.Acted);
                 break;
             case Charm when isTried:
                 Enchant(caster, u);
@@ -275,7 +284,8 @@ public static partial class Spells
             battle.Cells.Rebuild();
             battle.Cursor.ClearRange();
         }
-        battle.Cells.Renew();
+        if (byPlayer || spell != Stone)
+            battle.Cells.Renew();
         Pay(caster, battle.Tables.Spell(spell).Mp);
         caster.Set(MemberState.Acted);
         if (byPlayer || battle.Fixes[Fixes.FriendSpellReward] && (caster.Unit.HomeSide & 1) != 0)

@@ -104,7 +104,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
 
     /// <summary>Whether the player leads this figure and it can still do something (0x06039190).</summary>
     public static bool CanAct(Member m) => m.Unit.OnMap && m.Alive && m.Unit.Side == 1
-        && (m.Unit.Status & UnitStatus.Vampire) == 0 && !m.Has(MemberState.Acted | MemberState.Sleep);
+        && (m.Unit.Status & UnitStatus.Vampire) == 0 && !m.Has(MemberState.Acted | MemberState.Sleep | MemberState.Petrified);
 
     /// <summary>The player picks a figure. Commanders may set off an event, also if they have acted.</summary>
     public IEnumerable<Show> Select(Member m)
@@ -156,7 +156,7 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
         Cursor.MoveTo(sent[0]);     // the player pointed at the unit before pointing at the place
         battle.Cells.Follow();
         battle.Cells.Vanish(sent);
-        ScenarioStart.TakeAway(battle, sent);
+        ScenarioStart.TakeAway(battle, sent, inBattle: true);
         Placement.SetDownUnit(battle, sent, to.X, to.Y);
         Placement.Enter(battle, sent, byTeleport: true);
         battle.Cells.Remember();
@@ -310,6 +310,8 @@ public sealed class TurnFlow(Battle battle, ScenarioEvents events)
                 if (Over)
                     yield break;
             }
+            if (battle.IsFirst)
+                battle.Cells.RenewSides();      // 0x06026724 of LANG1.BIN: whom "Stone" has hit gets his mark only now
             if (waits)
                 yield return new Waited(unit);
         }

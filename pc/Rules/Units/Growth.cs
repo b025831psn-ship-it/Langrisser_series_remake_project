@@ -58,7 +58,7 @@ public static class Growth
     static LevelUp OneLevel(Battle battle, Unit u)
     {
         int cls = u[0].Class, level = ++u.Level;
-        int Step(int column) => battle.Tables.U8(0x060752CB + 10 * battle.Tables.Class(cls, column) + level);
+        int Step(int column) => battle.Tables.U8(battle.Tables.At(0x060752CB) + 10 * battle.Tables.Class(cls, column) + level);
         int at = (sbyte)u.At, df = (sbyte)u.Df;
         u.At = Math.Min(MaxValue, at + Step(4));
         u.Df = Math.Min(MaxValue, df + Step(5));
@@ -72,7 +72,7 @@ public static class Growth
     /// </summary>
     internal static int RaiseMp(Battle battle, Unit u, int step)
     {
-        if (SaveData.IsHero(u.Id))
+        if (battle.IsHero(u.Id))
         {
             var h = battle.Save.Hero(u.Id);
             int before = (sbyte)h.MaxMp;
@@ -80,7 +80,7 @@ public static class Growth
             step = (sbyte)h.MaxMp - before;
         }
         int old = (sbyte)u.MaxMp, top = Math.Min(MaxValue, old + step);
-        if (!SaveData.IsHero(u.Id))
+        if (!battle.IsHero(u.Id))
             step = top - old;
         if (u.Item1 == UnitLoader.Orb)
         {
@@ -99,7 +99,7 @@ public static class Growth
         for (int column = 24; column < 28; column++)
         {
             int spell = tables.Class(cls, column);
-            if (spell == NoChoice || level < tables.U8(0x06075378 + spell) || (u.Spells >> spell & 1) != 0)
+            if (spell == NoChoice || level < tables.U8(tables.At(0x06075378) + spell) || (u.Spells >> spell & 1) != 0)
                 continue;
             u.Spells |= 1u << spell;
             learned.Add(spell);
@@ -113,10 +113,12 @@ public static class Growth
     /// </summary>
     static List<int> NextClasses(Battle battle, Unit u)
     {
-        if ((u.Status & UnitStatus.Vampire) != 0 || !SaveData.IsHero(u.Id) || (u.HomeSide & 1) == 0)
+        if ((u.Status & UnitStatus.Vampire) != 0 || !battle.IsHero(u.Id) || (u.HomeSide & 1) == 0)
             return [];
         var t = battle.Tables;
-        int row = (int)t.U32(0x0607527C + 4 * u.Id), cls = u[0].Class & 0xFF;
+        int row = t.Pointer(t.At(0x0607527C) + 4 * u.Id), cls = u[0].Class & 0xFF;
+        if (row == 0)
+            return [];
         if (u.Item2 == RuneStone)
         {
             u.Item2 = 0;

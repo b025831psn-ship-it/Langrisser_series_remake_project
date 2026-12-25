@@ -3,19 +3,19 @@ namespace Langrisser.Rules;
 /// <summary>Monsters in the eighth place of a unit (0x06022354).</summary>
 public static class Summoning
 {
-    const int MostMonsters = 4, FirstBit = 26, Learnable = 6, SummonItems = 9;
+    const int MostMonsters = 4, SummonItems = 9;
 
     /// <summary>Class and MP of monster 0 to 9 (0x06070F44).</summary>
     public static (int Class, int Mp) Monster(GameTables tables, int number) =>
-        (tables.U16(0x06070F44 + 4 * number), tables.U8(0x06070F46 + 4 * number));
+        (tables.U16(tables.At(0x06070F44) + 4 * number), tables.U8(tables.At(0x06070F44) + 4 * number + 2));
 
     /// <summary>
-    /// The monsters a commander can call: six that are learned and four that belong to a thing he wears. Original bug, put
+    /// The monsters a commander can call: six that are learned (five in Langrisser I) and four that belong to a thing he wears. Original bug, put
     /// right by <see cref="Fixes.SummonByItem"/>: the menu shows "summon" only to those who learned one.
     /// </summary>
     public static List<int> Choices(Battle battle, Unit u)
     {
-        var list = Enumerable.Range(0, Learnable).Where(n => (u.Spells >> FirstBit + n & 1) != 0).ToList();
+        var list = Enumerable.Range(0, battle.Edition.LearnableMonsters).Where(n => (u.Spells >> battle.Edition.SpellCount + n & 1) != 0).ToList();
         if (list.Count == 0 && !battle.Fixes[Fixes.SummonByItem])
             return list;
         foreach (int item in new[] { u.Item1, u.Item2 })

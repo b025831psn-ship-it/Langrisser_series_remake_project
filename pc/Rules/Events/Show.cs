@@ -68,6 +68,8 @@ public enum TeleportKind { Vanish = 0, Move = 1, Appear = 2 }
 public sealed record Fall(IReadOnlyList<Member> Members) : Show;
 /// <summary>A hero who fell to a vampire lord rises again on his side.</summary>
 public sealed record RiseAsVampire(Unit Unit) : Show;
+/// <summary>A petrified figure lives again (Langrisser I, command 56); the cursor goes to each.</summary>
+public sealed record Freed(Member Member) : Show;
 /// <summary>Units were changed or hidden without any effect of their own: draw all of them from the battle again.</summary>
 public sealed record RedrawUnits : Show;
 
@@ -102,6 +104,8 @@ public sealed record CursorFollow(bool Follows) : Show;
 public sealed record Fade(bool ToBlack, int Speed) : Show;
 /// <summary>The screen turns white for some frames, or back to its colours.</summary>
 public sealed record WhiteScreen(bool On, int Frames) : Show;
+/// <summary>Three colours of the screen's layers are changed by these amounts in six steps, darker or brighter; 0 for the first puts them back (Langrisser I, commands 41 and 42).</summary>
+public sealed record Tint(bool Darker, int A, int B, int C) : Show;
 /// <summary>Darkens one layer of the screen, or puts it back (command 42).</summary>
 public sealed record DimLayer(bool On) : Show;
 public sealed record ShakeScreen : Show;

@@ -5,7 +5,7 @@ public sealed class Bag(byte[] bytes, int at)
 {
     public const int Size = SaveData.BagSize, Nobody = 255;
     /// <summary>The swords and jewels of the story cannot be thrown away (0x0603FB1C).</summary>
-    static readonly int[] Treasures = [8, 9, 13, 14, 15, 18, 19];
+    static readonly int[] Treasures = [8, 9, 13, 14, 15, 18, 19], TreasuresOfFirst = [7, .. Treasures];
 
     public (int Item, int Owner) this[int place]
     {
@@ -82,9 +82,10 @@ public sealed class Bag(byte[] bytes, int at)
             yield break;
         }
         bool repaired = battle.Fixes[Fixes.FullBag];
-        var rows = bag.DiscardRows(item, worn: false);
+        var treasures = battle.IsFirst ? TreasuresOfFirst : Treasures;
+        var rows = bag.DiscardRows(treasures, item, worn: false);
         if (rows.Count == 0 && repaired)
-            rows = bag.DiscardRows(item, worn: true);
+            rows = bag.DiscardRows(treasures, item, worn: true);
         if (rows.Count > 0)
         {
             var ask = new AskDiscard(item, rows);
@@ -101,13 +102,13 @@ public sealed class Bag(byte[] bytes, int at)
 
     const int NewItem = -1;
 
-    List<int> DiscardRows(int item, bool worn)
+    List<int> DiscardRows(int[] treasures, int item, bool worn)
     {
         var rows = new List<int>();
-        if (!Treasures.Contains(item))
+        if (!treasures.Contains(item))
             rows.Add(NewItem);
         for (int i = 0; i < Size; i++)
-            if (!Treasures.Contains(this[i].Item) && (worn || this[i].Owner == Nobody))
+            if (!treasures.Contains(this[i].Item) && (worn || this[i].Owner == Nobody))
                 rows.Add(i);
         return rows;
     }
@@ -124,7 +125,7 @@ public sealed class Bag(byte[] bytes, int at)
             else if (u.Item2 == thing.Item)
                 u.Item2 = 0;
         }
-        else if (SaveData.IsHero(thing.Owner))
+        else if (battle.IsHero(thing.Owner))
         {
             var h = battle.Save.Hero(thing.Owner);
             if (h.Item1 == thing.Item)

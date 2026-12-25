@@ -36,7 +36,9 @@ cd pc/Game && dotnet build && godot --path .         # 실행
 python3 tools/pcpack.py OUT.zip 1                   # 윈도우용으로 묶기. 1: 소리를 넣을 시나리오
 ```
 
-- `pc/Rules`: 게임 규칙. Godot을 쓰지 않는 C#이라 엔진을 바꿔도 그대로 쓸 수 있습니다.
+1편은 규칙과 자료까지 있고 화면은 아직 없습니다. `pcdata.py -1`이 자료를 `pc/data/lang1`에 만들며, 검사하는 법은 [docs/LANG1.md](docs/LANG1.md)에 있습니다.
+
+- `pc/Rules`: 게임 규칙(두 편 공통). Godot을 쓰지 않는 C#이라 엔진을 바꿔도 그대로 쓸 수 있습니다.
 - `pc/Game`: 화면과 조작. `StageView`가 HD-2D, `SaturnView`가 새턴판 화면이고 같은 `MapScene`을 보여 줍니다. HD-2D 무대(`pc/data/stages/mapNN`: 모양 `scene.json`, 설명 `info.json`, 그림 `.webp`)는 따로 넣습니다. 무대의 빛, 물, 도트 셰이더는 `pc/Game/look`에 있습니다.
 - 규칙은 일어난 일을 `Show` 기록으로 차례로 내보내고, `Director`가 화면과 소리로 옮깁니다. `PlayerTurn`은 플레이어의 명령을 받습니다.
 - `-- --script "start; cell 20,32; shot a.png; quit"`로 사람 없이 조작하고 화면을 저장할 수 있습니다. `auto 3 FOLDER`는 시나리오를 끝까지 진행합니다. 명령 목록은 `ScriptPlayer.cs`에 있습니다. 자동 진행에서는 영상을 건너뛰며, 뒤에 `--movies`를 붙이면 보여 줍니다. 그래픽 카드가 없으면 뒤에 `--plain`을 붙여 화질을 낮춥니다.

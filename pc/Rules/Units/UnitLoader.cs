@@ -49,6 +49,9 @@ public static class UnitLoader
         var units = new Unit[Battle.UnitCount];
         for (int i = 0; i < units.Length; i++)
             units[i] = new Unit { Slot = i };
+        if (tables.IsFirst)
+            foreach (var m in units.SelectMany(u => u.All))
+                m.X = 255;
         int n = 0;
         foreach (int id in scenario.Party.Take(units.Length))
         {
@@ -64,7 +67,7 @@ public static class UnitLoader
             if (!r.HasCell)
             {
                 u[0].State = MemberState.Fallen;
-                (u[0].X, u[0].Y) = (r.X, SaveData.IsHero(r.Id) ? r.Y : 255);
+                (u[0].X, u[0].Y) = (r.X, tables.IsHero(r.Id) ? r.Y : 255);
             }
         }
         return units;
@@ -85,7 +88,7 @@ public static class UnitLoader
     /// </summary>
     public static void Fill(GameTables tables, Unit u, UnitRecord r, SaveData save)
     {
-        bool hero = SaveData.IsHero(r.Id);
+        bool hero = tables.IsHero(r.Id);
         (u.Id, u.Side, u.SpellChance, u.Order, u.AiBits) = (r.Id, r.Side, r.SpellChance, r.Order, r.AiBits);
         r.AiValues.CopyTo(u.Bytes.AsSpan(78));
         (u.Face, u.SmallFace, u.Status) = (0, r.Face, r.Status);

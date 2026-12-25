@@ -31,7 +31,7 @@ public sealed partial class SpellShow
         int _length = show.Distance(MiddleOf(show.From), MiddleOf(show.From) + Point(show, number));
         bool _begun;
 
-        static Spot Point(SpellShow show, int n) => new(show._t.S16(ArrowPoints + 4 * n), show._t.S16(ArrowPoints + 4 * n + 2));
+        static Spot Point(SpellShow show, int n) => new(show._t.S16(show._t.At(ArrowPoints) + 4 * n), show._t.S16(show._t.At(ArrowPoints) + 4 * n + 2));
 
         public override bool Step(SpellShow show)
         {
@@ -158,7 +158,7 @@ public sealed partial class SpellShow
                 _delay--;
                 return true;
             }
-            int frame = show._t.S8(ChangeOfBolt + _step);
+            int frame = show._t.S8(show._t.At(ChangeOfBolt) + _step);
             if (frame < 0)
                 return false;
             show.DrawFilm(middle - new Spot(0, Fall), Film, frame, at);
@@ -275,8 +275,8 @@ public sealed partial class SpellShow
         public override bool Step(SpellShow show)
         {
             var p = middle + show.Way(_angle, _radius);
-            int flips = turns ? show._t.U16(Flips + (_sound + (_sound < 0 ? 1 : 0) & 6)) >> 14 : 0;
-            int shown = changes ? show._t.U8(Changes + _sound % 6) : tile;      // below 0 the original reads what lies before its table
+            int flips = turns ? show._t.U16(show._t.At(Flips) + (_sound + (_sound < 0 ? 1 : 0) & 6)) >> 14 : 0;
+            int shown = changes ? show._t.U8(show._t.At(Changes) + _sound % 6) : tile;      // below 0 the original reads what lies before its table
             show._pieces.Add(new(p.X, p.Y, 16, 16, shown, (flips & 1) != 0, (flips & 2) != 0, 0, at));
             if (--_sound == 0 && _pause != 0)
             {
