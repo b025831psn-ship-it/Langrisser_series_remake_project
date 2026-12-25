@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded;
 #include "layers.gdshaderinc"
+#include "edge.gdshaderinc"
 uniform float better = 0.0;
 uniform float dots = 24.0;
 uniform sampler2D shore : filter_linear;
@@ -28,9 +29,11 @@ void fragment() {
 	} else {
 		vec2 e = q + vec2(0.0, drop);
 		if (e.x < inner.x) e.x = 2.0 * inner.x - e.x; else if (e.x > inner.z) e.x = 2.0 * inner.z - e.x;
+		if (edge_look > 0) { if (q.y < inner.y) e.y = 2.0 * inner.y - q.y + drop; else if (q.y > inner.w) e.y = 2.0 * inner.w - q.y + drop;
+			e = clamp(e, inner.xy + .35, inner.zw - .35); }       // the bank's picture ends in a line of foam
 		float d = texture(shore, e / area.zw).r * 2.0;            // cells from the bank
 		bool out_ = q.x < inner.x || q.x > inner.z || e.y < inner.y || q.y > inner.w;
-		if (out_) d = 2.0;
+		if (out_ && edge_look == 0) d = 2.0;
 		float wob = (n(q * 3.0 + TIME * .25) - .5) * .16;
 		vec3 tone_ = max(tone.r, max(tone.g, tone.b)) < .012 ? max(tone, vec3(.002, .014, .020)) : tone;
 		 float lt = clamp(max(tone_.b, max(tone_.r, tone_.g)) / .22, 0.0, 1.2); vec3 deep = tone_ * .77 + vec3(.004, .025, 0.0) * lt, shallow = tone_ * 1.05 + vec3(.012, .105, .04) * lt;
@@ -46,8 +49,9 @@ void fragment() {
 		c = mix(c, vec3(.55, .72, .80), f1 * .6 * mix(.04, 1.0, lt));
 		c = mix(c, vec3(.45, .65, .78), f2 * .55 * mix(.04, 1.0, lt));
 		if (clouds > 0.0) { float m = n(wp.xz * vec2(.16, .13) + TIME * .05) * .65 + n(wp.xz * .37 - TIME * .03) * .35; c *= mix(1.0, .78, smoothstep(.46, .66, m)); }
-		if (out_) c *= vec3(.26, .29, .34);      // as dim as the land around the map
-		ALBEDO = laid_over(c, wp) * (1.0 - gloom);
+		if (out_ && edge_look == 0) c *= vec3(.26, .29, .34);      // as dim as the land around the map
+		vec4 mist = at_edge(c, wp, TIME);
+		ALBEDO = mix(laid_over(c, wp), mist.rgb * (1.0 - dim), mist.a) * (1.0 - gloom);
 		float ripple = .55 + 1.6 * smoothstep(.45, .8, k);       // light lies on the crests
 		for (int i = 0; i < 8; i++) if (shine_at[i].w > 0.0) {
 			float far = clamp(1.0 - distance(wp, shine_at[i].xyz) / shine_at[i].w, 0.0, 1.0);

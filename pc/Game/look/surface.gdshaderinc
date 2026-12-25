@@ -1,4 +1,5 @@
 #include "layers.gdshaderinc"
+#include "edge.gdshaderinc"
 uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D relief : filter_linear_mipmap;
 uniform vec4 tint = vec4(1.0);
@@ -42,7 +43,9 @@ void fragment() {
 		float k = n1(wp.xz * vec2(.16, .13) + TIME * .05) * .65 + n1(wp.xz * .37 - TIME * .03) * .35;
 		a *= mix(1.0, .70, clouds * smoothstep(.46, .66, k));
 	}
-	ALBEDO = laid_over(a, wp); ROUGHNESS = 1.0;
+	vec4 mist = at_edge(a, wp, TIME);
+	ALBEDO = laid_over(a, wp) * (1.0 - mist.a); ROUGHNESS = 1.0;
+	EMISSION = mist.rgb * mist.a * (1.0 - dim);
 #ifdef SEE_THROUGH
 	ALPHA = 0.4;
 #endif

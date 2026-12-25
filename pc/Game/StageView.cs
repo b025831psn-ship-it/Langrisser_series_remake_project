@@ -111,6 +111,7 @@ public partial class StageView : Node3D, IMapView
             part.QueueFree();
         }
         _surfaces.Clear();
+        _beyond.Clear();
         _trees.Clear();
         (_patches, _patchPicture, _tiles, _roof) = (null, null, null, null);
         _wentBeyond = false;
@@ -291,6 +292,12 @@ public partial class StageView : Node3D, IMapView
             var quads = part.Value.GetProperty("i").GetArrayLength() / 6 * 4 == p.Length / 3;     // cliffs and boulders are curved shapes whose parts share their corners
             if (quads && part.Name is ("cut" or "rock" or "around"))
                 KeepInside(u, pictureSizes[part.Name]);
+            if (EdgeLook > 0 && !_info.Indoor)
+            {
+                if (part.Name == "edge")
+                    continue;                               // the land beyond is made of the map's own
+                AddBeyond(part.Name, p, n, u, [.. part.Value.GetProperty("i").EnumerateArray().Select(x => x.GetInt32())]);
+            }
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
             arrays[(int)Mesh.ArrayType.Vertex] = p.Chunk(3).Select(v => new Vector3(v[0], v[1], v[2])).ToArray();
@@ -309,7 +316,7 @@ public partial class StageView : Node3D, IMapView
                 CastShadow = part.Name is "ground" or "edge" ? GeometryInstance3D.ShadowCastingSetting.Off
                     : GeometryInstance3D.ShadowCastingSetting.DoubleSided,
             });
-            if (part.Name is "ground" or "edge")
+            if (EdgeLook == 0 && part.Name is ("ground" or "edge"))
                 AddMirrored(p, n, arrays, materials["edge"]);
         }
     }
@@ -387,6 +394,8 @@ public partial class StageView : Node3D, IMapView
             };
             // the art is slanted: what stands higher is drawn further up, and its place in the stage lies nearer by as much
             _trees[new Vector2I(Mathf.FloorToInt(tree.Position.X), Mathf.FloorToInt(z - Mathf.Max(bottom, 0)))] = tree;
+            if (EdgeLook > 0 && !_info.Indoor)
+                AddTreesBeyond(tree);
             _ground.AddChild(tree);
         }
     }
@@ -411,6 +420,7 @@ public partial class StageView : Node3D, IMapView
         m.SetShaderParameter("layers", _layerPicture);
         m.SetShaderParameter("threat_color", MapScene.ThreatColour);
         m.SetShaderParameter("layers_size", new Vector2(_layers.GetWidth(), _layers.GetHeight()));
+        SetEdge(m);
         _surfaces.Add(m);
         return m;
     }
@@ -422,6 +432,7 @@ public partial class StageView : Node3D, IMapView
         var m = WithLayers(new ShaderMaterial { Shader = Look("water") });
         var tone = Color.Color8((byte)water.Color[0], (byte)water.Color[1], (byte)water.Color[2]).SrgbToLinear();
         m.SetShaderParameter("better", 1f);
+        m.SetShaderParameter("own", false);
         m.SetShaderParameter("dots", 24f);
         m.SetShaderParameter("shore", Assets.Texture($"{Folder}/shore.webp"));
         m.SetShaderParameter("clouds", _info.Indoor ? 0f : 1f);
