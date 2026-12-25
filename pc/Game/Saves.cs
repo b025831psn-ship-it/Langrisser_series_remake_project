@@ -98,6 +98,8 @@ public sealed record Settings(bool FightScenes = true, int Volume = 100, bool Ri
     public bool SpellLights { get; init; } = true;
     /// <summary>Blows throw sparks and light (sample of 2026-12-25; off until the user has chosen).</summary>
     public bool FightLights { get; init; }
+    /// <summary>The stronger of the two samples.</summary>
+    public bool StrongFightLights { get; init; }
     /// <summary>The camera dives from the map into the fight, after the third game (the user's choice, 2026-12-24); else it only grows dark.</summary>
     public bool Dives { get; init; } = true;
 

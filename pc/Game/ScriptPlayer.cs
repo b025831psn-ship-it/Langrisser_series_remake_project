@@ -136,7 +136,7 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "fight": _ = ShowFight([.. n.Select(f => (int)f)]); break;
                 case "duel": await ShowFight([.. n.Select(f => (int)f)]); break;       // the same, and waits for its end
                 case "scenery": Settings.Change(Settings.Now with { FightScenery = n[0] != 0 }); break;
-                case "sparks": Settings.Change(Settings.Now with { FightLights = n[0] != 0 }); break;
+                case "sparks": Settings.Change(Settings.Now with { FightLights = n[0] != 0, StrongFightLights = n[0] > 1 }); break;
                 case "seed": SpellPictures.Seed = (int)n[0]; break;
                 case "lights": Settings.Change(Settings.Now with { SpellLights = n[0] != 0 }); break;
                 case "dive": Settings.Change(Settings.Now with { Dives = n[0] != 0 }); break;
