@@ -164,6 +164,7 @@ public partial class MapMood(Weather mood, StageInfo info, string folder, Textur
             m.SetShaderParameter("range_color", range);
             m.SetShaderParameter("threat_color", threat);
             m.SetShaderParameter("dim", dim);
+            m.SetShaderParameter("choosing", choosing);
         }
     }
 

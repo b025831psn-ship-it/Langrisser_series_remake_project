@@ -181,6 +181,9 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                     break;
                 case "wait": await Wait(n[0]); break;
                 case "shot": await Shot(rest); break;
+                case "later":           // a picture some seconds from now, while the next actions go on: seconds, file
+                    _ = Later(rest.Split(','));
+                    break;
                 case "auto" or "campaign": return;
                 case "quit": GetTree().Quit(); return;
                 default: GD.PushError($"unknown action: {action}"); break;
@@ -497,6 +500,12 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
     {
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         GetViewport().GetTexture().GetImage().SavePng(file);
+    }
+
+    async Task Later(string[] what)
+    {
+        await Wait(double.Parse(what[0]));
+        await Shot(what[1]);
     }
 
     async Task Wait(double seconds) =>

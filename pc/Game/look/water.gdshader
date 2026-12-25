@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode unshaded;
-#include "layers.gdshaderinc"
 #include "edge.gdshaderinc"
+#include "layers.gdshaderinc"
 #include "mood.gdshaderinc"
 uniform float better = 0.0;
 uniform float dots = 24.0;
