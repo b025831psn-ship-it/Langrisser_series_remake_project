@@ -95,7 +95,7 @@ public partial class FightPanel(GameTables tables, Texts texts) : OrnateFrame
         if (_magic)
             Write("마법", 18 * Column, MiddleTop, 4 * Column, HorizontalAlignment.Center, OrderWindows.LargeText);
         if (spell is { } n && right == null)
-            Write(texts.Spell(n), 23 * Column, MiddleTop, 14 * Column, HorizontalAlignment.Left, OrderWindows.LargeText);
+            Write(texts.Spell(n), 22 * Column, MiddleTop, 17 * Column, HorizontalAlignment.Center, OrderWindows.LargeText);
     }
 
     /// <summary>0x06042E50: four lines that begin 48 dots from the left.</summary>

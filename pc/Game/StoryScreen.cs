@@ -8,7 +8,9 @@ public partial class StoryScreen(Battle battle, int fromMap, Figures figures, Te
 {
     public StoryScreen() : this(null!, 0, null!, null!) { }
 
-    const int MapSide = 512, MapTop = 32, Left = 5, Top = 5;      // dots; tiles of the text's window
+    const int MapSide = 512, MapTop = 32, Top = 5;      // dots; tiles of the text's window
+    /// <summary>As large as in the original: there is no window here that could get narrow (the user's wish, 2026-12-25).</summary>
+    const int LetterSize = 16 * Dot;
     readonly Control _paper = new() { MouseFilter = MouseFilterEnum.Ignore, ClipContents = true };
     readonly Control _over = new() { MouseFilter = MouseFilterEnum.Ignore, TextureFilter = TextureFilterEnum.Nearest };
     readonly ColorRect _shadow = new() { MouseFilter = MouseFilterEnum.Ignore, Color = Colors.Black };
@@ -83,10 +85,10 @@ public partial class StoryScreen(Battle battle, int fromMap, Figures figures, Te
         await Heading();
         string number = Texts.Chapter(battle.Tables.Chapter(battle.Save.Scenario));
         var pages = texts.Pages("briefing", 1, number);
-        // Korean lines are longer than the original's: where one would leave the map, the whole story begins further to the left
-        float widest = pages.SelectMany(p => p.Split('\n')).Max(l => Skin.Font.GetStringSize(l, fontSize: LargeText).X) / Tile;
+        // all pages begin at one column, so that the longest line of the story stands in the middle
+        float widest = pages.Where(p => !IsTitle(p)).SelectMany(p => p.Split('\n')).Select(WidthOf).DefaultIfEmpty().Max();
         foreach (var page in pages)
-            await Tell(page, Math.Min(Left, (Across - widest) / 2));
+            await Tell(page, (Across - widest) / 2);
         await Shadow(17, .5f, 0);
         Sounds.EndMusic();
         await Darken(4);
@@ -147,24 +149,35 @@ public partial class StoryScreen(Battle battle, int fromMap, Figures figures, Te
         int[] columns = [9, 12, 6, 15, 3, 18, 0, 21];
         var heading = new Control { MouseFilter = MouseFilterEnum.Ignore };
         Page.AddChild(heading);
-        Write(heading, "시나리오", Left + 10, Top + 1, LargeText);
-        Write(heading, Texts.Chapter(battle.Tables.Chapter(battle.Save.Scenario)).PadLeft(2), Left + 18.5f, Top + 1, LargeText);
+        string title = $"시나리오  {Texts.Chapter(battle.Tables.Chapter(battle.Save.Scenario))}";
+        Write(heading, title, (Across - WidthOf(title)) / 2, Top + 1, LetterSize);
         var party = battle.Units.Where(u => u.Side == 1 && u[0].Exists).ToList();
-        for (int i = 0; i < Math.Min(party.Count, columns.Length); i++)
+        int shown = Math.Min(party.Count, columns.Length);
+        // they come to the left and the right in turn: whatever their number, together they stand in the middle
+        float first = (Across - 3 * shown) / 2f - columns.Take(shown).DefaultIfEmpty().Min();
+        for (int i = 0; i < shown; i++)
         {
             var icon = Skin.Picture(figures.Icon(party[i][0]), new Vector2(3, 3) * Tile);
-            icon.Position = new Vector2(Left + columns[i] + 4, Top + 4) * Tile;
+            icon.Position = new Vector2(first + columns[i], Top + 4) * Tile;
             heading.AddChild(icon);
         }
         await Button();
         heading.QueueFree();
     }
 
-    /// <summary>0x0601EEC8: large letters straight on the dark map, a letter every two pictures.</summary>
+    static bool IsTitle(string page) => page.Contains("SCENARIO");
+    static float WidthOf(string line) => Skin.Font.GetStringSize(line, fontSize: LetterSize).X / Tile;
+
+    /// <summary>
+    /// 0x0601EEC8: large letters straight on the dark map, a letter every two pictures. The page with the number and the title
+    /// stands in the middle as in the original.
+    /// </summary>
     async Task Tell(string page, float left)
     {
         const int perLetter = 2, apart = 3;
-        var lines = page.Split('\n').Select((l, i) => (Text: l, Label: Write(Page, "", left, Top + apart * i, LargeText))).ToList();
+        bool title = IsTitle(page);
+        var lines = page.Split('\n').Select(l => title ? l.Trim() : l)
+            .Select((l, i) => (Text: l, Label: Write(Page, "", title ? (Across - WidthOf(l)) / 2 : left, Top + apart * i, LetterSize))).ToList();
         var button = Button();
         await Pictures(4);
         double shown = 0;

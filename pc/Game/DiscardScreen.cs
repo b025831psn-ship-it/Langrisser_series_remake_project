@@ -45,7 +45,7 @@ public partial class DiscardScreen(Battle battle, AskDiscard question, Texts tex
                 if (lines.Length == 1)
                     s.Line(lines[i], 1);
                 else
-                    s.Write(lines[i], Sheet.Margin, 1 + 2 * i, Skin.Fitting(lines[i], (across - 2 * Sheet.Margin) * s.Side, s.Large) is var fits && fits < s.Large ? fits : 0);
+                    s.Write(lines[i], Sheet.Margin, 1 + 2 * i, Skin.Fitting(lines[i], (across - 2 * Sheet.Margin) * s.Side, Sheet.Large) is var fits && fits < Sheet.Large ? fits : 0);
         });
         await Button();
         box.QueueFree();
@@ -58,7 +58,7 @@ public partial class DiscardScreen(Battle battle, AskDiscard question, Texts tex
             int item = ItemOf(s.First + i), y = 1 + 2 * i;
             s.Thing(item, 2, y);
             s.Write(texts.Item(item), 4.5f, y);
-            s.Price(Trade.ItemPrice(battle, item), 28, y + 1);
+            s.Price(Trade.ItemPrice(battle, item), 28, y + .5f);
         }
         s.Arrows(22);
     }
@@ -75,9 +75,9 @@ public partial class DiscardScreen(Battle battle, AskDiscard question, Texts tex
         var menu = Open(26, 11, 10, 6, s =>
         {
             for (int i = 0; i < answers.Length; i++)
-                s.Write(answers[i], s.ColumnFor(answers), 1 + 2 * i);
+                s.Write(answers[i], s.MiddleFor(answers), 1 + 2 * i);
         });
-        int answer = await menu.Choose(new(menu.ColumnFor(answers) - 1, 1, answers.Length), start: 1);
+        int answer = await menu.Choose(new(menu.MiddleFor(answers) - 1, 1, answers.Length), start: 1);
         text.QueueFree();
         menu.QueueFree();
         return answer == 0;

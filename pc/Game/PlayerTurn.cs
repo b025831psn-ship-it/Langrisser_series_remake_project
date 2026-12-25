@@ -209,18 +209,18 @@ public sealed class PlayerTurn(Theatre stage, Director director, TurnFlow flow, 
         Order.Move => "이동", Order.Attack => "공격", Order.Magic => "마법", Order.Summon => "소환", Order.Rest => "치료", _ => "지시",
     };
 
-    /// <summary>0x0603956C; the soldiers' orders are given beside the open window (0x06039454).</summary>
+    /// <summary>0x0603956C, narrower than there for the shorter words, but up to the commander's portrait as there; the soldiers' orders are given beside the open window (0x06039454).</summary>
     async Task<Order?> AskOrder(Member m, List<Order> orders)
     {
         int line = 0;
         while (true)
         {
-            line = await OrderWindows.Ask(stage.Windows, [.. orders.Select(NameOf)], 5, 4, 8, line);
+            line = await OrderWindows.Ask(stage.Windows, [.. orders.Select(NameOf)], 7, 4, 6, line);
             if (line < 0)
                 return null;
             if (orders[line] != Order.Orders)
                 return orders[line];
-            int order = await OrderWindows.Ask(stage.Windows, ["전투", "돌격", "방어", "수동"], 9, 10, 7, m.Unit.Order, CommanderWindow.FaceEnds);
+            int order = await OrderWindows.Ask(stage.Windows, ["전투", "돌격", "방어", "수동"], 9, 10, 6, m.Unit.Order, CommanderWindow.FaceEnds);
             if (order >= 0)
                 m.Unit.Order = order;
         }

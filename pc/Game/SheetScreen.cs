@@ -34,11 +34,14 @@ public partial class SheetScreen : Control
     protected async Task<bool> Say(int row, int down, bool sounds, bool solid, params string[] lines)
     {
         int across = down < 8 ? 32 : 34, room = (int)((across - 2 * Sheet.Margin) * Sheet.Tile);
+        const int single = 4;
+        if (lines.Length == 1 && down > single)          // the original's window for three lines would be empty around one
+            (row, down) = (row + down / 2 - 1, single);  // just under the name and class
         var box = Open((Across - across) / 2, row, across, down, s =>
         {
             for (int i = 0; i < lines.Length; i++)          // the Korean words are sometimes longer
                 if (lines.Length == 1)
-                    s.Line(lines[i], 1);
+                    s.Line(lines[i], (down - 2) / 2f);
                 else
                     s.Write(lines[i], Sheet.Margin, 1 + 2 * i, Fitting(s, lines[i], room));
         }, sounds, solid);
@@ -52,7 +55,7 @@ public partial class SheetScreen : Control
 
     /// <summary>0: as large as everything else.</summary>
     static int Fitting(Sheet s, string line, float room) =>
-        Skin.Font.GetStringSize(line, fontSize: s.Large).X is var wide && wide > room ? (int)(s.Large * room / wide) : 0;
+        Skin.Font.GetStringSize(line, fontSize: Sheet.Large).X is var wide && wide > room ? (int)(Sheet.Large * room / wide) : 0;
 
     /// <summary>0x0603F27C: "no" is the first thing under the pointer.</summary>
     protected async Task<bool> Sure(Texts texts, bool solid, params string[] lines)
@@ -67,9 +70,9 @@ public partial class SheetScreen : Control
         var menu = Open(26, 11, 10, 6, s =>
         {
             for (int i = 0; i < answers.Length; i++)
-                s.Write(answers[i], s.ColumnFor(answers), 1 + 2 * i);
+                s.Write(answers[i], s.MiddleFor(answers), 1 + 2 * i);
         }, sounds: true, solid: solid);
-        int answer = await menu.Choose(new(menu.ColumnFor(answers) - 1, 1, answers.Length), start: 1);
+        int answer = await menu.Choose(new(menu.MiddleFor(answers) - 1, 1, answers.Length), start: 1);
         text.QueueFree();
         menu.QueueFree();
         return answer == 0;

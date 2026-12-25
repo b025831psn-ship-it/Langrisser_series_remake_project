@@ -105,7 +105,6 @@ public partial class Questions(GameTables tables) : Control
         {
             if (n < voices.Count)
                 Sounds.Voice(voices[n]);
-            _talk.FirstRow = scenario == ScenarioFile.Questions || n == 0 ? 2 : 1;
             n++;
             await _talk.Page(scenario, who, texts.Name(who.Id), page, voiced: Sounds.Speaking, asks: asks && n == pages.Count);
             Sounds.Hush();
@@ -119,15 +118,12 @@ public partial class Questions(GameTables tables) : Control
     async Task<bool> Likes(Battle battle, Unit hero)
     {
         var texts = new Texts(tables, ScenarioFile.Questions);
-        // the wide screen has fewer rows than the original's: the talk is a little lower for once
-        (_talk.Down, _talk.FirstRow) = (8.5f, 2);
         _talk.Shows(texts.System(0x65), WindowColour.Player);
         var about = new CommanderWindow(battle, hero, texts) { At = new Vector2(14, 1) * OrderWindows.Tile, Faces = 1 };
         _windows.Layer.AddChild(about);
         bool likes = await OrderWindows.AskYesNo(_windows, texts, _talk, BesideTalk) == 0;
         about.QueueFree();
         _talk.Close();
-        _talk.Down = 10;
         return likes;
     }
 

@@ -7,13 +7,16 @@ namespace Langrisser.Game;
 /// <summary>The window in which people talk: portrait with moving eyes and mouth, name and text.</summary>
 public partial class TalkWindow : Control
 {
-    const int TextSize = OrderWindows.LargeText, FaceScale = 2, BoxHeight = 320, Below = StatusBar.Height + 4, Rim = 10;
+    const int TextSize = OrderWindows.LargeText, FaceScale = 2, BoxHeight = 320, Below = StatusBar.Height + 4, Rim = 10,
+        /// <summary>The four lines share the window evenly, with as much room above the first as below the last.</summary>
+        LineStep = 68, FirstLine = 20;
     /// <summary>So much of the screen's height lies behind the window.</summary>
     public const int Covered = BoxHeight + Below;
     /// <summary>In tiles, as in the original: 33 wide from column 4 on, the words two tiles from its edge.</summary>
     const int Column = 4, Across = 33, Inset = 2;
     /// <summary>The window lies in a layer of its own, for the answers that hide a part of it.</summary>
     public CanvasGroup Layer { get; } = Skin.Layer();
+    readonly MarginContainer _inset = new() { MouseFilter = MouseFilterEnum.Ignore };
     /// <summary>
     /// 0x0603CCB0: every portrait has a point of its own, which comes to (0x6F, 0x6C) of the screen, just inside the window that
     /// begins at dot 32. So all of them stand on the window with neck and shoulders to be seen, and the tip of a tall helmet or
@@ -85,9 +88,12 @@ public partial class TalkWindow : Control
     /// wider lines. The original takes eight pictures for a letter of hers; the user wants her as quick as everybody (2026-12-24).</summary>
     public bool OfGoddess { get; init; }
     const int Tile = OrderWindows.Tile;
-    /// <summary>How high it is there, and how far down the text begins, in tiles.</summary>
-    public float Down { get; set; } = 10;
-    public int FirstRow { get; set; } = 2;
+    /// <summary>
+    /// How high it is there, in tiles, and how far down the text begins. She never says more than three lines; the original's ten
+    /// tiles were empty around these smaller letters.
+    /// </summary>
+    const int Down = 8, UsualRow = 1;
+    float _firstRow = UsualRow;
     public Vector2 Corner => _box.Position;
     internal Rect2 Face => _face.Visible && _face.Texture != null ? _face.GetGlobalRect() : new();
     internal Rect2 Box => _box.GetGlobalRect();
@@ -105,15 +111,17 @@ public partial class TalkWindow : Control
         rows.AddChild(_above);
         rows.AddChild(_name);
         _text.AddThemeConstantOverride("line_spacing", 0);
-        if (OfGoddess)
+        int step = OfGoddess ? 2 * Tile : LineStep;
+        _text.AddThemeConstantOverride("line_spacing", step - (int)Skin.Font.GetHeight(TextSize));
+        if (!OfGoddess)
         {
-            _text.AddThemeConstantOverride("line_spacing", 2 * Tile - (int)Skin.Font.GetHeight(TextSize));
+            _above.CustomMinimumSize = new Vector2(0, FirstLine - _box.GetThemeStylebox("panel").GetMargin(Side.Top));
+            _name.CustomMinimumSize = new Vector2(0, step);
         }
         rows.AddChild(_text);
-        var inset = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
-        inset.AddThemeConstantOverride("margin_left", Inset * Tile - (int)Skin.Window(WindowColour.Player).ContentMarginLeft);
-        inset.AddChild(rows);
-        _box.AddChild(inset);
+        Align(centred: false);
+        _inset.AddChild(rows);
+        _box.AddChild(_inset);
         _next.Size = _next.CustomMinimumSize;
         Layer.AddChild(_next);
         Visible = false;
@@ -177,6 +185,8 @@ public partial class TalkWindow : Control
         _hastens = false;
         _lines = 0;
         (_eyes, _mouth) = (0, 0);
+        Align(centred: false);
+        _firstRow = UsualRow;
         _next.Modulate = Colors.Transparent;            // not the last page's sign over the new, still empty one
         Place();
         Visible = true;
@@ -196,14 +206,22 @@ public partial class TalkWindow : Control
         Close();
     }
 
-    /// <summary>A line that is there at once and does not wait: somebody else asks.</summary>
+    /// <summary>A line that is there at once, in the middle of the window, and does not wait: somebody else asks.</summary>
     public void Shows(string text, WindowColour colour)
     {
+        Align(centred: true);
+        _firstRow = (Down - 2) / 2f;
         _box.AddThemeStyleboxOverride("panel", Skin.Window(colour));
         (_name.Visible, _text.Text, _text.VisibleCharacters, _picture) = (false, _whole = text, -1, null);
         _next.Modulate = Colors.Transparent;
         Place();
         Visible = true;
+    }
+
+    void Align(bool centred)
+    {
+        _text.HorizontalAlignment = centred ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        _inset.AddThemeConstantOverride("margin_left", centred ? 0 : Inset * Tile - (int)Skin.Window(WindowColour.Player).ContentMarginLeft);
     }
 
     void Place()
@@ -219,7 +237,7 @@ public partial class TalkWindow : Control
         float left = LeftOf(screen.X);
         if (OfGoddess)
         {
-            _above.CustomMinimumSize = new Vector2(0, FirstRow * Tile - _box.GetThemeStylebox("panel").GetMargin(Side.Top));
+            _above.CustomMinimumSize = new Vector2(0, _firstRow * Tile - _box.GetThemeStylebox("panel").GetMargin(Side.Top));
             _box.Size = new Vector2(Across * Tile, Down * Tile);
             _box.Position = new Vector2(left, screen.Y - _box.Size.Y);
             return;

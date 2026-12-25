@@ -71,7 +71,9 @@ public partial class Windows : Control
         box.AddChild(row);
         if (picture != null)
             row.AddChild(Skin.Picture(picture, new Vector2(96, 96)));
-        row.AddChild(Skin.Label(text, null, size));
+        var label = Skin.Label(text, null, size);
+        label.HorizontalAlignment = picture == null ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        row.AddChild(label);
         await Open(box, null, quiet: true);
         var reader = new Reader();
         AddChild(reader);

@@ -25,12 +25,13 @@ public partial class Menu : PanelContainer
     public Menu() : this([], "") { }
 
     public Menu(IReadOnlyList<Choice> choices, string title, bool mayCancel = true, WindowColour colour = WindowColour.Player, int start = 0,
-        bool large = false, bool tight = false)
+        bool large = false)
     {
         (_choices, _mayCancel, _at, _large) = (choices, mayCancel, start, large);
         AddThemeStyleboxOverride("panel", Skin.Window(colour));
         var rows = new VBoxContainer();
-        rows.AddThemeConstantOverride("separation", large && !tight ? LargeGap : large ? 0 : 2);
+        rows.AddThemeConstantOverride("separation", large ? 0 : 2);
+        rows.Alignment = BoxContainer.AlignmentMode.Center;
         AddChild(rows);
         if (title != "")
             rows.AddChild(Skin.Label(title, Skin.Yellow));
@@ -41,8 +42,11 @@ public partial class Menu : PanelContainer
     }
 
     static readonly Vector2 PointerSize = new(20, 40);
-    /// <summary>Lines two tiles high and one tile apart, as the original's menus on the map.</summary>
-    const int LargeRow = 80, LargeGap = 40;
+    /// <summary>
+    /// The original leaves half a letter between the lines of its menus, a line every three tiles. These letters are smaller, so
+    /// two tiles are enough for the same look; with three the menus were empty (the user's wish, 2026-12-25).
+    /// </summary>
+    const int LargeRow = 80;
 
     Button Row(int i)
     {
@@ -81,16 +85,16 @@ public partial class Menu : PanelContainer
         MoveTo(Math.Clamp(_at, 0, Math.Max(0, _choices.Count - 1)));
     }
 
-    const int PointerWidth = 40;
+    const int PointerWidth = 40, Apart = 6;
 
     float Widest => _choices.Max(c => Skin.Font.GetStringSize(c.Text, fontSize: OrderWindows.LargeText).X);
     float Inner => Size.X - GetThemeStylebox("panel").GetMargin(Side.Left) - GetThemeStylebox("panel").GetMargin(Side.Right);
 
-    /// <summary>The lines, with the pointer before them, stand a little away from the window's left edge.</summary>
-    public void Indent()
+    /// <summary>The lines, with the pointer before them, stand a little away from the window's left edge, or `middle`: in its middle.</summary>
+    public void Indent(bool middle = false)
     {
         const int most = 28;
-        float left = Mathf.Clamp(MathF.Round((Inner - Widest - PointerWidth) / 2), 0, most);
+        float left = Mathf.Clamp(MathF.Round((Inner - Widest - PointerWidth) / 2), 0, middle ? Inner : most);
         Arrange(left, left + PointerWidth, HorizontalAlignment.Left);
     }
 
@@ -104,7 +108,7 @@ public partial class Menu : PanelContainer
     }
 
     /// <summary>Every line stands in the middle of the window, the pointer before the longest one.</summary>
-    public void Center() => Arrange(MathF.Max(-6, MathF.Round((Inner - Widest) / 2) - PointerWidth), 0, HorizontalAlignment.Center);
+    public void Center() => Arrange(MathF.Max(-12, MathF.Round((Inner - Widest) / 2) - PointerWidth - Apart), 0, HorizontalAlignment.Center);
 
     void Arrange(float pointer, float text, HorizontalAlignment alignment)
     {

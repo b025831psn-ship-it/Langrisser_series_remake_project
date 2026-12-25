@@ -12,8 +12,8 @@ public partial class Sheet(float column, float row, int across, int down, Action
     public Sheet() : this(0, 0, 1, 1, _ => { }) { }
 
     public const int Dot = 4, Tile = Letters.Dots * Dot, Small = 8 * Dot;
-    /// <summary>Letters two tiles high; on the smaller tiles of the preparations a little less, or the lines would touch.</summary>
-    public int Large => Side == Tile ? 14 * Dot : 16 * Dot;
+    /// <summary>As everywhere else: a line is two tiles high and the letters leave room above and below.</summary>
+    public static int Large => OrderWindows.LargeText;
     static readonly Color Pale = new(1, 1, 1, .45f);
 
     /// <summary>A tile's side on the screen: over a map windows are as large as those of the battle.</summary>
@@ -85,11 +85,14 @@ public partial class Sheet(float column, float row, int across, int down, Action
 
     // ------------------------------------------------------------ what stands in it
 
+    /// <summary>The font has more room above its letters than below: so much higher they stand in the middle of their two tiles.</summary>
+    const int Raised = 5;
+
     public void Write(string text, float x, float y, int size = 0, bool pale = false, bool right = false, Color? colour = null)
     {
         float lower = size == 0 ? Side - Large / 2 : 0;         // in the middle of its two tiles
         size = size == 0 ? Large : size;
-        var at = new Vector2(x, y) * Side + new Vector2(0, size * .84f + 2 + lower);
+        var at = new Vector2(x, y) * Side + new Vector2(0, size * .84f + 2 + (lower > 0 ? lower - Raised : 0));
         if (right)
             at.X -= Skin.Font.GetStringSize(text, fontSize: size).X;
         Skin.Write(_signs, at, text, size, pale ? Pale : colour, shadow: !pale);
@@ -105,12 +108,15 @@ public partial class Sheet(float column, float row, int across, int down, Action
     /// <summary>So far a line stands from the frame; Korean words are shorter than the original's and need not cling to it.</summary>
     public const float Margin = 1.8f;
 
-    /// <summary>A single line, a little away from the left edge or from the column that is given.</summary>
-    public void Line(string text, float y, float from = 0)
+    /// <summary>
+    /// A line that has the window for itself stands in its middle (the user's wish, 2026-12-25): the original's words filled such
+    /// windows, the Korean ones are shorter. `left`: it belongs to what is below it and stands a little away from the left edge.
+    /// </summary>
+    public void Line(string text, float y, bool left = false)
     {
-        int size = Skin.Fitting(text, (across - from - 2) * Side, Large);
+        int size = Skin.Fitting(text, (across - 2) * Side, Large);
         float width = Skin.Font.GetStringSize(text, fontSize: size).X / Side;
-        Write(text, Mathf.Clamp((from + across - width) / 2, from + 1, from + Margin), y, size == Large ? 0 : size);
+        Write(text, Mathf.Clamp((across - width) / 2, 1, left ? Margin : across), y, size == Large ? 0 : size);
     }
 
     /// <summary>The column where lines to choose from begin, with the pointer before them.</summary>
@@ -118,6 +124,13 @@ public partial class Sheet(float column, float row, int across, int down, Action
     {
         float widest = lines.Max(l => Skin.Font.GetStringSize(l, fontSize: Large).X) / Side;
         return Mathf.Clamp((across - widest + 1) / 2, 2, 1 + Margin);
+    }
+
+    /// <summary>The same for a small window with nothing else in it, yes and no: the lines and the pointer together stand in its middle.</summary>
+    public float MiddleFor(params IEnumerable<string> lines)
+    {
+        float widest = lines.Max(l => Skin.Font.GetStringSize(l, fontSize: Large).X) / Side;
+        return MathF.Max(2, (across - widest + 1) / 2);
     }
 
     /// <summary>In the original's own large letters.</summary>
@@ -162,8 +175,10 @@ public partial class Sheet(float column, float row, int across, int down, Action
         }
     }
 
+    /// <summary>The figures fill the lower part of their tiles: so much higher they stand level with the word before them.</summary>
     public void Money(int amount, int end, float y)
     {
+        y -= .4f;
         string s = amount == 0 ? "0" : $"{amount}0";
         for (int i = 0; i < s.Length; i++)
         {
@@ -209,7 +224,7 @@ public partial class Sheet(float column, float row, int across, int down, Action
     public const int Cancelled = -1, Next = -2;
 
     /// <summary>What can be chosen: `Rows` lines on a page from `Row` on, `Step` tiles apart, the pointer in tile `Column`.</summary>
-    public sealed record Lines(float Column, int Row, int Count, float Step = 2, int PerPage = 99)
+    public sealed record Lines(float Column, float Row, int Count, float Step = 2, int PerPage = 99)
     {
         public int Pages => Math.Max(1, (Count + PerPage - 1) / PerPage);
         public int On(int page) => Math.Min(PerPage, Count - page * PerPage);

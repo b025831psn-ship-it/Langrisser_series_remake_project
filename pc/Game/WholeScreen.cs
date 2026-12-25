@@ -8,7 +8,7 @@ namespace Langrisser.Game;
 /// </summary>
 public partial class WholeScreen : ColorRect
 {
-    protected const int Dot = 4, Tile = Letters.Dots * Dot, Across = 40, Down = 28, LargeText = 16 * Dot, SmallText = 8 * Dot;
+    protected const int Dot = 4, Tile = Letters.Dots * Dot, Across = 40, Down = 28, LargeText = 48, SmallText = 8 * Dot;
 
     /// <summary>Everything is placed on this, in pixels from the picture's corner.</summary>
     protected Control Page { get; } = new() { Theme = Skin.Theme, Size = new Vector2(Across, Down) * Tile, MouseFilter = MouseFilterEnum.Ignore };

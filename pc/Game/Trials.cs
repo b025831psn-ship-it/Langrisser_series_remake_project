@@ -104,9 +104,10 @@ public partial class Trials(Main game, string folder) : Node
         (u.Item1, u.Item2) = (1, 20);
     }
 
-    /// <summary>Everything that opens over the map, at the player's turn.</summary>
-    public async Task Run()
+    /// <summary>Everything that opens over the map, at the player's turn; `part` (people, lists, goals, notices, screens) only some of it, so that several games can share the work.</summary>
+    public async Task Run(string part = "")
     {
+        bool Wanted(string p) => part == "" || part == p;
         while (!game.WaitsForInput)
             await Wait(.05);
         game.SetProcessUnhandledInput(false);           // the keys are for the windows, not for the map
@@ -122,16 +123,24 @@ public partial class Trials(Main game, string folder) : Node
         foreach (bool own in new[] { false, true })
         {
             Stretch(own);
+            if (!Wanted("lists"))
+                break;
             await Forecasts(hero, enemy);
             foreach (var (u, name) in new[] { (hero, "hero"), (enemy, "enemy") })
                 await Window($"commander_{name}", new CommanderWindow(battle, u, Stage.Texts), () => { });
         }
         Traces.Longest.Clear();
-        await Everybody(hero, enemy);
+        if (Wanted("people"))
+            await Everybody(hero, enemy);
         Stretch(own: true);
-        await Lists(hero);
-        await Notices(hero, enemy);
-        await Screens(hero);
+        if (Wanted("lists"))
+            await Lists(hero);
+        if (Wanted("goals"))
+            await Goals();
+        if (Wanted("notices"))
+            await Notices(hero, enemy);
+        if (Wanted("screens"))
+            await Screens(hero);
         Traces.Longest.Clear();
         kept.Item1.CopyTo(hero.Bytes, 0);
         kept.Item2.CopyTo(enemy.Bytes, 0);
@@ -239,7 +248,14 @@ public partial class Trials(Main game, string folder) : Node
             var menu = Menu();
             await Window($"menu_{name}", menu, () => _ = menu.Run(), keys);
         }
-        // the goals of every scenario
+        Measure.Doing = "";
+    }
+
+    /// <summary>The goals of every scenario.</summary>
+    async Task Goals()
+    {
+        var battle = Battle;
+        var saved = SavedGame.Of(battle, game.Flow!.Events, battle.Save, DateTime.Now);
         int scenario = battle.Save.Scenario;
         for (int n = 1; n <= ScenarioFile.LastPlayed; n++)
         {
@@ -251,7 +267,7 @@ public partial class Trials(Main game, string folder) : Node
                     var story = battle.Save.Story;
                     story[flag] = changed;
                 }
-                var menu = new MapMenu(Stage with { Texts = new Texts(_tables, n) }, battle, game.Flow!, null!, () => saved[0]);
+                var menu = new MapMenu(Stage with { Texts = new Texts(_tables, n) }, battle, game.Flow!, null!, () => saved);
                 Measure.Doing = $"goals";
                 Stage.Windows.AddChild(menu);
                 _ = Private(menu, "Goals");
@@ -309,8 +325,8 @@ public partial class Trials(Main game, string folder) : Node
         await Line("who", () => PlayerTurn.Describe(Stage, hero[1], own: true));
         hero[1].Set(MemberState.Sleep, false);
         await Line("saving", () => Saves.Report(Stage.Windows, done: false));
-        await Line("orders", () => OrderWindows.Ask(Stage.Windows, ["이동", "공격", "마법", "소환", "치료", "지시"], 5, 4, 8), Key.Escape);
-        await Line("orders", () => OrderWindows.Ask(Stage.Windows, ["전투", "돌격", "방어", "수동"], 9, 10, 7, 0, CommanderWindow.FaceEnds), Key.Escape);
+        await Line("orders", () => OrderWindows.Ask(Stage.Windows, ["이동", "공격", "마법", "소환", "치료", "지시"], 7, 4, 6), Key.Escape);
+        await Line("orders", () => OrderWindows.Ask(Stage.Windows, ["전투", "돌격", "방어", "수동"], 9, 10, 6, 0, CommanderWindow.FaceEnds), Key.Escape);
         director.QueueFree();
         // spells for one and for many
         var panel = new FightPanel(_tables, texts);
@@ -474,7 +490,6 @@ public partial class Trials(Main game, string folder) : Node
                 {
                     if (!page.Contains('\n'))
                         single.Add(page);
-                    talk.FirstRow = 2;
                     _ = talk.Page(scenario, new Speaker(null, 0, 0, default, null), "", page);
                     await Frames();
                     typeof(TalkWindow).GetField("_letters", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(talk, (double)int.MaxValue);

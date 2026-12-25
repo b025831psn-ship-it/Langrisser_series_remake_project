@@ -11,8 +11,6 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
 {
     public MapMenu() : this(null!, null!, null!, null!, null!) { }
 
-    const int Smaller = 56;
-
     /// <summary>A game was chosen to go on from.</summary>
     public SavedGame? Loaded { get; private set; }
 
@@ -20,11 +18,11 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
     public async Task<bool> Run()
     {
         string[] lines = ["저장", "불러오기", "승리 조건", "게임 설정", "페이즈 종료"];
-        const int save = 0, load = 1, goals = 2, settings = 3, end = 4, step = 3;
+        const int save = 0, load = 1, goals = 2, settings = 3, end = 4, step = 2;
         int line = 0;
         while (true)
         {
-            var menu = Open(5, 4, 16, step * lines.Length + 1, s =>
+            var menu = Open(5, 4, 11, step * lines.Length + 2, s =>
             {
                 for (int i = 0; i < lines.Length; i++)
                     s.Write(lines[i], s.ColumnFor(lines), 1 + step * i);
@@ -47,19 +45,18 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
     /// <summary>0x0603C260. The turn's beginning, which we save by ourselves, is one more line than in the original.</summary>
     async Task<bool> Load()
     {
-        const int question = 0, loading = 138, row = 4;
-        const float step = 2.6f;                // a line more than there on the same height
+        const int question = 0, loading = 138, row = 4, step = 2;
         int[] places = [Saves.InBattle, .. Enumerable.Range(Saves.FirstBetween, Saves.Between), Saves.Automatic];
         var games = places.Select(Saves.Read).ToList();
         var told = places.Select((p, i) => Saves.Describe(p, games[i], Texts, battle.Tables).ToList()).ToList();
         // the longest title with a turn of three figures would reach over the frame; all lines take the same letters
         const int across = 30, half = 8;
-        int letters = Smaller;
+        int letters = Sheet.Large;
         while (told.Max(line => Skin.Font.GetStringSize(string.Concat(line.Select(t => t.Text)), fontSize: letters).X) > (across - 2 - Sheet.Margin) * Side)
             letters -= half;
-        var box = Open(7, 6, across, 17, s =>
+        var box = Open(7, 6, across, row + step * places.Length + 1, s =>
         {
-            s.Line(Texts.System(question), 1);
+            s.Line(Texts.System(question), 1, left: true);
             for (int i = 0; i < places.Length; i++)
             {
                 float x = 2;
@@ -103,11 +100,13 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
         box.QueueFree();
     }
 
+    /// <summary>The windows of the settings: narrower than the original's 28 tiles, as the words are.</summary>
+    const int Wide = 23;
+
     /// <summary>0x0603C50C: five settings of two values; the green sign stands before the one that holds. The last line is ours.</summary>
     async Task ChangeSettings()
     {
-        const int one = 14, other = 20, upper = 0x6F, lower = 0x7F;
-        const float step = 2.55f;
+        const int one = 11, other = 17, upper = 0x6F, lower = 0x7F, step = 2;
         string[] speeds = ["고속", "보통"], switches = ["ON", "OFF"];
         (string Name, string[] Values, Func<Settings, bool> First, Func<Settings, Settings> Other)[] lines =
         [
@@ -120,7 +119,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
         int line = 0;
         while (true)
         {
-            var box = Open(6, 4, 28, 17, s =>
+            var box = Open(6, 4, Wide, step * lines.Length + 4, s =>
             {
                 for (int i = 0; i < lines.Length; i++)
                 {
@@ -154,8 +153,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
     /// <summary>What the original does not have: loudness, picture, the recordings of two releases (the user's wish, 2026-12-24), and leaving.</summary>
     async Task ChangeOurs()
     {
-        const int value = 16, aids = 5, leave = 6;
-        const float step = 2.15f;
+        const int value = 14, aids = 5, leave = 6, step = 2;
         string[] names = ["소리 크기", "화질", "음악", "대화 음성", "마법 외치기", "편의 기능", "게임 끝내기"];
         static string Release(bool fx) => fx ? "PC-FX판" : "새턴판";
         string[] Values()
@@ -163,7 +161,7 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
             var (s, c) = (Settings.Now, Settings.Now.Sound);
             return [s.Volume == 0 ? "끔" : $"{s.Volume}%", s.Rich ? "높음" : "보통", Release(c.FxMusic), Release(c.FxVoices), c.SpellCalls ? "PC-FX판" : "없음"];
         }
-        var box = Open(6, 4, 28, 17, s =>
+        var box = Open(6, 4, Wide, step * names.Length + 2, s =>
         {
             var values = Values();
             for (int i = 0; i < names.Length; i++)
@@ -196,22 +194,21 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
     /// <summary>What makes the game easier to play than the original was (the user's choice, 2026-12-24).</summary>
     async Task ChangeAids()
     {
-        const int value = 21;
-        const float step = 1.85f;
+        const float value = 19, step = 1.6f, first = .8f;     // clear of the status bar
         string[] names = ["전투 결과 예측", "적 공격 범위 (T)", "탐색 마법", "전투 돌입 연출", "전투 배경 효과", "전투 타격 효과", "맵 날씨와 바람", "마법 빛 효과", "화면 끝에서 맵 이동", "진행 속도"];
         static string Switched(bool on) => on ? "켬" : "끔";
-        var box = Open(6, 2, 28, 21, s =>
+        var box = Open(6, 2, Wide, 18, s =>
         {
             var now = Settings.Now;
             string[] values = [Switched(now.Foresees), Switched(now.ShowsThreat), Switched(now.Searches), Switched(now.Dives), Switched(now.FightScenery), Switched(now.FightLights && now.FightScenery), Switched(now.MapMood), Switched(now.SpellLights), Switched(now.EdgesMove), $"{now.Speed}배"];
             for (int i = 0; i < names.Length; i++)
             {
-                s.Write(names[i], 2, 1 + step * i);
-                s.Write(values[i], value, 1 + step * i, colour: Skin.Yellow);
+                s.Write(names[i], 2, first + step * i);
+                s.Write(values[i], value, first + step * i, colour: Skin.Yellow);
             }
         });
         int line = 0;
-        while ((line = await box.Choose(new(1, 1, names.Length, step), line)) != Sheet.Cancelled)
+        while ((line = await box.Choose(new(1, first, names.Length, step), line)) != Sheet.Cancelled)
         {
             var now = Settings.Now;
             Settings.Change(line switch

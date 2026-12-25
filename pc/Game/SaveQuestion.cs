@@ -18,11 +18,11 @@ public partial class SaveQuestion(Texts texts, Func<SavedGame> now) : MapWindows
         var box = Open(8, 5, across, 4, s => s.Line(question, 1));
         var answers = Open(14, 8, 10, 6, s =>
         {
-            float x = s.ColumnFor(Texts.System(yes), Texts.System(no));
+            float x = s.MiddleFor(Texts.System(yes), Texts.System(no));
             s.Write(Texts.System(yes), x, 1);
             s.Write(Texts.System(no), x, 3);
         });
-        int answer = await answers.Choose(new(answers.ColumnFor(Texts.System(yes), Texts.System(no)) - 1, 1, 2), start: 1);
+        int answer = await answers.Choose(new(answers.MiddleFor(Texts.System(yes), Texts.System(no)) - 1, 1, 2), start: 1);
         box.QueueFree();
         answers.QueueFree();
         return answer == 0;

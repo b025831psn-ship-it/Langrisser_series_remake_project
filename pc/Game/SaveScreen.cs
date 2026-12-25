@@ -150,7 +150,7 @@ public abstract partial class SlotScreen(int scenario, Texts texts, GameTables t
     {
         var box = Window(11, row, 18, 4);
         var label = Skin.Label(text, null, Skin.Fitting(text, 16 * Tile, LargeText));
-        label.VerticalAlignment = VerticalAlignment.Center;
+        (label.HorizontalAlignment, label.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
         box.AddChild(label);
         return (box, label);
     }

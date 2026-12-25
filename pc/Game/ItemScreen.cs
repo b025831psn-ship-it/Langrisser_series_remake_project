@@ -100,9 +100,11 @@ public partial class ItemScreen(Battle battle, IReadOnlyList<Unit> party, Figure
         var u = Who;
         int With(int kind, int own) => battle.Tables.WithItems(u, kind, own);
         s.Figure(figures.Icon(u[0], Facing.Right), 1, 1);
-        s.Line(texts.Name(u.Id), .85f, from: 3);
-        s.Line(texts.Class(u[0].Class), 2.7f, from: 3);          // clear of the values below
-        s.Shift(.8f);
+        // clear of the values below, and the longest class of the menu that lies over the window's right end
+        const float names = 3.8f;
+        s.Write(texts.Name(u.Id), names, .85f);
+        s.Write(texts.Class(u[0].Class), names, 2.7f);
+        s.Shift(.2f);                // the last figure stays clear of the menu's frame
         s.Signs(2, 5, Letters.Ink.Yellow, 1, 2);
         s.Number(With(0, u.At), 6, 5);
         s.Signs(9, 5, Letters.Ink.Green, 5, 6);
@@ -161,7 +163,7 @@ public partial class ItemScreen(Battle battle, IReadOnlyList<Unit> party, Figure
             s.Write(texts.Item(thing), 4.4f, y, pale: pale);
             if (prices == null)
                 continue;
-            s.Price(prices(thing), 28, y + 1, pale: pale);
+            s.Price(prices(thing), 28, y + .5f, pale: pale);
         }
         s.Arrows(22);
     }

@@ -9,7 +9,7 @@ namespace Langrisser.Game;
 /// </summary>
 public static class OrderWindows
 {
-    public const int Across = 40, LargeText = 64;
+    public const int Across = 40, LargeText = 48;
     const int Dot = 5;
     public const int Tile = Letters.Dots * Dot;
     /// <summary>The rows of tiles that lie above the wide screen.</summary>
@@ -26,13 +26,13 @@ public static class OrderWindows
             Math.Max(0, Math.Min((row - RowsAbove) * Tile, screen.Y - StatusBar.Height - 10 - size.Y)));
     }
 
-    /// <summary>A menu in large letters, a line every three tiles (0x0603956C and its like).</summary>
+    /// <summary>A menu in large letters (0x0603956C and its like), a line every two tiles.</summary>
     /// <param name="top">It may not begin higher, in pixels, but still ends above the status bar.</param>
     public static async Task<int> Ask(Windows windows, IReadOnlyList<string> lines, int column, int row, int across, int start = 0, float top = 0)
     {
         var menu = new Menu([.. lines.Select(l => new Choice(l))], "", start: start, large: true);
         windows.Layer.AddChild(Skin.Covering(menu));
-        Place(menu, column, row, across, 3 * lines.Count + 1);
+        Place(menu, column, row, across, 2 * lines.Count + 2);
         if (menu.Position.Y < top)
         {
             menu.Lower(menu.Position.Y + menu.Size.Y - top);
@@ -50,10 +50,10 @@ public static class OrderWindows
     public static async Task<int> AskYesNo(Windows windows, Texts texts, TalkWindow talk, Vector2? at = null)
     {
         string yes = texts.System(2), no = texts.System(3);
-        var menu = new Menu([new(yes), new(no)], "", mayCancel: false, large: true, tight: true);
+        var menu = new Menu([new(yes), new(no)], "", mayCancel: false, large: true);
         talk.Layer.AddChild(Skin.Covering(menu));
         Place(menu, 27, 9, 9, 6);
-        menu.Indent();
+        menu.Indent(middle: true);
         menu.Position = at ?? talk.Corner + new Vector2(27 - 4, 9 - 13) * Tile;
         Sounds.Effect(Sounds.Opened);
         int answer = await windows.AnswerOf(menu, "");
@@ -66,7 +66,7 @@ public static class OrderWindows
     {
         var menu = new Menu([.. lines.Select(l => new Choice(l))], "", mayCancel: false, large: true);
         windows.AddChild(menu);
-        Place(menu, 4, 28, 33, 3 * lines.Count + 1);
+        Place(menu, 4, 28, 33, 2 * lines.Count + 2);           // as high as the talk it hides
         menu.Position = at ?? menu.Position;
         menu.Indent();
         Sounds.Effect(Sounds.Opened);
@@ -75,17 +75,12 @@ public static class OrderWindows
         return answer;
     }
 
-    /// <summary>A line of text for a window so many tiles wide, a little away from its left edge like all others (<see cref="Sheet.Margin"/>).</summary>
-    public static MarginContainer Line(string text, int across, int tile = Tile)
+    /// <summary>A line of text that has a window so many tiles wide for itself, in its middle (<see cref="Sheet.Line"/>).</summary>
+    public static Label Line(string text, int across, int tile = Tile)
     {
         var label = Skin.Label(text, null, Skin.Fitting(text, (across - 2) * tile, LargeText));
-        label.VerticalAlignment = VerticalAlignment.Center;
-        float wide = Skin.Font.GetStringSize(text, fontSize: label.GetThemeFontSize("font_size")).X / tile;
-        var room = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        room.AddThemeConstantOverride("margin_left",
-            (int)(Mathf.Clamp((across - wide) / 2, 1, Sheet.Margin) * tile - Skin.Window(WindowColour.Player).ContentMarginLeft));
-        room.AddChild(label);
-        return room;
+        (label.HorizontalAlignment, label.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
+        return label;
     }
 
     /// <summary>A line of text at a place of the original's screen that waits for a button.</summary>

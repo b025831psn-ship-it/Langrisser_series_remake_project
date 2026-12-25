@@ -180,9 +180,10 @@ public partial class ScriptPlayer(Main game, string[] actions) : Node
                 case "turn": game.Give(new Act.EndTurn()); break;
                 case "hurry": Pace.Automatic = n[0] != 0; break;
                 case "trials" or "hiring" or "opening":    // every window with the longest words, for --measure; the second after "prepare"
-                    var trials = new Trials(game, rest);
+                    var (folder, part) = rest.Split(',') is [var f, var p] ? (f, p) : (rest, "");
+                    var trials = new Trials(game, folder);
                     AddChild(trials);
-                    await (verb switch { "trials" => trials.Run(), "hiring" => trials.Hiring(), _ => trials.Opening() });
+                    await (verb switch { "trials" => trials.Run(part), "hiring" => trials.Hiring(), _ => trials.Opening() });
                     break;
                 case "wait": await Wait(n[0]); break;
                 case "shot": await Shot(rest); break;

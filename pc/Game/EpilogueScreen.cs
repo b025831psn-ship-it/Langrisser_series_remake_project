@@ -153,8 +153,8 @@ public partial class EpilogueScreen(GameTables tables, SaveData save, int ending
         }
         s.Write(_texts.System(Kills), Left + 1, 8);
         s.Write(_texts.System(Defeats), Left + 1, 10);
-        s.Number(hero.Kills, Right, 9);
-        s.Number(hero.Defeats, Right, 11);
+        s.Number(hero.Kills, Right, 8.5f);          // level with the words
+        s.Number(hero.Defeats, Right, 10.5f);
     }
 
     async Task Tell(string page)

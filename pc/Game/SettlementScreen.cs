@@ -48,8 +48,8 @@ public partial class SettlementScreen(Battle battle, Settlement settlement, Figu
         base._Ready();
         Window(Left, 1, 28, 4);
         Window(Left, EnemiesTop, 28, 5);
-        Write(Page, "전과보고", Left + 2, 2, LargeText);
-        Write(Page, texts.System(78), Left + 13, 2, LargeText);
+        Write(Page, "전과보고", Left + 2, 2.2f, LargeText);
+        Write(Page, texts.System(78), Left + 13, 2.2f, LargeText);
         _fallen = new Control { MouseFilter = MouseFilterEnum.Ignore };
         Page.AddChild(_fallen);
         _signs = new Signs(DrawSigns) { MouseFilter = MouseFilterEnum.Ignore, TextureFilter = TextureFilterEnum.Nearest };
@@ -84,7 +84,7 @@ public partial class SettlementScreen(Battle battle, Settlement settlement, Figu
             Saved = ((hero.SavedSoldiers - troops.Soldiers) % SavedForOneStep + SavedForOneStep) % SavedForOneStep,
         };
         _rows.Add(row);
-        Write(Page, texts.Name(troops.Unit.Id), Left + 5, AlliesTop + 2 * _rows.Count, SmallText);
+        Write(Page, texts.Name(troops.Unit.Id), Left + 5.4f, AlliesTop + 2 * _rows.Count, SmallText);
         await Pictures(Counted);
         for (int i = 0; i < troops.Soldiers; i++)
         {
@@ -144,14 +144,15 @@ public partial class SettlementScreen(Battle battle, Settlement settlement, Figu
             on.DrawTextureRect(figures.Icon(m, Facing.Right), new Rect2(x * Dot, y * Dot, 24 * Dot, 24 * Dot), false);
 
         const int letterP = 9, smallP = 0x28, times = 0x38, digits = 0x80, lowerHalves = 0x10;
+        const float height = 1.5f;          // level with the words
         string money = _money == 0 ? "0" : $"{_money}0";
         for (int i = 0; i < money.Length; i++)
         {
             int column = Left + 26 - money.Length + i, digit = digits + money[i] - '0';
-            Sign(digit, column, 2);
-            Sign(digit + lowerHalves, column, 3);
+            Sign(digit, column, height);
+            Sign(digit + lowerHalves, column, height + 1);
         }
-        Sign(letterP, Left + 26, 3, Letters.Ink.Yellow);
+        Sign(letterP, Left + 26, height + 1, Letters.Ink.Yellow);
 
         for (int i = 0; i < _rows.Count; i++)
         {

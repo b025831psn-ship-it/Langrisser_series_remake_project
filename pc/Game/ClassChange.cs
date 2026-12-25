@@ -39,18 +39,20 @@ public partial class ClassChange(Battle battle, AskClass question, Figures figur
     async Task<int> List(int row)
     {
         int count = question.Classes.Count;
-        var list = Open(8, 6, 24, 4 * count + 4, s =>
+        // with three classes a little closer: this screen is lower than the original's, and the window would move up under its title
+        (float step, float first) = count > 2 ? (3.5f, 3f) : (4f, 3.5f);
+        var list = Open(8, 6, 24, (int)(step * count) + 4, s =>
         {
             s.Write(texts.Name(Who.Id), 2, 1, colour: Skin.Yellow);
             for (int i = 0; i < count; i++)
             {
-                s.Figure(figures.Icon(Who.Id, ClassOf(i)), 2, 4 * i + 3.5f);
-                s.Write(texts.Class(ClassOf(i)), 5.5f, 4 * i + 4.5f);
+                s.Figure(figures.Icon(Who.Id, ClassOf(i)), 2, step * i + first);
+                s.Write(texts.Class(ClassOf(i)), 5.5f, step * i + first + 1);
             }
         });
         var title = Open(8, 3, 16, 4, s => s.Line(texts.System(Title), 1), silent: true);
         int answer;
-        while ((answer = await list.Choose(new(1, 5, count, Step: 4), row)) < 0)
+        while ((answer = await list.Choose(new(1, first + 1, count, Step: step), row)) < 0)
             row = list.At;
         list.QueueFree();
         title.QueueFree();
@@ -121,8 +123,8 @@ public partial class ClassChange(Battle battle, AskClass question, Figures figur
         s.Write(texts.System(Troops), 2, 7);
         s.Write(NewSpells, 21, 7);
         int more = (sbyte)t.Class(cls, 12);
-        s.Sign(more < 0 ? Letters.Minus : Letters.Plus, 10, 8);
-        s.Sign(Letters.Digits + Math.Abs(more), 11, 8);
+        s.Sign(more < 0 ? Letters.Minus : Letters.Plus, 10, 7.5f);      // level with the words
+        s.Sign(Letters.Digits + Math.Abs(more), 11, 7.5f);
         for (int i = 0; i < choices; i++)
             if ((t.Class(cls, 18 + 2 * i) << 8 | t.Class(cls, 19 + 2 * i)) is > 0 and var troop)
             {

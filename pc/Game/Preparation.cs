@@ -128,7 +128,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
 
     Sheet People(int column, string title) => Open(column, 2, Wide, 2 * _party.Count + 4, s =>
     {
-        s.Line(title, 1);
+        s.Line(title, 1, left: true);
         for (int i = 0; i < _party.Count; i++)
             s.Write(Texts.Name(_party[i].Id), NameColumn(s), 3 + 2 * i, pale: ScenarioStart.IsPlaced(_party[i]));
     });
@@ -189,8 +189,8 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
     {
         var u = _party[_at];
         var t = Battle.Tables;
-        s.Line(Texts.Name(u.Id), 1);
-        s.Line(Texts.Class(u[0].Class), 3);
+        s.Line(Texts.Name(u.Id), 1, left: true);
+        s.Line(Texts.Class(u[0].Class), 3, left: true);
         s.Shift(.8f);
         s.Signs(1, 5 + Under, Letters.Ink.Green, 10, 7);
         s.Number(u.Level, 4, 5 + Under);
@@ -267,7 +267,7 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
             int line = 0;
             while (Trade.Hired(u) > 0)
             {
-                int answer = await one.Choose(new(1, 5, 2), line);
+                int answer = await one.Choose(new(1.8f, 5, 2), line);
                 if (answer == 1)
                 {
                     one.QueueFree();
@@ -342,8 +342,8 @@ public partial class Preparation(Theatre stage, ScenarioFile file, Func<Task<Act
         s.Number(Trade.HireLimit(Battle, u), 10, 6);
         const float kind = 11.3f, room = 17 - 1 - .8f - kind;
         string type = Texts.Troop(Battle.Tables.TroopType(troop));
-        int size = Skin.Fitting(type, room * s.Side, s.Large);
-        s.Write(type, kind, size == s.Large ? 5.3f : 5.6f, size == s.Large ? 0 : size);
+        int size = Skin.Fitting(type, room * s.Side, Sheet.Large);
+        s.Write(type, kind, size == Sheet.Large ? 5.3f : 5.6f, size == Sheet.Large ? 0 : size);
         s.Write("결정", 2.4f, 7);
     }
 
