@@ -1,3 +1,11 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
 config_version=5
 
 [application]
@@ -5,8 +13,8 @@ config_version=5
 config/name="랑그릿사 2 리마스터 시험판"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.8", "C#", "Forward Plus")
-boot_splash/show_image=false
 boot_splash/bg_color=Color(0.03, 0.05, 0.09, 1)
+boot_splash/show_image=false
 
 [display]
 
@@ -21,9 +29,8 @@ project/assembly_name="Game"
 
 [rendering]
 
-anti_aliasing/quality/msaa_3d=2
-lights_and_shadows/directional_shadow/size=4096
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=4
-environment/ssao/quality=3
 textures/default_filters/anisotropic_filtering_level=4
+environment/ssao/quality=3
+anti_aliasing/quality/msaa_3d=2
 environment/defaults/default_clear_color=Color(0.043, 0.086, 0.133, 1)

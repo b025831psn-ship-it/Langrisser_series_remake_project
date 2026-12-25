@@ -2,6 +2,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never;
 #include "layers.gdshaderinc"
+#include "edge.gdshaderinc"
 uniform sampler2D depth : hint_depth_texture, filter_nearest;
 uniform vec3 color : source_color = vec3(.78, .84, .9);
 uniform float strength = .5;
@@ -18,5 +19,6 @@ void fragment() {
 	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth, SCREEN_UV).r, 1.0);
 	a *= smoothstep(0.0, .9, VERTEX.z - behind.z / behind.w);          // no hard edge where it meets a wall
 	a *= mix(1.0, .55, smoothstep(.25, .75, SCREEN_UV.y));               // thicker in the distance
+	if (indoor) a *= smoothstep(-.1, 1.5, -past(wp.xz / vec2(1.0, 1.41421)));      // none in the dark around the rooms
 	ALBEDO = color * (1.0 - dim); ALPHA = a * strength * (1.0 - .8 * step(.1, marked(wp)));
 }

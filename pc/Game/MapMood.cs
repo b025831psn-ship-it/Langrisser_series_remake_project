@@ -139,6 +139,7 @@ public partial class MapMood(Weather mood, StageInfo info, string folder, Textur
     {
         const float beyond = 24;
         var m = new ShaderMaterial { Shader = Look("mist") };
+        StageView.SetEdge(m, info);
         m.SetShaderParameter("drift", 1 + height * .4f);
         m.SetShaderParameter("layers", layers);
         m.SetShaderParameter("layers_size", new Vector2(info.Width, info.Height));

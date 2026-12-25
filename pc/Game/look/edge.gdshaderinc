@@ -9,6 +9,8 @@ float past(vec2 at) {
 	vec2 d = max(inside.xy - at, at - inside.zw);
 	return length(max(d, vec2(0.0))) + min(max(d.x, d.y), 0.0);
 }
+// The relief of the picture's outermost dots would draw a line along the edge.
+float smooth_seam(vec3 world) { return edge_look == 0 || indoor ? 1.0 : smoothstep(.05, .12, abs(past(world.xz / vec2(1.0, 1.41421)))); }
 vec3 at_edge(vec3 c, vec3 world) {
 	if (edge_look == 0) return c;
 	vec3 p = world / vec3(1.0, 1.41421, 1.41421);
@@ -16,6 +18,6 @@ vec3 at_edge(vec3 c, vec3 world) {
 		return c * smoothstep(-.1, 1.5, -past(vec2(p.x, p.z - p.y)));
 	float d = past(p.xz);
 	if (own || d <= 0.0) return c;
-	float left = mix(1.0, 1.0 - smoothstep(0.0, 6.0, d), edge_dark);
-	return mix(vec3(dot(c, vec3(.3, .59, .11))), c, .8) * vec3(.40, .45, .52) * left;
+	float left = 1.0 - smoothstep(0.0, 6.0, d);
+	return mix(vec3(dot(c, vec3(.3, .59, .11))), c, .8) * mix(vec3(1.0), vec3(.40, .45, .52) * left, edge_dark);
 }

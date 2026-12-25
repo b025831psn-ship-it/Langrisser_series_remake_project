@@ -59,6 +59,6 @@ void fragment() {
 		vec3 q1 = cross(py, N), q0 = cross(N, px);
 		vec3 T = q1 * dx.x + q0 * dy.x, B = q1 * dx.y + q0 * dy.y;
 		float s = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
-		NORMAL = normalize(N - (T * gu + B * gv) * s * sign(dot(cross(px, py), N)) * bump * (1.0 - other.a));
+		NORMAL = normalize(N - (T * gu + B * gv) * s * sign(dot(cross(px, py), N)) * bump * (1.0 - other.a) * smooth_seam(wp));
 	}
 }
