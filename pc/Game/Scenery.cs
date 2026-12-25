@@ -120,6 +120,8 @@ public partial class Scenery : Control
     float Dot => Size.X / Stage.Width;
     /// <summary>What goes over the figures; it has to be added after them.</summary>
     public Control Front => _front;
+    /// <summary>What else lights up the ground of a fight.</summary>
+    public Func<IEnumerable<(Vector2 At, float Reach, float Strength, Color Colour)>>? Shines { get; set; }
     public Func<IEnumerable<Shade>> Shades { get; set; } = () => [];
 
     public override void _Ready()
@@ -213,6 +215,7 @@ public partial class Scenery : Control
         _dark.Modulate = _specks.Modulate = Colors.White with { A = Mathf.Clamp(2 * hole - 1, 0, 1) };
     }
 
+    public Color DustAt(Vector2 at) => _stage == null ? Colors.White : MoodAt(at.X).Dust;
     Mood MoodAt(float x) => _moods[_stage!.Split && x >= Stage.Middle ? 1 : 0];
     bool MirroredAt(float x) => _stage!.Split && x < Stage.Middle ? _stage.LeftMirrored : _stage.RightMirrored;
 
@@ -312,6 +315,8 @@ public partial class Scenery : Control
             at[n] = new(e.ScreenX, _fight.Stage.GroundAt(e.X) - e.Z + GroundShift, l.Reach, l.Strength);
             colours[n++] = l.Colour;
         }
+        foreach (var l in (Shines?.Invoke() ?? []).Take(Flashes - n))
+            (at[n], colours[n++]) = (new(l.At.X, l.At.Y, l.Reach, l.Strength), new(l.Colour.R, l.Colour.G, l.Colour.B));
         Flash(at, colours);
     }
 

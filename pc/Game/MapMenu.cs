@@ -198,12 +198,12 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
     {
         const int value = 21;
         const float step = 1.85f;
-        string[] names = ["전투 결과 예측", "적 공격 범위 (T)", "탐색 마법", "전투 돌입 연출", "전투 배경 효과", "맵 날씨와 바람", "마법 빛 효과", "화면 끝에서 맵 이동", "진행 속도"];
+        string[] names = ["전투 결과 예측", "적 공격 범위 (T)", "탐색 마법", "전투 돌입 연출", "전투 배경 효과", "전투 타격 효과", "맵 날씨와 바람", "마법 빛 효과", "화면 끝에서 맵 이동", "진행 속도"];
         static string Switched(bool on) => on ? "켬" : "끔";
-        var box = Open(6, 3, 28, 19, s =>
+        var box = Open(6, 2, 28, 21, s =>
         {
             var now = Settings.Now;
-            string[] values = [Switched(now.Foresees), Switched(now.ShowsThreat), Switched(now.Searches), Switched(now.Dives), Switched(now.FightScenery), Switched(now.MapMood), Switched(now.SpellLights), Switched(now.EdgesMove), $"{now.Speed}배"];
+            string[] values = [Switched(now.Foresees), Switched(now.ShowsThreat), Switched(now.Searches), Switched(now.Dives), Switched(now.FightScenery), Switched(now.FightLights && now.FightScenery), Switched(now.MapMood), Switched(now.SpellLights), Switched(now.EdgesMove), $"{now.Speed}배"];
             for (int i = 0; i < names.Length; i++)
             {
                 s.Write(names[i], 2, 1 + step * i);
@@ -221,9 +221,10 @@ public partial class MapMenu(Theatre stage, Battle battle, TurnFlow flow, Direct
                 2 => now with { Searches = !now.Searches },
                 3 => now with { Dives = !now.Dives },
                 4 => now with { FightScenery = !now.FightScenery },
-                5 => now with { MapMood = !now.MapMood },
-                6 => now with { SpellLights = !now.SpellLights },
-                7 => now with { EdgesMove = !now.EdgesMove },
+                5 => now.FightLights && now.FightScenery ? now with { FightLights = false } : now with { FightLights = true, FightScenery = true },      // they need the light of the scenery
+                6 => now with { MapMood = !now.MapMood },
+                7 => now with { SpellLights = !now.SpellLights },
+                8 => now with { EdgesMove = !now.EdgesMove },
                 _ => now with { Speed = now.Speed >= 4 ? 1 : now.Speed * 2 },
             });
             box.Fresh();
