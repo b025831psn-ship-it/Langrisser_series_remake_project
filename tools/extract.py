@@ -7,6 +7,7 @@ FILES_DIR is the output of `disc.py extract` for track 1.
 import csv
 import multiprocessing
 import os
+import struct
 import sys
 
 import numpy as np
@@ -153,25 +154,55 @@ def units(args):
     return f"lang{n} units: 255 classes, {len(table)} placements, {len(names)} names"
 
 
+EFFECTS = ["AT", "DF", "MV", "command range", "A", "D", "spell range", "spell damage", "spell resistance", "summon"]
+
+
 def rules(args):
-    """Tables that only the second game's executable holds (see docs/FORMATS.md)."""
+    """Tables that only the executables hold (see docs/FORMATS.md)."""
     root, out, n = args
     game = lg.Game(root, n)
     text = next(scenarios(root, n))[1].text()
-    system = [lg.decode_text(s, text[4], text[1]) for s in text[0]]
-    label = [lg.decode_text(s, text[4], text[1]) for s in text[3]]
+    decode = lambda s: lg.decode_text(s, text[4], text[1])
+    system, items, label = [decode(s) for s in text[0]], [decode(s) for s in text[2]], [decode(s) for s in text[3]]
     names = [lg.decode_text(s) for s in text[1]]
+    cls = lambda c: label[lg.CLASS_NAME_BASE + c] if c != 0xFF else ""
+    u16 = lambda p: int.from_bytes(game.exe_bytes(p, 2), "big")
+    table = lambda name, header, data: rows(f"{out}/rules/lang{n}_{name}.csv", header, data)
     terrain = label[lg.TERRAIN_NAME_BASE:lg.TERRAIN_NAME_BASE + 28]
     cost, defence = lg.terrain_tables(game)
-    rows(f"{out}/rules/lang{n}_move_cost.csv", ["troop type"] + terrain, [(i, *r[:28]) for i, r in enumerate(cost)])
-    rows(f"{out}/rules/lang{n}_terrain_defence.csv", ["troop type"] + terrain,
-         [(i, *r[:28]) for i, r in enumerate(defence)])
-    rows(f"{out}/rules/lang{n}_spells.csv", ["spell", "name", "range", "area or target kind", "MP", "on enemies", "learned at level"],
-         [(i, system[lg.SPELL_NAME_BASE + i], *r) for i, r in enumerate(lg.spells(game))])
-    tree = [(k, lg.unit_name(game, names, k), *("" if c == 0xFF else label[lg.CLASS_NAME_BASE + c] for c in r))
-            for k, choices in lg.class_changes(game).items() for r in choices]
-    rows(f"{out}/rules/lang{n}_class_changes.csv", ["unit", "name", "from", "choice 1", "choice 2"], tree)
-    return f"lang{n} rules: {len(cost)} troop types, {len(terrain)} terrains, {len(tree)} class changes"
+    table("move_cost", ["troop type"] + terrain, [(i, *r[:28]) for i, r in enumerate(cost)])
+    table("terrain_defence", ["troop type"] + terrain, [(i, *r[:28]) for i, r in enumerate(defence)])
+    table("spells", ["spell", "name", "range", "area or target kind", "MP", "on enemies", "learned at level"],
+          [(i, system[lg.SPELL_NAME_BASE + i], *r) for i, r in enumerate(lg.spells(game))])
+    tree = [(k, lg.unit_name(game, names, k), *map(cls, r)) for k, choices in lg.class_changes(game).items() for r in choices]
+    table("class_changes", ["unit", "name", "from", "choice 1", "choice 2"], tree)
+    fit = lambda k: "" if k > 35 else f"{u16(lg.ITEM_TROOPS[n] + 2 * k):04X}"
+    effects = lambda k: [f"{EFFECTS[a]} {b - (b >> 15 << 16)}" for i in range(4)
+                         for a, b in [(u16(lg.ITEM_EFFECT[n] + 16 * (k - 1) + 4 * i), u16(lg.ITEM_EFFECT[n] + 16 * (k - 1) + 4 * i + 2))]
+                         if b and a < len(EFFECTS)]
+    table("items", ["item", "name", "price", "troop types (bits)", "effects"],
+          [(k, items[k - 1], 10 * u16(lg.ITEM_PRICE[n] + 2 * k), fit(k), ", ".join(effects(k))) for k in range(1, 36)])
+    stock = []
+    for k in range(1, (lg.SCENARIOS[n] if n == 1 else 92) + 1):
+        p = int.from_bytes(game.exe_bytes(lg.SHOP[n] + 4 * k, 4), "big")
+        while lg.EXE_BASE <= p < lg.EXE_BASE + len(game.exe) and (x := game.exe_bytes(p, 1)[0]):
+            stock.append((k, x, items[x - 1]))
+            p += 1
+    table("shops", ["scenario", "item", "name"], stock)
+    heroes = []
+    for k in range(1, lg.HEROES[n] + 1):
+        r, extra = game.exe_bytes(lg.HERO_START[n] + 20 * (k - 1), 20), game.exe_bytes(lg.HERO_BONUS[n] + 4 * (k - 1), 3)
+        heroes.append((k, lg.unit_name(game, names, k), cls(r[0] << 8 | r[1]), *r[2:7], r[8:12].hex(), r[14], r[15],
+                       cls(r[16] << 8 | r[17]), *struct.unpack("3b", extra)))
+    table("heroes", ["unit", "name", "class", "MP", "level", "experience", "AT", "DF", "spells (bits)", "portrait", "mercenaries",
+                     "first mercenary", "A bonus", "D bonus", "MV bonus"], heroes)
+    table("summons", ["summon", "name", "class", "MP"],
+          [(i, cls(c), c, game.exe_bytes(lg.SUMMONS[n] + 4 * i + 2, 1)[0]) for i in range(10)
+           if (c := u16(lg.SUMMONS[n] + 4 * i)) and lg.CLASS_NAME_BASE + c < len(label)])
+    pairs = [struct.iter_unpack("BB", game.exe_bytes(lg.AFFINITY[n] + 36 * i, 36)) for i in range(18)]
+    table("affinity", ["troop type"] + [f"against {i} (AT/DF %)" for i in range(18)],
+          [(i, *(f"{a}/{d}" for a, d in r)) for i, r in enumerate(pairs)])
+    return f"lang{n} rules: {len(cost)} troop types, {len(terrain)} terrains, {len(tree)} class changes, {len(heroes)} heroes"
 
 
 def call(job):
@@ -184,7 +215,7 @@ def main():
         sys.exit(__doc__)
     root, out = sys.argv[1:]
     jobs = [(maps, (root, out, 2)), (maps, (root, out, 1)), (text, (root, out, 2)), (text, (root, out, 1)),
-            (units, (root, out, 2)), (units, (root, out, 1)), (rules, (root, out, 2)), (pictures, (root, out, 0)), (font, (root, out, 0))]
+            (units, (root, out, 2)), (units, (root, out, 1)), (rules, (root, out, 2)), (rules, (root, out, 1)), (pictures, (root, out, 0)), (font, (root, out, 0))]
     with multiprocessing.Pool() as pool:
         for line in pool.imap_unordered(call, jobs):
             print(line)
